@@ -60,6 +60,17 @@ import XCTest
         XCTAssertEqual(PaletteModel.projects("mer", in: bench.world), [.project(ProjectID("/Users/dev/code/meridian"), title: "meridian")])
     }
 
+    /// While the filter shows one project, its list offers All projects first, which clears the filter.
+    func test_K5_filterOffersAllProjectsWhileOneProjectShows() throws {
+        let bench = try KeyBench()
+        let meridian = ProjectID("/Users/dev/code/meridian")
+        XCTAssertFalse(PaletteModel.projects("", in: bench.world).contains(.allProjects))
+        let filtered = PaletteModel.projects("", in: bench.world, filtered: meridian)
+        XCTAssertEqual(filtered.first, .allProjects)
+        XCTAssertEqual(filtered.count, 5)
+        XCTAssertEqual(PaletteModel.projects("all", in: bench.world, filtered: meridian), [.allProjects])
+    }
+
     func test_K6_commandZeroFitsEverythingAgain() throws {
         let bench = try KeyBench()
         bench.model.handle(.camera)

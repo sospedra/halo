@@ -9,6 +9,8 @@ public struct OverlayActions {
     public var customize: @MainActor () -> Void = {}
     /// A result of the search palette or the project filter.
     public var pick: @MainActor (PaletteItem) -> Void = { _ in }
+    /// The project the filter shows now, or nil when it shows every project.
+    public var filtered: @MainActor () -> ProjectID? = { nil }
 
     public init() {}
 }
@@ -45,7 +47,7 @@ public struct ShortcutOverlays: View {
     }
 
     private func palette(_ mode: SearchPalette.Mode) -> some View {
-        SearchPalette(mode: mode, world: model.world, pick: actions.pick)
+        SearchPalette(mode: mode, world: model.world, filtered: actions.filtered(), pick: actions.pick)
             .padding(.top, ShortcutMetrics.paletteTop)
     }
 }

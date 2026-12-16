@@ -56,6 +56,7 @@ import Observation
         scene.onSelect = { [weak self] node in self?.handle(.click(node)) }
         scene.onReference = { [weak self] node in self?.inspector.reference(node) }
         scene.onMenu = { [weak self] node, event in self.map { NodeMenu.show(for: node, event: event, shell: $0) } }
+        scene.accessibility.decide = { [weak board] id, decision in board?.decide(id, decision) }
         wireKeys()
     }
 

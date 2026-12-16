@@ -6,12 +6,15 @@ public enum PaletteItem: Identifiable, Sendable, Hashable {
     case node(NodeID, title: String, detail: String)
     case command(KeyCommand)
     case project(ProjectID, title: String)
+    /// Clears the project filter, so every project shows again.
+    case allProjects
 
     public var id: String {
         switch self {
         case .node(let id, _, _): "node/\(id.raw)"
         case .command(let command): "command/\(command.rawValue)"
         case .project(let id, _): "project/\(id.raw)"
+        case .allProjects: "projects"
         }
     }
 }
@@ -28,13 +31,13 @@ public enum PaletteModel {
         return Array((nodes + commands).prefix(ShortcutMetrics.paletteRows))
     }
 
-    /// K5: the projects of the World by name.
-    public static func projects(_ query: String, in world: World) -> [PaletteItem] {
+    /// K5: the projects of the World by name. While a filter shows one project, All projects comes first.
+    public static func projects(_ query: String, in world: World, filtered: ProjectID? = nil) -> [PaletteItem] {
         let wanted = query.trimmingCharacters(in: .whitespaces)
         let projects = Set(world.nodes.values.map(\.project)).filter { !$0.raw.isEmpty }
-        return projects.map { PaletteItem.project($0, title: PageText.projectName($0)) }
+        let clear: [PaletteItem] = filtered == nil ? [] : [.allProjects]
+        return (clear + projects.map { PaletteItem.project($0, title: PageText.projectName($0)) }.sorted { title($0) < title($1) })
             .filter { wanted.isEmpty || title($0).localizedCaseInsensitiveContains(wanted) }
-            .sorted { title($0) < title($1) }
     }
 
     static func matches(_ node: Node, _ wanted: String) -> Bool {
@@ -57,6 +60,7 @@ public enum PaletteModel {
         switch item {
         case .node(_, let title, _), .project(_, let title): title
         case .command(let command): command.title
+        case .allProjects: "All projects"
         }
     }
 }
@@ -67,20 +71,23 @@ public struct SearchPalette: View {
 
     let mode: Mode
     let world: World
+    let filtered: ProjectID?
     let pick: @MainActor (PaletteItem) -> Void
     @Environment(\.keyMap) private var keyMap
     @State private var query = ""
     @State private var selected = 0
     @FocusState private var focused: Bool
 
-    public init(mode: Mode, world: World, pick: @escaping @MainActor (PaletteItem) -> Void) {
+    /// `filtered` is the project the filter shows now, if any.
+    public init(mode: Mode, world: World, filtered: ProjectID? = nil, pick: @escaping @MainActor (PaletteItem) -> Void) {
         self.mode = mode
         self.world = world
+        self.filtered = filtered
         self.pick = pick
     }
 
     private var items: [PaletteItem] {
-        mode == .search ? PaletteModel.search(query, in: world) : PaletteModel.projects(query, in: world)
+        mode == .search ? PaletteModel.search(query, in: world) : PaletteModel.projects(query, in: world, filtered: filtered)
     }
 
     public var body: some View {
@@ -110,8 +117,8 @@ public struct SearchPalette: View {
                 .onKeyPress(.downArrow) { move(1, in: items) }
                 .onKeyPress(.upArrow) { move(-1, in: items) }
         }
-        .font(TextStyle.ui(TypeScale.title, .regular).font)
-        .foregroundStyle(Tokens.Text.primary.color)
+        .haloFont(.ui(TypeScale.title, .regular))
+        .foregroundStyle(Tokens.Text.primary.ink)
         .frame(height: ShortcutMetrics.paletteRowHeight)
         .padding(.horizontal, ShortcutMetrics.capPadding)
     }
@@ -130,13 +137,13 @@ struct PaletteRow: View {
 
     var body: some View {
         HStack(spacing: ShortcutMetrics.capPadding) {
-            Image(systemName: symbol).foregroundStyle(Tokens.Text.secondary.color)
-            Text(title).foregroundStyle(Tokens.Text.primary.color)
-            if let detail { Text(detail).foregroundStyle(Tokens.Text.tertiary.color) }
+            Image(systemName: symbol).foregroundStyle(Tokens.Text.secondary.ink)
+            Text(title).foregroundStyle(Tokens.Text.primary.ink)
+            if let detail { Text(detail).foregroundStyle(Tokens.Text.tertiary.ink) }
             Spacer(minLength: 0)
             if case .command(let command) = item { KeyCaps(caps: [keyMap.chord(command).caps]) }
         }
-        .font(TextStyle.ui(TypeScale.body, .regular).font)
+        .haloFont(.ui(TypeScale.body, .regular))
         .padding(.horizontal, ShortcutMetrics.capPadding)
         .frame(height: ShortcutMetrics.paletteRowHeight)
         .background(RoundedRectangle(cornerRadius: Metrics.controlRadius).fill(Tokens.Keys.selected.color.opacity(selected ? 1 : 0)))
@@ -155,6 +162,7 @@ struct PaletteRow: View {
         case .node: "circle.circle"
         case .command: "command"
         case .project: "folder"
+        case .allProjects: "square.stack.3d.up"
         }
     }
 }

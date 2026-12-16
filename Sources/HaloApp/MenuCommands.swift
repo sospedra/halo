@@ -115,6 +115,7 @@ extension Shell {
         actions.close = { [weak self] in self?.perform(.close) }
         actions.customize = { [weak self] in self?.customize() }
         actions.pick = { [weak self] item in self?.pick(item) }
+        actions.filtered = { [weak self] in self?.scene.projectFilter }
         return actions
     }
 
@@ -132,8 +133,17 @@ extension Shell {
         switch item {
         case .node(let id, _, _): handle(.click(id))
         case .command(let command): perform(command)
-        case .project(let project, _): fit(project)
+        case .project(let project, _): filter(project)
+        case .allProjects: filter(nil)
         }
+    }
+
+    /// K5: the filter dims every other project to 25% on the live and the replayed graph, and the camera fits
+    /// the project. Nil shows every project again.
+    func filter(_ project: ProjectID?) {
+        scene.projectFilter = project
+        history.scene.projectFilter = project
+        if let project { fit(project) }
     }
 
     /// K5: the camera fits one project's nodes, and leaves fit so new nodes elsewhere do not pull it away.
