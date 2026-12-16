@@ -28,7 +28,14 @@ public struct ClaudeCodeProvider: AgentProvider {
 
     /// decide, deliver, start, resume and ownNotifications come in Phase 2. Interrupt is not offered (decision 9.3).
     public func perform(_ command: Command) async -> CommandResult {
-        .unsupported
+        switch command {
+        case let .decide(id, decision): await performDecide(id, decision)
+        case let .deliver(node, text): await performDeliver(node, text: text)
+        case let .start(project, prompt, name): await performStart(project, prompt: prompt, name: name)
+        case let .resume(node, prompt): await performResume(node, prompt: prompt)
+        case .interrupt: .unsupported
+        case let .ownNotifications(own): await performOwnNotifications(own)
+        }
     }
 
     /// C4: the newest items first, read tail first. A session outside the index opens on demand, never indexed.
