@@ -53,13 +53,19 @@ public struct InspectorCard: View {
 
     private var denials: some View {
         HStack(spacing: Metrics.Card.buttonSpacing) {
-            TextField(AskText.denyMessage, text: $message)
-                .textFieldStyle(.roundedBorder)
+            TextField(AskText.denyMessage, text: $message, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(1)
                 .haloFont(.ui(TypeScale.body, .regular))
-            Button("Deny and stop") { actions.decide(row.id, PermissionClicks.deny(message: message, stop: true)) }
-            Button("Pass to terminal") { actions.decide(row.id, PermissionClicks.pass) }
+                .foregroundStyle(Tokens.Text.primary.ink)
+                .padding(.horizontal, Metrics.Card.codePadding)
+                .padding(.vertical, (Metrics.hitArea - TypeScale.body) / 2)
+                .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(Tokens.Card.code.color))
+                .accessibilityLabel(AskText.denyMessage)
+            Button { actions.decide(row.id, PermissionClicks.deny(message: message, stop: true)) } label: { Text("Deny and stop").hitArea() }
+            Button { actions.decide(row.id, PermissionClicks.pass) } label: { Text("Pass to terminal").hitArea() }
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
         .haloFont(.ui(TypeScale.body, .regular))
         .foregroundStyle(Tokens.Text.secondary.ink)
     }

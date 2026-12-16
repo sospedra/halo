@@ -197,6 +197,7 @@ struct KeysLesson: View {
                         }
                         .frame(height: Metrics.Onboarding.keyRow)
                         .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isStaticText)
                     }
                 }
             }

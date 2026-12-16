@@ -15,11 +15,11 @@ public struct SettingsView: View {
                 Label { Text(pane.title) } icon: { PaneIcon(pane: pane) }
                     .tag(pane)
             }
+            .safeAreaInset(edge: .top) { SettingsSearchField(query: $store.query) }
             .navigationSplitViewColumnWidth(SettingsMetrics.sidebarWidth)
         } detail: {
             SettingsPaneView(store: store, pane: shown)
         }
-        .searchable(text: $store.query, placement: .sidebar, prompt: "Search")
         .frame(minWidth: SettingsMetrics.window.width, minHeight: SettingsMetrics.window.height)
         .environment(\.keyMap, store.keyMap)
     }
@@ -31,6 +31,26 @@ public struct SettingsView: View {
 
     private var selection: Binding<SettingsPane?> {
         Binding(get: { shown }, set: { if let pane = $0 { store.pane = pane } })
+    }
+}
+
+/// The search field over the panes. Its label names it for VoiceOver, which a prompt does not.
+struct SettingsSearchField: View {
+    @Binding var query: String
+
+    var body: some View {
+        HStack(spacing: SettingsMetrics.recorderSpacing) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Tokens.Text.secondary.color)
+            TextField("Search", text: $query, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(1)
+                .padding(.vertical, (Metrics.hitArea - TypeScale.body) / 2)
+                .contentShape(Rectangle())
+                .accessibilityLabel("Search settings")
+        }
+        .padding(.horizontal, SettingsMetrics.recorderSpacing)
+        .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(Tokens.hairline.color))
+        .padding(.horizontal, SettingsMetrics.searchInset)
     }
 }
 
@@ -62,6 +82,7 @@ struct SettingsPaneView: View {
             }
         }
         .formStyle(.grouped)
+        .controlSize(.large)
         .navigationTitle(pane.title)
     }
 

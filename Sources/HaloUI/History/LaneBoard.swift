@@ -91,6 +91,7 @@ struct LaneRows: View {
             .gesture(DragGesture(minimumDistance: HistoryMetrics.dragDistance).onChanged { drag in history.scrub(to: scale.date(drag.location.x)) })
             .onTapGesture(coordinateSpace: .local) { point in tap(at: point) }
             .accessibilityElement()
+            .accessibilityAddTraits(.isImage)
             .accessibilityLabel("Lanes")
             .accessibilityValue(history.caption.time)
             .accessibilityAdjustableAction { direction in
@@ -182,6 +183,8 @@ struct UsageStrip: View {
                 .paint(&context, size: size)
         }
         .scrubs(history, scale)
+        .accessibilityElement()
+        .accessibilityAddTraits(.isImage)
         .accessibilityLabel(history.usageMode.title)
     }
 }
@@ -207,6 +210,7 @@ struct AxisLabels: View {
 }
 
 /// The playhead: a vertical line from under its pill to the axis, and the pill with its time.
+/// VoiceOver reads the time as the value of the lanes, so the pill stays silent.
 struct Playhead: View {
     let scale: TimelineScale
     let playhead: Date
@@ -227,6 +231,7 @@ struct Playhead: View {
                     .frame(height: HistoryMetrics.pillHeight)
                     .background(Capsule().fill(Tokens.Text.primary.color))
                     .fixedSize()
+                    .accessibilityHidden(true)
                     .position(x: x, y: HistoryMetrics.pillHeight / 2)
             }
         }

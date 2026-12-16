@@ -100,7 +100,7 @@ struct ChipButton: View {
                 .padding(.horizontal, HistoryMetrics.chipPaddingX)
                 .frame(height: HistoryMetrics.chipHeight)
                 .background(Capsule().fill(Tokens.Text.primary.color.opacity(selected ? HistoryMetrics.selectedFill : HistoryMetrics.chipFill)))
-                .contentShape(Capsule())
+                .hitArea()
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

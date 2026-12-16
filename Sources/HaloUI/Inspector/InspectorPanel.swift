@@ -104,7 +104,7 @@ struct InspectorHeader: View {
         HStack(spacing: InspectorMetrics.tightGap) {
             ForEach(Array(page.crumbs.enumerated()), id: \.offset) { index, crumb in
                 if index > 0 { Text("›").foregroundStyle(InspectorStyle.tertiary) }
-                Button(crumb.title) { crumb.node.map { controller.open($0) } }
+                Button { crumb.node.map { controller.open($0) } } label: { Text(crumb.title).hitArea() }
                     .buttonStyle(.plain)
                     .disabled(crumb.node == nil || crumb.node == page.node)
                     .foregroundStyle(index == page.crumbs.count - 1 ? InspectorStyle.primary : InspectorStyle.secondary)
@@ -130,6 +130,8 @@ struct InspectorHeader: View {
                 renaming = true
             } label: {
                 Text(page.name).haloFont(InspectorStyle.title).foregroundStyle(InspectorStyle.primary).lineLimit(1)
+                    .frame(minHeight: Metrics.hitArea, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Click to rename")
@@ -210,8 +212,9 @@ struct TabBar: View {
                         .haloFont(tab == selected ? InspectorStyle.bodyStrong : InspectorStyle.body)
                         .foregroundStyle(tab == selected ? InspectorStyle.primary : InspectorStyle.secondary)
                         .padding(.horizontal, InspectorMetrics.gap + InspectorMetrics.tightGap)
-                        .padding(.vertical, InspectorMetrics.tightGap)
+                        .frame(minHeight: Metrics.hitArea)
                         .background(Capsule().fill(tab == selected ? InspectorStyle.fill : .clear))
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(tab == selected ? .isSelected : [])

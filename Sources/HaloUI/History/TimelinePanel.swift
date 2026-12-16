@@ -30,6 +30,7 @@ struct TimelineHeader: View {
                 Text(history.rangeTitle)
                     .haloFont(.ui(TypeScale.body, .semibold))
                     .foregroundStyle(Tokens.Text.primary.ink)
+                    .hitArea()
             }
             .buttonStyle(.plain)
             .accessibilityHint("Choose the range")

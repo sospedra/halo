@@ -110,8 +110,12 @@ public struct SearchPalette: View {
     private func field(_ items: [PaletteItem]) -> some View {
         HStack(spacing: ShortcutMetrics.capPadding) {
             Image(systemName: mode == .search ? "magnifyingglass" : "line.3.horizontal.decrease.circle")
-            TextField(mode == .search ? "Search nodes, projects, folders and commands" : "Filter by project", text: $query)
+            TextField(mode == .search ? "Search nodes, projects, folders and commands" : "Filter by project", text: $query, axis: .vertical)
                 .textFieldStyle(.plain)
+                .lineLimit(1)
+                .padding(.vertical, (Metrics.hitArea - TypeScale.title) / 2)
+                .contentShape(Rectangle())
+                .accessibilityLabel(mode == .search ? "Search" : "Filter by project")
                 .focused($focused)
                 .onSubmit { if items.indices.contains(selected) { pick(items[selected]) } }
                 .onKeyPress(.downArrow) { move(1, in: items) }

@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The only chrome of the window: glass capsules over the sky (§ Screens › Toolbar).
 /// Each control sends the key of its action, so the UI chart decides what it does.
+/// History hides the usage capsule: its timeline shows usage.
 public struct Toolbar: View {
     let model: ShellModel
     let key: @MainActor (String) -> Void
@@ -53,6 +54,7 @@ struct TitleCapsule: View {
                         .padding(.horizontal, ToolbarMetrics.paddingX)
                         .frame(height: ToolbarMetrics.height)
                         .haloGlass(Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Tokens.Text.primary.ink)
@@ -110,8 +112,10 @@ struct StatusCapsule: View {
                     HStack(spacing: ToolbarMetrics.dot) {
                         Circle().fill(Tokens.State.needsYou.color).frame(width: ToolbarMetrics.dot, height: ToolbarMetrics.dot)
                         Text("\(facts.needsYou) needs you").haloFont(.ui(TypeScale.body, .semibold))
+                            .foregroundStyle(Tokens.State.needsYou.ink)
                     }
                     .foregroundStyle(Tokens.State.needsYou.color)
+                    .hitArea()
                 }
                 .buttonStyle(.plain)
                 .help(keyMap.tooltip(.needsYou))
@@ -120,7 +124,8 @@ struct StatusCapsule: View {
         .padding(.horizontal, ToolbarMetrics.paddingX)
         .frame(height: ToolbarMetrics.height)
         .haloGlass(Capsule())
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Sessions")
     }
 
     private func count(_ value: Int, _ label: String) -> some View {

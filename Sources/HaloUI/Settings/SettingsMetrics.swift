@@ -12,6 +12,8 @@ public enum SettingsMetrics {
     public static let patternsHeight: CGFloat = 80
     public static let recorderWidth: CGFloat = 64
     public static let recorderSpacing: CGFloat = 6
+    /// The search field sits this far in from the sidebar's edges.
+    public static let searchInset: CGFloat = 10
     /// The hours the daily summary can go out at.
     public static let summaryHours = 0..<24
 }

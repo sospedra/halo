@@ -137,7 +137,7 @@ struct SheetSwitch: ToggleStyle {
                     Circle().fill(Tokens.Text.primary.color).padding(Metrics.Onboarding.knobInset)
                 }
                 .opacity(isEnabled ? 1 : Metrics.Onboarding.disabledOpacity)
-                .contentShape(Capsule())
+                .hitArea()
         }
         .buttonStyle(.plain)
         .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }

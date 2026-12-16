@@ -120,6 +120,7 @@ struct StepMarks: View {
             }
         }
         .accessibilityElement()
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityLabel("Step \(step) of \(OnboardingFlow.last)")
     }
 }

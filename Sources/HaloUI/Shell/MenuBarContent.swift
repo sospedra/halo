@@ -45,9 +45,9 @@ public struct MenuBarContent<Requests: View>: View {
             }
             UsageCapsuleView(world: model.world)
             Divider()
-            Button("Open Halo") { open(nil) }
-            Button("Settings…", action: settings)
-            Button("Quit Halo", action: quit)
+            Button { open(nil) } label: { MenuItemLabel(title: "Open Halo") }
+            Button(action: settings) { MenuItemLabel(title: "Settings…") }
+            Button(action: quit) { MenuItemLabel(title: "Quit Halo") }
         }
         .buttonStyle(.plain)
         .padding(MenuBarMetrics.padding)
@@ -76,13 +76,26 @@ struct SessionRow: View {
                 Text(Self.wait(since: node.since, now: now)).foregroundStyle(Tokens.Text.secondary.ink)
             }
             .haloFont(.ui(TypeScale.body, .regular))
-            .contentShape(Rectangle())
+            .hitArea()
         }
     }
 
     static func wait(since: Date, now: Date) -> String {
         let seconds = max(0, now.timeIntervalSince(since))
         return Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 1))
+    }
+}
+
+/// Open Halo, Settings and Quit: a full-width row with the hit area of a control.
+struct MenuItemLabel: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .haloFont(.ui(TypeScale.body, .regular))
+            .foregroundStyle(Tokens.Text.primary.ink)
+            .frame(maxWidth: .infinity, minHeight: Metrics.hitArea, alignment: .leading)
+            .contentShape(Rectangle())
     }
 }
 

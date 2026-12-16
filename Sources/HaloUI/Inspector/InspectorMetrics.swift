@@ -17,8 +17,8 @@ public enum InspectorMetrics {
     public static let tightGap: CGFloat = 4
     /// The node glyph beside the name.
     public static let glyph: CGFloat = 28
-    /// A header button: back, forward, close.
-    public static let button: CGFloat = 26
+    /// A header button: back, forward, close. It is the hit area, 28 pt.
+    public static let button: CGFloat = 28
     /// The grab area of the resize edge.
     public static let resizeHandle: CGFloat = 6
     /// The narrowest column of the summary strip.

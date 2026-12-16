@@ -37,6 +37,8 @@ public struct NodeCard: View {
             }
             .haloFont(.ui(TypeScale.body, .regular))
             .foregroundStyle(Tokens.Text.secondary.ink)
+            .frame(minHeight: Metrics.hitArea, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("Open in the inspector")

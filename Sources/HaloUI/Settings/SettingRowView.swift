@@ -9,7 +9,7 @@ struct SettingRowView: View {
 
     var body: some View {
         switch row.control {
-        case .toggle: Toggle(isOn: store.bool(row)) { RowLabel(row: row) }
+        case .toggle: Toggle(isOn: store.bool(row)) { RowLabel(row: row) }.accessibilityLabel(row.title)
         case .segments(let options): choice(options).pickerStyle(.segmented)
         case .menu(let options): choice(options).pickerStyle(.menu)
         case .slider(let spec): SliderRow(store: store, row: row, spec: spec)
@@ -27,6 +27,7 @@ struct SettingRowView: View {
         } label: {
             RowLabel(row: row)
         }
+        .accessibilityLabel(row.title)
     }
 
     /// Off, or each hour of the day, for the daily summary.
@@ -54,7 +55,7 @@ struct OtherRow: View {
         case .builtInRules: BuiltInRules(row: row)
         case .accessibilityLink:
             LabeledContent {
-                Link("Accessibility Settings…", destination: Self.accessibility)
+                Link(destination: Self.accessibility) { Text("Accessibility Settings…").hitArea() }
             } label: { RowLabel(row: row) }
         default: RowLabel(row: row)
         }
@@ -75,7 +76,7 @@ struct SliderRow: View {
         LabeledContent {
             HStack {
                 Text(spec.low)
-                slider.frame(width: SettingsMetrics.sliderWidth)
+                slider.frame(width: SettingsMetrics.sliderWidth).hitArea().accessibilityLabel(row.title)
                 Text(spec.high)
             }
             .haloFont(.ui(TypeScale.caption, .regular))
@@ -102,28 +103,36 @@ struct SliderRow: View {
     }
 }
 
-/// The port: a number, sent on Return.
+/// The port: a number, sent on Return. The field takes digits only.
 struct NumberRow: View {
     let store: SettingsStore
     let row: SettingRow
-    @State private var draft: Int?
+    @State private var draft: String?
 
     var body: some View {
         LabeledContent {
-            TextField("", value: binding, format: .number.grouping(.never))
+            TextField(row.title, text: binding, axis: .vertical)
+                .labelsHidden()
+                .textFieldStyle(.plain)
+                .lineLimit(1)
                 .multilineTextAlignment(.trailing)
+                .padding(.horizontal, SettingsMetrics.recorderSpacing)
+                .padding(.vertical, (Metrics.hitArea - TypeScale.body) / 2)
+                .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(Tokens.hairline.color))
+                .contentShape(Rectangle())
+                .accessibilityLabel(row.title)
                 .frame(width: SettingsMetrics.numberWidth)
                 .onSubmit(commit)
         } label: { RowLabel(row: row) }
     }
 
-    private var binding: Binding<Int> {
-        Binding(get: { draft ?? Int(store.number(row)) }, set: { draft = $0 })
+    private var binding: Binding<String> {
+        Binding(get: { draft ?? String(Int(store.number(row))) }, set: { draft = $0.filter(\.isNumber) })
     }
 
     private func commit() {
-        guard let draft else { return }
-        store.set(row.id, .number(Double(draft)))
+        guard let draft, let number = Int(draft) else { return }
+        store.set(row.id, .number(Double(number)))
         self.draft = nil
     }
 }
@@ -167,6 +176,7 @@ struct PatternsRow: View {
             TextEditor(text: Binding(get: { draft ?? saved }, set: { draft = $0 }))
                 .haloFont(.mono(TypeScale.body, .regular))
                 .frame(height: SettingsMetrics.patternsHeight)
+                .accessibilityLabel(row.title)
             HStack {
                 Spacer()
                 Button("Save") {

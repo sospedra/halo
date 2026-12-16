@@ -99,17 +99,25 @@ public struct ShortcutSheet: View {
                         KeyCaps(caps: [keyMap.chord(.close).caps])
                         Text("close").haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                     }
+                    .hitArea()
                 }
                 .buttonStyle(.plain)
                 .help(keyMap.tooltip(.close))
             }
             HStack(spacing: ShortcutMetrics.chordSpacing) {
-                TextField("Search shortcuts", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                TextField("Search shortcuts", text: $query, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1)
+                    .haloFont(.ui(TypeScale.body, .regular))
+                    .foregroundStyle(Tokens.Text.primary.ink)
+                    .padding(.horizontal, ShortcutMetrics.capPadding)
+                    .padding(.vertical, (Metrics.hitArea - TypeScale.body) / 2)
+                    .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(Tokens.hairline.color))
+                    .accessibilityLabel("Search shortcuts")
                     .frame(width: ShortcutMetrics.searchWidth)
                     .focused($searching)
                 Spacer(minLength: 0)
-                Button("Customize…", action: customize)
+                Button("Customize…", action: customize).controlSize(.large)
             }
         }
     }
@@ -139,7 +147,7 @@ struct SheetColumn: View {
             Text(group.group.title.uppercased())
                 .haloFont(.ui(TypeScale.caption, .semibold))
                 .tracking(TypeScale.projectTracking)
-                .foregroundStyle(Tokens.Text.tertiary.ink)
+                .foregroundStyle(Tokens.Text.secondary.ink)
                 .padding(.bottom, ShortcutMetrics.capSpacing)
             ForEach(group.rows) { row in
                 HStack {
@@ -153,6 +161,7 @@ struct SheetColumn: View {
                 }
                 .frame(height: ShortcutMetrics.rowHeight)
                 .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isStaticText)
             }
         }
     }

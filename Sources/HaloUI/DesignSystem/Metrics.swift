@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// Corner radii, hit areas, zoom levels and the other sizes of the window.
 public enum Metrics {
@@ -62,4 +63,16 @@ public enum SkyMetrics {
         false, true, false, true,
         false, false, true, false,
     ]
+}
+
+extension View {
+    /// The hit area of a control's label: 28 pt or more each way, all of it clickable (A10).
+    public func hitArea() -> some View {
+        hitArea(Rectangle())
+    }
+
+    /// The hit area of a control's label, clickable within `shape`.
+    public func hitArea(_ shape: some Shape) -> some View {
+        frame(minWidth: Metrics.hitArea, minHeight: Metrics.hitArea).contentShape(shape)
+    }
 }
