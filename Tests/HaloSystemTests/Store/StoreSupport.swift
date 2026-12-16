@@ -36,7 +36,7 @@ func world(at moment: Date, named name: String = "w") -> World {
 
 func session(_ id: String, since: Date) -> Node {
     var node = Node(
-        id: NodeID(id), kind: .session, provider: ProviderID("claude-code"), project: ProjectID("/Users/dev/code/halo"),
+        id: NodeID(id), kind: .session, provider: ProviderID("claude-code"), project: ProjectID("~/code/halo"),
         name: "halo-core", state: "live.idle", since: since
     )
     node.facts.model = "claude-opus-4-5"

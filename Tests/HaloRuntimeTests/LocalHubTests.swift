@@ -58,7 +58,7 @@ final class LocalHubTests: RuntimeTestCase {
         provider.items = [TranscriptItem(id: "u1", at: day0, role: .user, text: "build the gauge")]
         var parts = parts(try journal())
         parts.providers = ProviderRegistry([provider])
-        parts.initial.nodes[node] = Node(id: node, kind: .session, provider: ProviderID("claude-code"), project: ProjectID("/Users/dev/code/halo"), name: "halo-core", state: "live.idle", since: day0)
+        parts.initial.nodes[node] = Node(id: node, kind: .session, provider: ProviderID("claude-code"), project: ProjectID("~/code/halo"), name: "halo-core", state: "live.idle", since: day0)
         let hub = LocalHub(try await started(parts))
 
         let items = try await hub.transcript(node, Page())

@@ -105,10 +105,10 @@ enum Synthetic {
     private static func session(_ index: Int, _ moment: Date) -> Node {
         var node = Node(
             id: NodeID("claude-code/session/\(index)"), kind: .session, provider: ProviderID("claude-code"),
-            project: ProjectID("/Users/dev/code/project-\(index % 7)"), name: "session \(index)", state: "live.working.tool", since: moment
+            project: ProjectID("~/code/project-\(index % 7)"), name: "session \(index)", state: "live.working.tool", since: moment
         )
         node.facts.model = "claude-opus-4-5"
-        node.facts.folder = "/Users/dev/code/project-\(index % 7)"
+        node.facts.folder = "~/code/project-\(index % 7)"
         node.facts.branch = "feature/gauge-\(index)"
         node.facts.tokens = TokenCount(input: 120_000, output: 30_000, cacheRead: 900_000, cacheWrite: 4_000)
         node.facts.cost = Decimal(string: "3.75")
@@ -120,12 +120,12 @@ enum Synthetic {
     private static func process(_ index: Int, owner: Int, _ moment: Date) -> Node {
         var node = Node(
             id: NodeID("system/process/\(index)"), kind: index % 3 == 0 ? .artifact : .process, provider: ProviderID("system"),
-            owner: NodeID("claude-code/session/\(owner)"), project: ProjectID("/Users/dev/code/project-\(owner % 7)"),
+            owner: NodeID("claude-code/session/\(owner)"), project: ProjectID("~/code/project-\(owner % 7)"),
             name: "npm run dev \(index)", state: "running", since: moment
         )
         node.facts.pid = Int32(4_000 + index)
         node.facts.ports = [UInt16(3_000 + index % 100)]
-        node.facts.path = "/Users/dev/code/project-\(owner % 7)/notes/\(index).md"
+        node.facts.path = "~/code/project-\(owner % 7)/notes/\(index).md"
         return node
     }
 
