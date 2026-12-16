@@ -142,19 +142,35 @@ extension GraphScene {
     }
 
     /// The drawings the layout keeps room for. A hover shows more text for a moment, and the graph does not move for it.
+    /// While the camera heads for a zoom on the other side of a caption mark, the layout makes room for the captions
+    /// that zoom shows.
     func layoutDrawings() -> [NodeID: NodeDrawing] {
-        guard let hovered, let node = world.nodes[hovered] else { return drawings }
+        let zoom = layoutZoom ?? rig.pose.zoom
+        let marks = [Metrics.captionZoom, Metrics.detailZoom]
+        let crossing = marks.contains { (zoom < $0) != (rig.pose.zoom < $0) }
+        guard hovered != nil || crossing else { return drawings }
         var context = context()
         context.hovered = nil
+        context.zoom = zoom
+        guard crossing else { return calm(context) }
+        var next: [NodeID: NodeDrawing] = [:]
+        for node in world.nodes.values { next[node.id] = NodeDrawing.make(node, looks.look(of: node), in: context) }
+        return next
+    }
+
+    private func calm(_ context: DrawingContext) -> [NodeID: NodeDrawing] {
+        guard let hovered, let node = world.nodes[hovered] else { return drawings }
         var calm = drawings
         calm[hovered] = NodeDrawing.make(node, looks.look(of: node), in: context)
         return calm
     }
 
-    /// The caption scale the layout reserves, rounded up, and the size of each project label at it.
+    /// The caption scale the layout reserves, at the zoom the camera heads for, rounded up,
+    /// and the size of each project label at it.
     func layoutText() -> LayoutText {
         let step = LayoutTuning.scaleStep
-        let scale = ceil(captionScale / step) * step
+        let target = max(Metrics.captionMinimumScale, 1 / (layoutZoom ?? rig.pose.zoom))
+        let scale = ceil(target / step) * step
         var labels: [ProjectID: CGSize] = [:]
         for label in projectLabels() { labels[label.project] = footprints.label(label.lines, scale: scale) }
         return LayoutText(scale: scale, footprints: footprints, labels: labels)

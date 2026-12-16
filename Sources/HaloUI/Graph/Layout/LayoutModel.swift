@@ -104,8 +104,8 @@ final class LayoutModel {
     }
 
     /// One tick: the forces while alpha is above its minimum, then the orbit.
-    /// Footprints part after every tick: a few passes while the forces cool, one while things orbit,
-    /// and until everything is clear when the forces come to rest.
+    /// Footprints part after every tick, until they are clear or for a few passes, and for many more
+    /// when the forces come to rest.
     func step() {
         guard let simulation, let buffers else { return }
         let wasCooling = cooling
@@ -114,7 +114,7 @@ final class LayoutModel {
         for orbit in orbits where buffers.fixation[orbit.owned] == nil {
             buffers.position[orbit.owned] = Self.turn(buffers.position[orbit.owned], around: buffers.position[orbit.owner], by: angle, toward: orbit.radius)
         }
-        resolver?.resolve(buffers, passes: wasCooling ? LayoutTuning.passes : 1)
+        resolver?.resolve(buffers, passes: LayoutTuning.passes)
         if wasCooling, !cooling { resolver?.resolve(buffers, passes: LayoutTuning.finalPasses) }
         version += 1
     }

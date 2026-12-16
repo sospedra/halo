@@ -181,17 +181,17 @@ enum LayoutTuning {
     /// Two footprints keep this much space between them.
     static let gap = 4.0
     /// Two project clusters keep this much space between their boxes, labels included.
-    static let clusterGap = 40.0
+    static let clusterGap = 32.0
     /// Sessions of different projects repel at this share of the session charge. Cluster boxes keep projects apart.
-    static let crossProjectCharge = 0.15
+    static let crossProjectCharge = 0.05
     /// A dormant session feels this share of its project's pull, so it settles at the edge of the cluster,
     /// and carries this share of the session charge, so the cluster stays compact.
     static let restingPull = 0.35
-    static let restingCharge = 0.15
+    static let restingCharge = 0.05
     /// The session charge reaches this far, so a crowded project stays one compact cluster.
     static let chargeRange = 200.0
-    /// The overlap passes per tick while the forces cool, once a tick while things orbit, and at most this many at rest.
-    static let passes = 3
+    /// The most overlap passes per tick, and when the forces come to rest. A pass that moves nothing ends them.
+    static let passes = 8
     static let finalPasses = 200
     /// A caption block's width rounds up to this step in the layout.
     static let widthStep = 8.0

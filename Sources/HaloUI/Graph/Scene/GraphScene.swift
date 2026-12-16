@@ -43,6 +43,9 @@ import SpriteKit
     var receivedAt = Date()
     var animating: [NodeSprite] = []
     var followed: NodeID?
+    /// The zoom a camera move is heading for. The layout makes room for the captions at that zoom while the camera moves,
+    /// so a fit and the room it leaves agree as soon as the move ends. Nil when the camera rests.
+    var layoutZoom: CGFloat?
     var gesture = Gesture.none
     var refreshTimer: Timer?
 

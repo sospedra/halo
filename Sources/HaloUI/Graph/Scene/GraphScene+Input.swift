@@ -38,6 +38,8 @@ extension GraphScene {
     /// Eases the camera to a pose in 350 ms, or jumps with Reduce Motion.
     public func move(to target: CameraPose, animated: Bool = true) {
         let before = rig.pose.zoom
+        layoutZoom = target.zoom
+        syncLayout()
         guard animated, !options.reduceMotion else {
             rig.set(target)
             zoomChanged(from: before)
@@ -53,6 +55,7 @@ extension GraphScene {
     /// The layout keeps room for them at their new size.
     func zoomChanged(from before: CGFloat) {
         let after = rig.pose.zoom
+        layoutZoom = nil
         for sprite in sprites.values { sprite.captionScale = captionScale }
         labels.place(boxes(), scale: captionScale)
         let marks = [Metrics.captionZoom, Metrics.detailZoom]
