@@ -1,5 +1,27 @@
 import Foundation
 
+/// One session of `claude agents --json --all`.
+struct RosterEntry: Sendable, Equatable {
+    let session: String
+    let pid: Int32?
+    let cwd: String?
+    let kind: String?
+    let name: String?
+    let failed: Bool
+
+    /// The entries of the command's output. An entry with no session id is skipped.
+    static func entries(_ data: Data) -> [RosterEntry] {
+        (JSONValue.parse(data)?.array ?? []).compactMap { item in
+            guard let session = item.text("sessionId") else { return nil }
+            let failed = item.text("state") == "failed" || item.text("status") == "failed"
+            return RosterEntry(
+                session: session, pid: item["pid"]?.number.map { Int32($0) }, cwd: item.text("cwd"),
+                kind: item.text("kind"), name: item.text("name"), failed: failed
+            )
+        }
+    }
+}
+
 /// Runs `claude agents --json --all` with fixed arguments, never through a shell (§ Security).
 public enum Roster {
     static let arguments = ["agents", "--json", "--all"]

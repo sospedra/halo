@@ -12,6 +12,9 @@ struct Delivery: Sendable {
 /// One input to the provider's single loop. Every source yields into the same inbox, so arrival order holds.
 enum Input: Sendable {
     case hook(Delivery)
+    case transcript(TranscriptBatch)
+    case sockets(SocketChange)
+    case roster([RosterEntry], at: Date)
     case link(LinkFacts, at: Date)
 }
 
@@ -22,6 +25,7 @@ final class Shared: Sendable {
     let link = Locked(LinkFacts())
     let port = Locked<UInt16?>(nil)
     let inbox = Locked<AsyncStream<Input>.Continuation?>(nil)
+    let sources = Locked<Sources?>(nil)
 }
 
 /// What the loop keeps between inputs.
@@ -43,18 +47,41 @@ final class Engine: Sendable {
         (inbox, feed) = AsyncStream.makeStream(of: Input.self)
     }
 
+    /// The boot order of § Storage and restart: catch up on sockets and transcripts, read the roster,
+    /// then open the hook server and watch every source.
     func run(into output: AsyncStream<Event>.Continuation) async {
+        let sources = Sources(
+            options: options, feed: feed,
+            onSettings: { [weak self] in self?.refreshLink() }, onRoster: { [weak self] in self?.readRoster() }
+        )
         shared.inbox.write { $0 = feed }
+        shared.sources.write { $0 = sources }
+        await sources.catchUp()
+        readRoster()
         let server = await openServer()
         refreshLink()
+        sources.start()
         var loop = Loop()
         for await input in inbox {
             for event in step(input, &loop) { output.yield(event) }
         }
         shared.holds.passAll()
+        await sources.stop()
         await server?.stop()
         shared.port.write { $0 = nil }
+        shared.sources.write { $0 = nil }
         output.finish()
+    }
+
+    /// Runs `claude agents --json --all` off the loop and hands its entries to the loop.
+    func readRoster() {
+        guard let binary = options.paths.binary else { return }
+        let options = options
+        let feed = feed
+        Task {
+            guard let data = await options.roster(binary) else { return }
+            feed.yield(.roster(RosterEntry.entries(data), at: options.now()))
+        }
     }
 
     private func openServer() async -> HookServer? {
@@ -75,8 +102,19 @@ final class Engine: Sendable {
     func step(_ input: Input, _ loop: inout Loop) -> [Event] {
         switch input {
         case .hook(let delivery): take(delivery, &loop.ledger)
+        case .transcript(let batch): settle(Mapping.transcript(batch, &loop.ledger), loop.ledger)
+        case .sockets(let change): settle(Mapping.sockets(change, &loop.ledger), loop.ledger)
+        case .roster(let entries, let at): settle(Mapping.roster(entries, at: at, &loop.ledger), loop.ledger)
         case .link(let facts, let at): take(facts, at: at, &loop)
         }
+    }
+
+    /// Passes the requests the drafts released, and shares what the drafts' sessions now know.
+    private func settle(_ drafts: [Draft], _ ledger: Ledger) -> [Event] {
+        for id in drafts.flatMap(\.released) { shared.holds.answer(id, .pass) }
+        let sessions = Set(drafts.flatMap(\.events).compactMap { Nodes.sessionID(of: $0.subject) })
+        for session in sessions { publish(session, ledger) }
+        return drafts.flatMap(\.events)
     }
 
     // MARK: - Hooks
@@ -88,10 +126,11 @@ final class Engine: Sendable {
         }
         hook.firstUUID = TranscriptHead.firstUUID(forCopy: hook)
         let draft = Mapping.map(hook, &ledger)
-        for id in draft.released { shared.holds.answer(id, .pass) }
         keep(delivery.hold, for: draft.held)
-        if let session = hook.session { publish(session, ledger) }
-        return draft.events
+        if let pid = hook.launch?.pid { shared.sources.read { $0 }?.watch(pid: pid) }
+        guard let session = hook.session else { return settle([draft], ledger) }
+        publish(session, ledger)
+        return settle([draft], ledger)
     }
 
     /// Holds the connection under its permission id, or passes it when the mapping holds nothing.
@@ -113,7 +152,9 @@ final class Engine: Sendable {
         let agents = ledger.agents.filter { $0.value.session == session }
         let commands = record.openCalls.filter { !$0.agent.isEmpty && $0.tool == "Bash" }
             .compactMap { call in call.input.text("command").map { (call.agent, $0) } }
+        let pids = ledger.pids.filter { $0.value == session }.map(\.key)
         shared.owners.write { index in
+            for pid in pids { index.pids[pid] = session }
             if let pid = record.launch.pid { index.pids[pid] = session }
             if let socket = record.launch.socket { index.sockets[socket] = session }
             if let path = record.transcript { index.transcripts[session] = path }

@@ -25,4 +25,20 @@ enum TranscriptHead {
         guard let type = keys.string("type"), messageTypes.contains(type) else { return nil }
         return keys.string("uuid")
     }
+
+    /// The file in `folder` whose first line carries the agent's id.
+    static func file(in folder: URL, agent: String) -> URL? {
+        let named = folder.appending(path: "agent-\(agent).jsonl")
+        if FileManager.default.fileExists(atPath: named.path) { return named }
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "jsonl" }.first { firstAgentID(at: $0) == agent }
+    }
+
+    static func firstAgentID(at url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        let head = (try? handle.read(upToCount: headSize)) ?? nil
+        let first = head?.split(separator: Byte.newline).first.map { Data($0) }
+        return first.flatMap { KeyScanner.scan($0, keys: ["agentId"]).string("agentId") }
+    }
 }

@@ -31,12 +31,22 @@ public struct ClaudeCodeProvider: AgentProvider {
         .unsupported
     }
 
+    /// C4: the newest items first, read tail first. A session outside the index opens on demand, never indexed.
     public func transcript(_ node: NodeID, _ page: Page) async throws -> [TranscriptItem] {
-        []
+        guard let source = transcriptSource(node) else { return [] }
+        return TranscriptPages.page(source.url, page, agent: source.agent)
     }
 
+    /// § Process ownership: a process whose environment names an inbox socket belongs to that socket's session,
+    /// or to the subagent whose open Bash call started it. A process that sets CLAUDE_CONFIG_DIR adds that
+    /// folder's transcripts to the watch list.
     public func owner(of process: ProcessSighting) -> NodeID? {
-        nil
+        if let config = process.environment["CLAUDE_CONFIG_DIR"], !config.isEmpty {
+            shared.sources.read { $0 }?.add(projects: URL(filePath: config).appending(path: "projects"))
+        }
+        guard let socket = process.environment["CLAUDE_CODE_MESSAGING_SOCKET"], !socket.isEmpty,
+              let session = session(ofSocket: socket) else { return nil }
+        return subagent(of: process, in: session) ?? Nodes.session(session)
     }
 
     // MARK: - Setup
@@ -79,6 +89,62 @@ public struct ClaudeCodeProvider: AgentProvider {
     func refreshLink() {
         let facts = LinkFacts.read(options.paths, port: entryPort, token: options.token, bound: hookPort != nil)
         shared.inbox.read { $0 }?.yield(.link(facts, at: options.now()))
+    }
+}
+
+// MARK: - Owners and transcripts
+
+extension ClaudeCodeProvider {
+    /// The session of an inbox socket. A session that no source saw yet is read from its session file and announced.
+    func session(ofSocket socket: String) -> String? {
+        let pid = Int32(URL(filePath: socket).deletingPathExtension().lastPathComponent)
+        let known = shared.owners.read { index in index.sockets[socket] ?? pid.flatMap { index.pids[$0] } }
+        if let known { return known }
+        guard let pid, let file = SessionFile.read(options.paths.sessionsFolder, pid: pid) else { return nil }
+        shared.owners.write { index in
+            index.pids[pid] = file.sessionId
+            index.sockets[socket] = file.sessionId
+        }
+        let sighting = SocketSighting(pid: pid, path: socket, file: file)
+        shared.inbox.read { $0 }?.yield(.sockets(SocketChange(appeared: [sighting], at: options.now())))
+        return file.sessionId
+    }
+
+    /// § Process ownership 7: Claude Code starts one shell per Bash call, with the command in its arguments.
+    func subagent(of process: ProcessSighting, in session: String) -> NodeID? {
+        let commands = shared.owners.read { $0.agentCommands[session] ?? [:] }
+        let line = process.arguments.joined(separator: " ")
+        return commands.sorted { $0.key < $1.key }.first { !$0.value.isEmpty && line.contains($0.value) }.map { Nodes.subagent($0.key) }
+    }
+
+    struct TranscriptSource {
+        let url: URL
+        let agent: String?       // keep only this subagent's sidechain lines
+    }
+
+    /// C4 resolves a subagent's transcript in order: the path of its hook payload, a file under the parent
+    /// session's folder whose first line carries its id, then the parent's own sidechain lines.
+    func transcriptSource(_ node: NodeID) -> TranscriptSource? {
+        if let session = Nodes.sessionID(of: node) { return sessionFile(session).map { TranscriptSource(url: $0, agent: nil) } }
+        guard let agent = Nodes.agentID(of: node) else { return nil }
+        let (known, session) = shared.owners.read { ($0.transcripts[agent], $0.agentSessions[agent]) }
+        if let known, FileManager.default.fileExists(atPath: known) { return TranscriptSource(url: URL(filePath: known), agent: nil) }
+        guard let session, let parent = sessionFile(session) else { return nil }
+        let folder = parent.deletingPathExtension().appending(path: "subagents")
+        if let file = TranscriptHead.file(in: folder, agent: agent) { return TranscriptSource(url: file, agent: nil) }
+        return TranscriptSource(url: parent, agent: agent)
+    }
+
+    /// The transcript of a session: the indexed path, or a search of the projects folders.
+    func sessionFile(_ session: String) -> URL? {
+        if let path = shared.owners.read({ $0.transcripts[session] }), FileManager.default.fileExists(atPath: path) {
+            return URL(filePath: path)
+        }
+        let manager = FileManager.default
+        let projects = options.paths.projectsFolders.flatMap { root in
+            ((try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
+        }
+        return projects.map { $0.appending(path: "\(session).jsonl") }.first { manager.fileExists(atPath: $0.path) }
     }
 }
 

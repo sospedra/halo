@@ -48,9 +48,8 @@ struct SessionRecord: Sendable {
     var holds: [String: PermissionID] = [:]    // agent key to the request it waits on
     var name: String?
     var nameRank = 0
-    var model: String?
-    var lastMessage: String?
     var lastSeen: Date
+    var goneAt: Date?
 }
 
 struct AgentRecord: Sendable {
@@ -86,6 +85,8 @@ struct Ledger: Sendable {
     var pids: [Int32: String] = [:]               // session process to session id
     var firstUUIDs: [String: [String]] = [:]      // first message UUID of a transcript to the sessions that start with it
     var names: [String: String] = [:]             // session name to session id, for SendMessage targets
+    var lastMessages: [NodeID: String] = [:]      // the last assistant message id with usage, per node
+    var models: [NodeID: String] = [:]
 
     func presence(_ session: String) -> Presence? {
         sessions[session]?.presence

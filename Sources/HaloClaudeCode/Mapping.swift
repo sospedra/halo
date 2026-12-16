@@ -122,9 +122,14 @@ enum Mapping {
     static func appearAgent(_ context: Context, _ agent: String, _ ledger: inout Ledger, _ draft: inout Draft) {
         let launch = ledger.newestOpenCall(context.session, tool: "Agent")?.input.text("description")
         let title = launch ?? context.hook.body.text("agent_type") ?? "subagent"
-        let project = ledger.sessions[context.session]?.project ?? ""
-        ledger.agents[agent] = AgentRecord(session: context.session, kind: .subagent)
-        let seed = NodeSeed(kind: .subagent, project: ProjectID(project), owner: context.node, hints: NameHints(title: title))
+        announceAgent(agent, of: context.session, title: title, &ledger, &draft)
+    }
+
+    static func announceAgent(_ agent: String, of session: String, title: String, _ ledger: inout Ledger, _ draft: inout Draft) {
+        let project = ledger.sessions[session]?.project ?? ""
+        ledger.agents[agent] = AgentRecord(session: session, kind: .subagent)
+        let hints = NameHints(title: title)
+        let seed = NodeSeed(kind: .subagent, project: ProjectID(project), owner: Nodes.session(session), hints: hints)
         let node = Nodes.subagent(agent)
         draft.add(.appeared(seed), on: node)
         draft.add(.turnStarted(TurnStart(summary: title)), on: node)
@@ -155,20 +160,38 @@ enum Mapping {
     }
 
     static func sessionEnded(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
-        for (agent, held) in ledger.sessions[context.session]?.holds ?? [:] {
-            draft.add(.unblocked, on: ledger.node(session: context.session, agent: agent))
-            draft.released.append(held)
-        }
-        ledger.sessions[context.session]?.holds = [:]
-        ledger.sessions[context.session]?.openCalls = []
-        guard context.hook.body.text("reason") == "clear" else {
-            ledger.sessions[context.session]?.presence = .gone
-            draft.add(.vanished, on: context.node)
-            return
-        }
+        guard context.hook.body.text("reason") == "clear" else { return vanish(context.session, &ledger, &draft) }
+        releaseAll(context.session, &ledger, &draft)
         ledger.sessions[context.session]?.presence = .ended
         draft.add(.ended, on: context.node)
         linkClear(context, .ended, &ledger, &draft)
+    }
+
+    /// Decision 9.4 for a session that goes: every agent it blocked gets unblocked first.
+    static func releaseAll(_ session: String, _ ledger: inout Ledger, _ draft: inout Draft) {
+        for (agent, held) in (ledger.sessions[session]?.holds ?? [:]).sorted(by: { $0.key < $1.key }) {
+            draft.add(.unblocked, on: ledger.node(session: session, agent: agent))
+            draft.released.append(held)
+        }
+        ledger.sessions[session]?.holds = [:]
+        ledger.sessions[session]?.openCalls = []
+    }
+
+    /// Its process is gone. It stays resumable.
+    static func vanish(_ session: String, _ ledger: inout Ledger, _ draft: inout Draft) {
+        releaseAll(session, &ledger, &draft)
+        ledger.sessions[session]?.presence = .gone
+        ledger.sessions[session]?.goneAt = draft.at
+        draft.add(.vanished, on: Nodes.session(session))
+    }
+
+    /// Announces a session that a file, a socket or the roster found.
+    static func announce(_ session: String, project: String?, hints: NameHints, _ ledger: inout Ledger, _ draft: inout Draft) {
+        ledger.open(session, project: project ?? "", at: draft.at)
+        let folder = ledger.sessions[session]?.project ?? ""
+        var named = hints
+        named.folder = named.folder ?? Line.folderName(folder)
+        draft.add(.appeared(NodeSeed(kind: .session, project: ProjectID(folder), hints: named)), on: Nodes.session(session))
     }
 
     /// C2 clear: the old node gets ended and linked(becomes, "cleared") to the session that starts in its process.
@@ -347,6 +370,193 @@ enum Mapping {
 
     static func unknownHook(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
         draft.add(.unknown(name: context.hook.name, payload: context.hook.raw), on: actor(context, ledger))
+    }
+}
+
+// MARK: - Transcript rows (C4)
+
+extension Mapping {
+    /// The input a transcript row works on.
+    struct LineContext: Sendable {
+        let line: TranscriptLine
+        let session: String
+        let node: NodeID
+    }
+
+    typealias LineRow = @Sendable (LineContext, inout Ledger, inout Draft) -> Void
+
+    static let lineRows: [String: LineRow] = [
+        "assistant": usage,
+        "user": peerMessage,
+        "custom-title": { context, ledger, draft in title(context, rank: 3, &ledger, &draft) },
+        "agent-name": { context, ledger, draft in title(context, rank: 2, &ledger, &draft) },
+        "ai-title": { context, ledger, draft in title(context, rank: 1, &ledger, &draft) },
+    ]
+
+    static func transcript(_ batch: TranscriptBatch, _ ledger: inout Ledger) -> [Draft] {
+        let file = batch.file
+        guard ledger.presence(file.session) != .ended else { return [] }
+        var opening = Draft(base: "file:" + EventKey.hashed([file.path, moment(batch.lines.first?.at ?? batch.modified)]),
+                            home: Nodes.session(file.session), at: batch.lines.first?.at ?? batch.modified)
+        let announced = file.agent == nil && admitFile(batch, &ledger, &opening)
+        guard let node = fileNode(batch, &ledger, &opening) else { return [opening] }
+        noteFirstMessage(batch, &ledger)
+        let lines = batch.lines.map { line in
+            var draft = Draft(base: lineKey(line, file), home: node, at: line.at ?? batch.modified)
+            lineRows[line.type]?(LineContext(line: line, session: file.session, node: node), &ledger, &draft)
+            return draft
+        }
+        let last = batch.lines.compactMap(\.at).max() ?? batch.modified
+        let seen = ledger.sessions[file.session]?.lastSeen ?? last
+        ledger.sessions[file.session]?.lastSeen = max(seen, last)
+        guard announced, !batch.live else { return [opening] + lines }
+        var closing = Draft(base: "file:" + EventKey.hashed([file.path, moment(last)]), home: node, at: last)
+        vanish(file.session, &ledger, &closing)
+        return [opening] + lines + [closing]
+    }
+
+    /// C2 without hooks: a new or growing transcript announces its session. At start, a transcript of a
+    /// session no other source saw is history, so the session appears and vanishes: dormant, resumable.
+    static func admitFile(_ batch: TranscriptBatch, _ ledger: inout Ledger, _ draft: inout Draft) -> Bool {
+        let session = batch.file.session
+        switch ledger.presence(session) {
+        case nil:
+            announce(session, project: batch.lines.lazy.compactMap(\.cwd).first, hints: fileHints(batch), &ledger, &draft)
+            for line in batch.lines { rank(line, of: session, &ledger) }
+            return true
+        case .gone where batch.live && hasNewMessage(batch, after: ledger.sessions[session]?.goneAt):
+            announce(session, project: nil, hints: fileHints(batch), &ledger, &draft)
+            return false
+        default:
+            return false
+        }
+    }
+
+    /// Lines written after a session ended, such as its title at exit, do not bring it back.
+    static func hasNewMessage(_ batch: TranscriptBatch, after gone: Date?) -> Bool {
+        batch.lines.contains { $0.isMessage && ($0.at ?? .distantPast) > (gone ?? .distantPast) }
+    }
+
+    static func fileHints(_ batch: TranscriptBatch) -> NameHints {
+        let titled = { (type: String) in batch.lines.last { $0.type == type }?.title }
+        return NameHints(chosen: titled("custom-title"), title: titled("agent-name") ?? titled("ai-title"))
+    }
+
+    static func rank(_ line: TranscriptLine, of session: String, _ ledger: inout Ledger) {
+        let ranks = ["custom-title": 3, "agent-name": 2, "ai-title": 1]
+        guard let rank = ranks[line.type], let title = line.title else { return }
+        _ = ledger.rename(session, to: title, rank: rank)
+    }
+
+    /// The node a transcript's lines belong to. A subagent's file announces its subagent while the session runs.
+    static func fileNode(_ batch: TranscriptBatch, _ ledger: inout Ledger, _ draft: inout Draft) -> NodeID? {
+        let session = batch.file.session
+        guard let agent = batch.file.agent else { return Nodes.session(session) }
+        if let record = ledger.agents[agent] { return record.ended ? nil : Nodes.subagent(agent) }
+        guard batch.live, ledger.presence(session) == .live else { return nil }
+        announceAgent(agent, of: session, title: "subagent", &ledger, &draft)
+        return Nodes.subagent(agent)
+    }
+
+    static func noteFirstMessage(_ batch: TranscriptBatch, _ ledger: inout Ledger) {
+        guard batch.fromStart, batch.file.agent == nil, let uuid = batch.lines.first(where: \.isMessage)?.uuid else { return }
+        ledger.noteFirstUUID(uuid, of: batch.file.session)
+    }
+
+    static func lineKey(_ line: TranscriptLine, _ file: TranscriptPath) -> String {
+        if let uuid = line.uuid { return "line:" + uuid }
+        return "line:" + EventKey.hashed([file.session, line.type, line.title ?? "", line.at.map(moment) ?? ""])
+    }
+
+    static func moment(_ date: Date) -> String {
+        String(Int64((date.timeIntervalSince1970 * 1000).rounded()))
+    }
+
+    /// measured(.tokens) and measured(.model). Claude Code repeats a message's usage on each of its lines.
+    static func usage(_ context: LineContext, _ ledger: inout Ledger, _ draft: inout Draft) {
+        let line = context.line
+        guard let tokens = line.usage, let id = line.messageID, line.model != "<synthetic>",
+              ledger.lastMessages[context.node] != id else { return }
+        ledger.lastMessages[context.node] = id
+        draft.add(.measured(.tokens(tokens)), on: context.node, key: "msg:" + id)
+        guard let model = line.model, ledger.models[context.node] != model else { return }
+        ledger.models[context.node] = model
+        draft.add(.measured(.model(model)), on: context.node, key: "msg:" + id)
+    }
+
+    /// C3 receiver end: a message from another session, with the sender found by its socket or its name.
+    static func peerMessage(_ context: LineContext, _ ledger: inout Ledger, _ draft: inout Draft) {
+        let line = context.line
+        guard line.isPeerMessage else { return }
+        let text = line.peerText
+        let socket = line.origin?.text("from").map { String($0.dropFirst("uds:".count)) }
+        let pid = socket.flatMap { Int32(URL(filePath: $0).deletingPathExtension().lastPathComponent) }
+        let sender = pid.flatMap { ledger.pids[$0] } ?? line.origin?.text("name").flatMap { ledger.names[$0] }
+        let end = MessageEnd(hash: SHA1.hex(text), summary: Line.first(text), peer: sender.map(Nodes.session))
+        draft.add(.messageReceived(end), on: context.node)
+    }
+
+    /// Decision 9.9: the person's name, then agent-name, then the AI title.
+    static func title(_ context: LineContext, rank: Int, _ ledger: inout Ledger, _ draft: inout Draft) {
+        guard let title = context.line.title, ledger.rename(context.session, to: title, rank: rank) else { return }
+        let key = "title:" + EventKey.hashed([context.session, context.line.type, title])
+        draft.add(.measured(.name(title)), on: Nodes.session(context.session), key: key)
+    }
+}
+
+// MARK: - Socket and roster rows
+
+extension Mapping {
+    /// C2 without hooks: a socket file for an unknown session announces it. Its PID gone, it vanishes.
+    static func sockets(_ change: SocketChange, _ ledger: inout Ledger) -> [Draft] {
+        let appeared = change.appeared.map { socket($0, at: change.at, &ledger) }
+        let gone = change.gone.map { pid in
+            var draft = Draft(base: "pid:\(pid):" + moment(change.at), home: Nodes.core, at: change.at)
+            if let session = ledger.pids.removeValue(forKey: pid), ledger.presence(session) == .live {
+                draft.home = Nodes.session(session)
+                vanish(session, &ledger, &draft)
+            }
+            return draft
+        }
+        return appeared + gone
+    }
+
+    static func socket(_ sighting: SocketSighting, at: Date, _ ledger: inout Ledger) -> Draft {
+        let session = sighting.file?.sessionId
+        var draft = Draft(base: "sock:\(sighting.pid):\(session ?? "")", home: session.map(Nodes.session) ?? Nodes.core, at: at)
+        guard let file = sighting.file, let session else { return draft }
+        ledger.pids[sighting.pid] = session
+        if ledger.presence(session) != .live, ledger.presence(session) != .ended {
+            announce(session, project: file.cwd, hints: NameHints(title: file.name), &ledger, &draft)
+            if let name = file.name { _ = ledger.rename(session, to: name, rank: 2) }
+        }
+        ledger.sessions[session]?.launch.pid = sighting.pid
+        ledger.sessions[session]?.launch.socket = sighting.path
+        return draft
+    }
+
+    /// Roster entry for a background session: appeared when unknown, measured(.name). A failed one vanished.
+    static func roster(_ entries: [RosterEntry], at: Date, _ ledger: inout Ledger) -> [Draft] {
+        entries.filter { $0.kind == "background" }.map { entry in
+            var draft = Draft(base: "roster:" + EventKey.hashed([entry.session, entry.name ?? "", String(entry.failed)]),
+                              home: Nodes.session(entry.session), at: at)
+            rosterEntry(entry, &ledger, &draft)
+            return draft
+        }
+    }
+
+    static func rosterEntry(_ entry: RosterEntry, _ ledger: inout Ledger, _ draft: inout Draft) {
+        let presence = ledger.presence(entry.session)
+        guard presence != .ended, !(presence == .gone && entry.failed) else { return }
+        if presence != .live {
+            announce(entry.session, project: entry.cwd, hints: NameHints(title: entry.name), &ledger, &draft)
+            if let name = entry.name { _ = ledger.rename(entry.session, to: name, rank: 2) }
+        } else if let name = entry.name, ledger.rename(entry.session, to: name, rank: 2) {
+            draft.add(.measured(.name(name)), on: Nodes.session(entry.session))
+        }
+        if let pid = entry.pid { ledger.pids[pid] = entry.session }
+        guard entry.failed else { return }
+        vanish(entry.session, &ledger, &draft)
     }
 }
 
