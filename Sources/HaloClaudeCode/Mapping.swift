@@ -20,6 +20,13 @@ struct Fold: Sendable {
     }
 }
 
+/// How a subagent is first seen: its id, the session it runs in, and its task.
+struct AgentSighting: Sendable {
+    let id: String
+    let session: String
+    let title: String
+}
+
 /// How a node is first seen: where it works and what names it.
 struct Sighting: Sendable {
     var project: String?
@@ -140,17 +147,17 @@ enum Mapping {
     static func appearAgent(_ context: Context, _ agent: String, _ fold: inout Fold) {
         let launch = fold.ledger.newestOpenCall(context.session, tool: "Agent")?.shape.input.text("description")
         let title = launch ?? context.hook.body.text("agent_type") ?? "subagent"
-        announceAgent(AgentRecord(session: context.session, kind: .subagent), id: agent, title: title, &fold)
+        announceAgent(AgentSighting(id: agent, session: context.session, title: title), &fold)
     }
 
-    static func announceAgent(_ record: AgentRecord, id agent: String, title: String, _ fold: inout Fold) {
-        let project = fold.ledger.sessions[record.session]?.project ?? ""
-        fold.ledger.agents[agent] = record
-        let owner = Nodes.session(record.session)
-        let seed = NodeSeed(kind: .subagent, project: ProjectID(project), owner: owner, hints: NameHints(title: title))
-        let node = Nodes.subagent(agent)
+    static func announceAgent(_ sighting: AgentSighting, _ fold: inout Fold) {
+        let project = fold.ledger.sessions[sighting.session]?.project ?? ""
+        fold.ledger.agents[sighting.id] = AgentRecord(session: sighting.session, kind: .subagent)
+        let owner = Nodes.session(sighting.session)
+        let seed = NodeSeed(kind: .subagent, project: ProjectID(project), owner: owner, hints: NameHints(title: sighting.title))
+        let node = Nodes.subagent(sighting.id)
         fold.add(.appeared(seed), on: node)
-        fold.add(.turnStarted(TurnStart(summary: title)), on: node)
+        fold.add(.turnStarted(TurnStart(summary: sighting.title)), on: node)
     }
 
     /// The node that made the hook: the session, or the subagent that runs inside it.
@@ -501,7 +508,7 @@ extension Mapping {
         guard let agent = batch.file.agent else { return Nodes.session(session) }
         if let record = fold.ledger.agents[agent] { return record.ended ? nil : Nodes.subagent(agent) }
         guard batch.live, fold.ledger.presence(session) == .live else { return nil }
-        announceAgent(AgentRecord(session: session, kind: .subagent), id: agent, title: "subagent", &fold)
+        announceAgent(AgentSighting(id: agent, session: session, title: "subagent"), &fold)
         return Nodes.subagent(agent)
     }
 
