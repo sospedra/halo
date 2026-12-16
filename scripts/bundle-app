@@ -68,6 +68,29 @@ cat >"$APP/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 
+# The launch agent that Open at login registers through SMAppService.agent(plistName:).
+# launchd starts Halo at login, and starts it again within 1 s after a crash. A clean quit exits 0 and stays quit.
+AGENTS="$APP/Contents/Library/LaunchAgents"
+mkdir -p "$AGENTS"
+cat >"$AGENTS/$BUNDLE_ID.agent.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$BUNDLE_ID.agent</string>
+  <key>BundleProgram</key><string>Contents/MacOS/Halo</string>
+  <key>ProgramArguments</key><array><string>Halo</string><string>--launch-agent</string></array>
+  <key>AssociatedBundleIdentifiers</key><array><string>$BUNDLE_ID</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>1</integer>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+</dict>
+</plist>
+PLIST
+plutil -lint "$AGENTS/$BUNDLE_ID.agent.plist" >/dev/null
+
 if [ "$IDENTITY" = "-" ]; then
   codesign --force --deep --sign - "$APP"
 else
