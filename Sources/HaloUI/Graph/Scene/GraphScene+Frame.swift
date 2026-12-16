@@ -30,7 +30,7 @@ extension GraphScene {
         for (id, sprite) in sprites {
             if let point = positions[id] { sprite.position = point }
         }
-        for (id, line) in lines {
+        for (id, line) in lines where !line.isHidden {
             guard let edge = world.edges[id], let start = positions[edge.from], let end = positions[edge.to] else { continue }
             line.place(from: start, to: end)
         }

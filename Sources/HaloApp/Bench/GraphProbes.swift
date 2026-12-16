@@ -31,7 +31,7 @@ import HaloUI
             frames.append(offscreen.frame(at: Double(tick) / 120))
         }
         let measured = Array(frames.dropFirst(60))
-        let detail = "\(world.nodes.count) nodes at 2x, \(Measure.summary(measured)), layout tick p95 "
+        let detail = String(format: "%d nodes at 2x, zoom %.2f, ", world.nodes.count, scene.pose.zoom) + "\(Measure.summary(measured)), layout tick p95 "
             + String(format: "%.1f ms", Measure.percentile(ticks, 0.95))
         return [Result(name: "frames-\(world.nodes.count)", value: Measure.percentile(measured, 0.95), detail: detail)]
     }

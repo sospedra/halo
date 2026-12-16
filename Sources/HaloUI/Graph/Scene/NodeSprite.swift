@@ -36,17 +36,37 @@ import SpriteKit
 
     required init?(coder: NSCoder) { nil }
 
+    /// Far out, a node too small on screen to read draws its shape alone (GraphScene.applyDetail).
+    private(set) var isTiny = false
+
     func show(_ next: NodeDrawing, store: TextureStore) {
         guard next != drawing else { return }
         drawing = next
+        render(next, store)
+    }
+
+    func setTiny(_ tiny: Bool, store: TextureStore) {
+        guard tiny != isTiny else { return }
+        isTiny = tiny
+        if let drawing { render(drawing, store) }
+    }
+
+    private func render(_ next: NodeDrawing, _ store: TextureStore) {
         showBody(next, store)
+        showAccessibility(next, store)
+        guard !isTiny else { return hideDetail() }
+        captions.isHidden = false
         showGlow(next, store)
         showDot(next, store)
         showName(next, store)
         showCaptions(next, store)
         showBadge(next, store)
         showBars(next, store)
-        showAccessibility(next, store)
+    }
+
+    private func hideDetail() {
+        for part in [glow, softDot, dot, label, badge] + bars { part.isHidden = true }
+        captions.isHidden = true
     }
 
     private func set(_ sprite: SKSpriteNode, _ sized: Sized?) {
@@ -171,6 +191,7 @@ import SpriteKit
             addChild(bar)
         }
         while bars.count > wanted { bars.removeLast().removeFromParent() }
+        for bar in bars { bar.isHidden = false }
         placeBars(phase: 0)
     }
 

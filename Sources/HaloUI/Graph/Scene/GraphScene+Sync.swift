@@ -198,6 +198,7 @@ extension GraphScene {
         syncLines(context, previous: nil)
         syncLayers(context)
         syncDimming(context)
+        applyDetail()
         open()
     }
 

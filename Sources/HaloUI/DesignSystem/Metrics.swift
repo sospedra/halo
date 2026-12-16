@@ -27,6 +27,10 @@ public enum Metrics {
     public static let detailZoom: CGFloat = 1.25
     /// Below zoom 1, captions keep this on-screen size.
     public static let captionMinimumScale: CGFloat = 1
+    /// Below this zoom the graph draws less: lines inside a project hide, and tiny nodes draw their shape alone.
+    public static let farZoom: CGFloat = 0.4
+    /// Far out, a node whose radius on screen is under this draws its shape alone.
+    public static let tinyRadius: CGFloat = 4
 
     /// The project filter dims every other project to this.
     public static let filteredOpacity = 0.25

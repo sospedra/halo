@@ -162,6 +162,7 @@ import SpriteKit
         syncLines(context, previous: previous)
         syncLayers(context)
         syncDimming(context)
+        applyDetail()
         syncLayout()
         if changed || nodesChanged { open() }
     }
@@ -172,6 +173,25 @@ import SpriteKit
         view.showsFPS = options.performanceOverlay
         view.showsNodeCount = options.performanceOverlay
         view.showsDrawCount = options.performanceOverlay
+    }
+
+    /// Far out, lines inside a project hide and tiny nodes draw their shape alone, so a graph of thousands of
+    /// nodes stays in its frame budget. At zoom 0.4 and closer everything draws as the spec shows it.
+    func applyDetail() {
+        let zoom = rig.pose.zoom
+        let far = zoom < Metrics.farZoom
+        for (id, sprite) in sprites {
+            let radius = CGFloat(drawings[id]?.radius ?? 0) * zoom
+            sprite.setTiny(far && radius < Metrics.tinyRadius, store: store)
+        }
+        for (id, line) in lines { line.isHidden = far && isInternal(id) }
+        animating = drawings.compactMap { id, drawing in drawing.animates ? sprites[id] : nil }.filter { !$0.isTiny }
+    }
+
+    /// A line between two nodes of one project.
+    private func isInternal(_ id: EdgeID) -> Bool {
+        guard let edge = world.edges[id], let from = world.nodes[edge.from], let to = world.nodes[edge.to] else { return false }
+        return from.project == to.project
     }
 
     func open() {

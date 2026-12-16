@@ -28,6 +28,7 @@ import SpriteKit
         renderer = SKRenderer(device: device)
         renderer.scene = scene
         renderer.ignoresSiblingOrder = true
+        renderer.shouldCullNonVisibleNodes = true
     }
 
     /// Updates the scene to `time`, renders it and waits for the GPU. Returns the milliseconds it took.

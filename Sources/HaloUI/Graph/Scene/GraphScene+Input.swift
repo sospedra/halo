@@ -108,6 +108,8 @@ extension GraphScene {
         for sprite in sprites.values { sprite.captionScale = captionScale }
         labels.place(boxes(), scale: captionScale)
         if Self.drawsDifferently(before, after) { redraw(changed: true) }
+        applyDetail()
+        placeNodes()
         syncLayout()
         open()
     }
