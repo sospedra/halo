@@ -56,7 +56,8 @@ import XCTest
         XCTAssertTrue(changed.options.flatSky, "a plain sky draws no color fields")
         XCTAssertFalse(changed.options.showsSymbols)
 
-        let talks = try XCTUnwrap(plain.world.edges.values.first { $0.kind == .talks && $0.volume > 0 }?.id)
+        let steady = plain.world.edges.values.sorted { $0.id.raw < $1.id.raw }.filter { $0.state == "steady" }
+        let talks = try XCTUnwrap(steady.first { $0.kind == .talks && $0.volume > 0 }?.id)
         XCTAssertGreaterThan(try XCTUnwrap(plain.line(of: talks)).width, LineMetrics.width(volume: 0))
         XCTAssertEqual(try XCTUnwrap(changed.line(of: talks)).width, LineMetrics.width(volume: 0), "one weight for every line")
 

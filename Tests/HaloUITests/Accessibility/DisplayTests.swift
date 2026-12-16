@@ -57,7 +57,7 @@ import XCTest
     private func swellHalfway(_ options: GraphOptions) throws -> (position: Double, gain: Double)? {
         let world = try Scenes.world("busy")
         let (scene, headless) = try settled(world, options)
-        var edge = try XCTUnwrap(world.edges.values.first { $0.kind == .talks })
+        var edge = try XCTUnwrap(world.edges.values.sorted { $0.id.raw < $1.id.raw }.first { $0.kind == .talks && $0.state == "steady" })
         edge.state = "travelling"
         var patch = WorldPatch(at: world.at.addingTimeInterval(1))
         patch.edges = [edge]
