@@ -91,7 +91,7 @@ enum Derive {
             let rules = scope.text("permissions.riskRules")?.split(separator: "\n").map(String.init) ?? []
             let risk = Risk.classify(request.call, folder: node.project.raw, extra: rules)
             scope.world.permissions[request.id] = Permission(id: request.id, node: event.subject, call: request.call,
-                                                             risk: risk, state: "", since: event.at)
+                                                             risk: risk, state: "", since: event.at, input: request.input)
         }
         return effects + Router.run(Target(chart: Charts.permission, slot: .permission(request.id)), event, &scope)
     }
@@ -231,15 +231,33 @@ extension Facts {
         case .folder(let folder): node.facts.folder = folder
         case .branch(let branch): node.facts.branch = branch
         case .review(let review): node.facts.review = review
-        case .tokens(let tokens): node.facts.tokens = tokens
+        case .tokens(let tokens): node.facts.tokens = node.facts.tokens.map { $0.adding(tokens) } ?? tokens
         case .context(let context): node.facts.context = context
         case .cost(let cost): node.facts.cost = cost
+            node.facts.costIsEstimate = false
+        case .estimatedCost(let cost): node.facts.estimate(cost)
         case .tasks(let tasks): node.facts.tasks = tasks
         case .lines(let lines): node.facts.lines = lines
         case .ports(let ports): node.facts.ports = ports
         case .compacting(let on): if on { node.flags.insert(.compacting) } else { node.flags.remove(.compacting) }
         case .terminal(let terminal): node.facts.terminal = terminal
+        case .transcript(let path): node.facts.transcript = path
         }
+    }
+
+    /// Decision 9.19: estimates add up while no real cost has arrived. After a real cost they are ignored.
+    mutating func estimate(_ cost: Decimal) {
+        guard self.cost == nil || costIsEstimate else { return }
+        self.cost = (self.cost ?? 0) + cost
+        costIsEstimate = true
+    }
+}
+
+extension TokenCount {
+    /// Two usages together. The node size reads lifetime tokens (decision 9.19).
+    func adding(_ other: TokenCount) -> TokenCount {
+        TokenCount(input: input + other.input, output: output + other.output,
+                   cacheRead: cacheRead + other.cacheRead, cacheWrite: cacheWrite + other.cacheWrite)
     }
 }
 

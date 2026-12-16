@@ -24,6 +24,8 @@ enum EventKey {
         case .tokens: "tokens"
         case .context: "context"
         case .cost: "cost"
+        case .estimatedCost: "estimatedCost"
+        case .transcript: "transcript"
         case .tasks: "tasks"
         case .lines: "lines"
         case .ports: "ports"

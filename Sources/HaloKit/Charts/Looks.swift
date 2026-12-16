@@ -19,6 +19,17 @@ public enum LineLook: Sendable, Hashable, CaseIterable {
     case steady, travelling, delivered, refused, undelivered
 }
 
+/// What a permission request looks like now, one case per state of chart 2.
+/// Only a pending request shows a card, a notice and a menu bar row.
+public enum PermissionLook: Sendable, Hashable, CaseIterable {
+    case pending, answered, passed, answeredElsewhere, expired, dropped
+}
+
+/// What a message from the composer looks like now, one case per state of chart 11.
+public enum SendLook: Sendable, Hashable, CaseIterable {
+    case sending, delivered, held, refused
+}
+
 /// The looks the charts publish, one row per chart state.
 public struct ChartLooks: Sendable {
     public init() {}
@@ -43,6 +54,26 @@ public struct ChartLooks: Sendable {
         "travelling": .travelling, "delivered": .delivered, "refused": .refused,
         "undelivered": .undelivered, "steady": .steady,
     ]
+
+    static let permissions: [StatePath: PermissionLook] = [
+        // Chart 2. Permission
+        "pending": .pending, "answered": .answered, "passed": .passed,
+        "answeredElsewhere": .answeredElsewhere, "expired": .expired, "dropped": .dropped,
+    ]
+
+    static let sends: [StatePath: SendLook] = [
+        // Chart 11. Chat send
+        "sending": .sending, "delivered": .delivered, "held": .held, "refused": .refused,
+    ]
+
+    /// A request with no state yet is pending: chart 2 starts there.
+    public func look(of permission: Permission) -> PermissionLook {
+        Self.permissions[permission.state] ?? .pending
+    }
+
+    public func look(of send: ChatSend) -> SendLook {
+        Self.sends[send.state] ?? .sending
+    }
 
     public func look(of node: Node) -> NodeLook {
         Self.nodes[node.state] ?? .idle

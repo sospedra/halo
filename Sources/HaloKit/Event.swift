@@ -81,9 +81,13 @@ public enum Reading: Codable, Sendable, Equatable {
     case title(String)                 // the title the agent generated
     case pid(Int32)
     case model(String), folder(String), branch(String?), review(Review?)
-    case tokens(TokenCount), context(Double), cost(Decimal)
+    case tokens(TokenCount)            // one message's usage. The reducer adds it (C-2)
+    case context(Double)
+    case cost(Decimal)                 // the real total, from the status line. It replaces any estimate
+    case estimatedCost(Decimal)        // one message's estimated cost. Added while no real cost has arrived (C-2)
     case tasks(TaskProgress), lines(LineChange)
     case ports([UInt16]), compacting(Bool), terminal(TerminalRef)
+    case transcript(String)            // the transcript path, for the chat footer (C-2)
 }
 
 // MARK: - Types the events name
@@ -156,11 +160,13 @@ public struct PermissionRequest: Codable, Sendable, Equatable {
     public var id: PermissionID
     public var call: ToolCall
     public var suggestion: String?     // the agent's first permission suggestion. allowAlways builds on it
+    public var input: String?          // the compact tool input, for the inspector card (C-2)
 
-    public init(id: PermissionID, call: ToolCall, suggestion: String? = nil) {
+    public init(id: PermissionID, call: ToolCall, suggestion: String? = nil, input: String? = nil) {
         self.id = id
         self.call = call
         self.suggestion = suggestion
+        self.input = input
     }
 }
 

@@ -122,7 +122,7 @@ enum Captions {
             parts.append(tasks.done >= tasks.total ? "Done" : "\(tasks.done)/\(tasks.total)")
         }
         if let lines = node.facts.lines { parts.append("+\(lines.added) \(minus)\(lines.removed)") }
-        if let cost = node.facts.cost { parts.append(money(cost)) }
+        if let cost = node.facts.cost { parts.append((node.facts.costIsEstimate ? "≈" : "") + money(cost)) }
         return parts.isEmpty ? nil : parts.joined(separator: separator)
     }
 

@@ -64,6 +64,8 @@ public struct Facts: Codable, Sendable, Equatable {
     public var path: String?           // artifacts
     public var calls: Int = 0          // connections
     public var terminal: TerminalRef?  // the terminal tab the session runs in. focusTerminal brings it to the front
+    public var costIsEstimate = false  // `cost` adds estimates. Captions draw ≈. A real cost clears it (C-2)
+    public var transcript: String?     // the transcript path (C-2)
 
     public init() {}
 }
@@ -227,14 +229,16 @@ public struct Permission: Identifiable, Codable, Sendable, Equatable {
     public var risk: Risk
     public var state: StatePath
     public var since: Date
+    public var input: String?          // the compact tool input, for the inspector card (C-2)
 
-    public init(id: PermissionID, node: NodeID, call: ToolCall, risk: Risk, state: StatePath, since: Date) {
+    public init(id: PermissionID, node: NodeID, call: ToolCall, risk: Risk, state: StatePath, since: Date, input: String? = nil) {
         self.id = id
         self.node = node
         self.call = call
         self.risk = risk
         self.state = state
         self.since = since
+        self.input = input
     }
 }
 
@@ -329,6 +333,8 @@ extension Facts {
         path = try keys.optional(.path)
         calls = try keys.value(.calls, or: 0)
         terminal = try keys.optional(.terminal)
+        costIsEstimate = try keys.value(.costIsEstimate, or: false)
+        transcript = try keys.optional(.transcript)
     }
 }
 
@@ -392,5 +398,6 @@ extension Permission {
         risk = try keys.value(.risk, or: .high(rule: "unclassified"))
         state = try keys.value(.state, or: "")
         since = try keys.value(.since, or: .distantPast)
+        input = try keys.optional(.input)
     }
 }

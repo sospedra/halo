@@ -104,6 +104,14 @@ import XCTest
         XCTAssertEqual(wait, 252.0 / 600.0, accuracy: 1e-9)
     }
 
+    /// Decision 9.19: a cost the provider estimated draws with ≈ until the status line reports the real one.
+    func test_R15_estimatedCostDrawsApproximately() throws {
+        let id = try XCTUnwrap(world.nodes.values.first { $0.name == "web-perf" }?.id)
+        world.nodes[id]?.facts.costIsEstimate = true
+        scene = Scenes.scene(world)
+        XCTAssertEqual(try captions("web-perf").last, "3/7 · +128 \u{2212}40 · ≈$1.84")
+    }
+
     func test_R15_captionsShowStateTimeTasksLinesAndCost() throws {
         XCTAssertEqual(try captions("web-perf"), ["Thinking · 4m", "3/7 · +128 \u{2212}40 · $1.84"])
         XCTAssertEqual(try captions("auth-statechart"), ["Needs you · 2m", "$0.61"])
