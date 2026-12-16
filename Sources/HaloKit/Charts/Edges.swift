@@ -1,11 +1,10 @@
 import Foundation
 
-/// Edges and their traffic. `Edge.volume` counts the events on an edge in the last hour, by event time.
-///
-/// An edge keeps only `volume` and `last`, so the count restarts after a silent hour and reaches 0 then.
-/// It is exact for traffic that lasts an hour or less, and it over-counts traffic that runs on for longer.
+/// Edges and their traffic. `Edge.volume` counts the events on an edge in the last hour, by event time:
+/// it is the count of `Edge.beats`, the newest 64 event times within the hour.
 extension World {
     static let hour: TimeInterval = 3600
+    static let beats = 64
 
     /// The edge, made when it is missing. `edge.last` is the time of the event.
     @discardableResult
@@ -23,22 +22,30 @@ extension World {
 
     /// One more event on the edge.
     mutating func bump(_ id: EdgeID, at: Date) {
-        touch(id, at: at)
-        edges[id]?.volume += 1
-    }
-
-    /// Move the edge to `at`. After a silent hour its count starts again from 0.
-    mutating func touch(_ id: EdgeID, at: Date) {
         guard let edge = edges[id] else { return }
-        if at.timeIntervalSince(edge.last) >= Self.hour { edges[id]?.volume = 0 }
+        recount(id, beats: edge.beats + [at], at: at)
         edges[id]?.last = max(edge.last, at)
     }
 
-    /// Every edge silent for an hour or more counts 0.
+    /// An event on the edge that does not count, such as a message on its way: older events leave the count.
+    mutating func touch(_ id: EdgeID, at: Date) {
+        guard let edge = edges[id] else { return }
+        recount(id, beats: edge.beats, at: at)
+        edges[id]?.last = max(edge.last, at)
+    }
+
+    /// Every edge drops the events older than an hour.
     mutating func fade(at: Date) {
-        for (id, edge) in edges where edge.volume > 0 && at.timeIntervalSince(edge.last) >= Self.hour {
-            edges[id]?.volume = 0
+        for (id, edge) in edges where edge.beats.first.map({ at.timeIntervalSince($0) >= Self.hour }) ?? false {
+            recount(id, beats: edge.beats, at: at)
         }
+    }
+
+    private mutating func recount(_ id: EdgeID, beats: [Date], at: Date) {
+        guard var edge = edges[id] else { return }
+        edge.beats = Array(beats.filter { at.timeIntervalSince($0) < Self.hour }.sorted().suffix(Self.beats))
+        edge.volume = edge.beats.count
+        edges[id] = edge
     }
 
     /// The edges that point at a node.

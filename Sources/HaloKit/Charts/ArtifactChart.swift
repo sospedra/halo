@@ -38,10 +38,14 @@ enum Art {
     }
 
     /// The writer's line counts one more write: `owns` from the owner, `uses` from another agent.
+    /// The lines the write added and removed join `facts.lines`.
     static let write: Act = { scope, event in
         let writer = agent(scope, event)
         let kind: EdgeKind = writer == scope.node?.owner ? .owns : .uses
         scope.world.count(Edge(from: writer, to: scope.id, kind: kind, last: event.at))
+        guard let change = scope.call?.lines else { return [] }
+        let total = scope.node?.facts.lines ?? LineChange(added: 0, removed: 0)
+        scope.world.nodes[scope.id]?.facts.lines = LineChange(added: total.added + change.added, removed: total.removed + change.removed)
         return []
     }
 

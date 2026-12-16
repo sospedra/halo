@@ -38,11 +38,17 @@ final class ArtifactChartTests: XCTestCase {
         XCTAssertEqual(Kit.step(chart, doc.raw, from: "fresh", in: world(state: "fresh"), timer).state, "settled")
     }
 
-    // Row 3: fresh, settled | another write to the path | fresh. Edge volume + 1
-    func test_anotherWriteMakesItFreshAgain() {
+    // Row 3: fresh, settled | another write to the path | fresh. Update facts.lines. Edge volume + 1
+    func test_anotherWriteMakesItFreshAgainAndAddsItsLines() {
         for from in ["fresh", "settled"] {
-            let result = run(.write, from: from, at: 60)
+            var world = world(state: from)
+            world.nodes[doc]?.facts.lines = LineChange(added: 10, removed: 2)
+            var call = Kit.call("t1", "Edit", .write, "docs/plan.md", paths: [path])
+            call.lines = LineChange(added: 5, removed: 1)
+            let event = Kit.event(.toolEnded(ToolCallID("t1"), .ok("done")), at: 60)
+            let result = Kit.step(chart, doc.raw, from: from, in: world, event, call: call)
             XCTAssertEqual(result.state, "fresh", from)
+            XCTAssertEqual(result.world.nodes[doc]?.facts.lines, LineChange(added: 15, removed: 3), from)
             XCTAssertEqual(result.world.edges[EdgeID(from: Kit.s1, to: doc, kind: .owns)]?.volume, 1, from)
         }
     }
