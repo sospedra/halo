@@ -128,9 +128,16 @@ enum Mapping {
     /// Keeps what every hook tells about its session: the transcript path and the agent's current name.
     static func note(_ context: Context, _ fold: inout Fold) {
         let hook = context.hook
-        if let path = hook.body.text("transcript_path") { fold.ledger.sessions[context.session]?.transcript = path }
+        if let path = hook.body.text("transcript_path") { noteTranscript(path, of: context.session, &fold) }
         guard let name = hook.body.text("session_title") else { return }
         label(context.session, .agentName(name), &fold)
+    }
+
+    /// Contract C-2: measured(.transcript) when a session's transcript path becomes known or changes.
+    static func noteTranscript(_ path: String, of session: String, _ fold: inout Fold) {
+        guard let record = fold.ledger.sessions[session], record.transcript != path else { return }
+        fold.ledger.sessions[session]?.transcript = path
+        fold.add(.measured(.transcript(path)), on: Nodes.session(session))
     }
 
     /// Announces a subagent the first time one of its hooks arrives. False drops a hook of an agent that ended.
@@ -347,7 +354,7 @@ enum Mapping {
         switch call.tool {
         case "AskUserQuestion": .question(call)
         case "ExitPlanMode": .plan(call)
-        default: .permission(PermissionRequest(id: permission, call: call, suggestion: firstRule(hook)))
+        default: .permission(PermissionRequest(id: permission, call: call, suggestion: firstRule(hook), input: hook.toolInput.compact))
         }
     }
 
@@ -452,6 +459,7 @@ extension Mapping {
         let opening = Fold.run(&ledger, Draft(base: "file:" + EventKey.hashed([file.path, moment(first)]),
                                               home: Nodes.session(file.session), at: first)) { fold in
             announced = file.agent == nil && admitFile(batch, &fold)
+            if file.agent == nil { noteTranscript(file.path, of: file.session, &fold) }
             node = fileNode(batch, &fold)
         }
         guard let node else { return [opening] }

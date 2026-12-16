@@ -15,8 +15,9 @@ final class SessionTests: XCTestCase {
         let at = { (seconds: Double) in self.start.addingTimeInterval(seconds) }
         let lantern = node(Self.lantern)
         let started = mapper.map(try Fixture.hook("SessionStart"), at: at(0), route: .command(Launch(pid: 94488)))
-        XCTAssertEqual(started.map(\.kind.name), ["appeared", "measured"])
-        XCTAssertEqual(started.last?.kind, .measured(.pid(94488)))
+        let path = "/Users/dev/.claude/projects/-Users-dev-code-lantern/\(Self.lantern).jsonl"
+        XCTAssertEqual(started.map(\.kind.name), ["appeared", "measured", "measured"])
+        XCTAssertEqual(started.dropFirst().map(\.kind), [.measured(.transcript(path)), .measured(.pid(94488))])
         XCTAssertEqual(started.first?.subject, lantern)
         XCTAssertEqual(mapper.map(try Fixture.hook("SessionEnd"), at: at(1)).map(\.kind), [.vanished])
         let resumed = mapper.map(try Fixture.hook("SessionStart-resume"), at: at(2), route: .command(Launch()))
@@ -29,7 +30,7 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(cleared.map(\.kind), [.ended])
         let next = mapper.map(try Fixture.hook("SessionStart-clear"), at: at(6), route: .command(Launch()))
         let successor = node("22d0424f-9694-4e7b-939d-9bf57e73cec9")
-        XCTAssertEqual(next.map(\.kind.name), ["appeared", "linked"])
+        XCTAssertEqual(next.map(\.kind.name), ["appeared", "measured", "linked"])
         XCTAssertEqual(next.last?.subject, node("10c8dd41-457f-4b53-a2e2-807b5836ef4d"))
         XCTAssertEqual(next.last?.kind, .linked(to: successor, .becomes, note: "cleared"))
     }
