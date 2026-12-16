@@ -39,6 +39,7 @@ public protocol Hub: Sendable {
     func transcript(_ node: NodeID, _ page: Page) async throws -> [TranscriptItem]
     func world(at moment: Date) async throws -> World             // History
     func events(in range: DateInterval, about node: NodeID?) async throws -> [Event]
+    func health() async -> [ProviderID: [Check]]                  // C-3: each provider's checks, for halo doctor
 }
 
 /// 3. A terminal. It finds and focuses the tab a session runs in.

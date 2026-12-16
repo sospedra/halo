@@ -34,6 +34,8 @@ struct FakeHub: Hub {
     func events(in range: DateInterval, about node: NodeID?) async throws -> [Event] {
         log.filter { range.contains($0.at) && (node == nil || $0.subject == node) }
     }
+
+    func health() async -> [ProviderID: [Check]] { [:] }
 }
 
 /// K16: Space on the focused node opens Quick Look.

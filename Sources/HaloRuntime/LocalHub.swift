@@ -8,9 +8,12 @@ public struct LocalHub: Hub {
     }
 
     public let runtime: Runtime
+    /// The app's own checks, such as its notification permission. They report under provider "halo".
+    public let appChecks: (@Sendable () async -> [Check])?
 
-    public init(_ runtime: Runtime) {
+    public init(_ runtime: Runtime, appChecks: (@Sendable () async -> [Check])? = nil) {
         self.runtime = runtime
+        self.appChecks = appChecks
     }
 
     public func world() async -> World {
@@ -44,5 +47,13 @@ public struct LocalHub: Hub {
     public func events(in range: DateInterval, about node: NodeID?) async throws -> [Event] {
         await runtime.flush()
         return try await runtime.parts.journal.events(in: range, about: node)
+    }
+
+    /// Decision 9.22: every registered provider's checks, and the app's own.
+    public func health() async -> [ProviderID: [Check]] {
+        var checks: [ProviderID: [Check]] = [:]
+        for provider in runtime.parts.providers.all { checks[provider.id] = await provider.health() }
+        if let appChecks { checks[ProviderID("halo")] = await appChecks() }
+        return checks
     }
 }

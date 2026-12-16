@@ -21,6 +21,13 @@ struct HubClient: Sendable {
         return world
     }
 
+    /// Decision 9.22: each provider's checks, and the app's own under "halo".
+    func health() throws(HubError) -> [ProviderID: [Check]] {
+        let reply = try exchange(Request(op: "health"))
+        guard let checks = reply.checks else { throw .refused(reply.error ?? "The hub sent no checks.") }
+        return checks
+    }
+
     func send(_ intent: Intent) throws(HubError) -> IntentResult {
         let reply = try exchange(Request(op: "intent", intent: intent, from: Self.surface))
         guard let result = reply.result else { throw .refused(reply.error ?? "The hub sent no result.") }
@@ -38,6 +45,7 @@ struct HubClient: Sendable {
     private struct Reply: Decodable {
         var world: World?
         var result: IntentResult?
+        var checks: [ProviderID: [Check]]?
         var error: String?
     }
 

@@ -54,6 +54,8 @@ final class RecordingHub: Hub, @unchecked Sendable {
     func events(in range: DateInterval, about node: NodeID?) async throws -> [Event] {
         lock.withLock { stored.filter { range.contains($0.at) && (node == nil || $0.subject == node) } }
     }
+
+    func health() async -> [ProviderID: [Check]] { [:] }
 }
 
 extension World {

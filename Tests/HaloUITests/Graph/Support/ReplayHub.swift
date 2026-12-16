@@ -54,4 +54,5 @@ final class ReplayHub: Hub, @unchecked Sendable {
     func transcript(_ node: NodeID, _ page: Page) async throws -> [TranscriptItem] { [] }
     func world(at moment: Date) async throws -> World { start }
     func events(in range: DateInterval, about node: NodeID?) async throws -> [Event] { [] }
+    func health() async -> [ProviderID: [Check]] { [:] }
 }

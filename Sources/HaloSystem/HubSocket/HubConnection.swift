@@ -78,12 +78,13 @@ final class HubConnection: @unchecked Sendable {
 
     private func answer(_ line: Data) async {
         guard let request = try? HaloJSON.decoder().decode(HubRequest.self, from: line) else {
-            return send(.error("Send one JSON object per line, with op world, patches or intent."))
+            return send(.error("Send one JSON object per line, with op world, patches, health or intent."))
         }
         switch request.op {
         case .world: send(.world(await hub.world()))
         case .patches: await streamPatches()
         case .intent: await forward(request)
+        case .health: send(.checks(await hub.health()))
         }
     }
 

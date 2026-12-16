@@ -33,5 +33,6 @@ public struct PreviewHub: Hub {
     public func transcript(_ node: NodeID, _ page: Page) async throws -> [TranscriptItem] { [] }
     public func world(at moment: Date) async throws -> World { fixed }
     public func events(in range: DateInterval, about node: NodeID?) async throws -> [Event] { [] }
+    public func health() async -> [ProviderID: [Check]] { [:] }
 }
 #endif

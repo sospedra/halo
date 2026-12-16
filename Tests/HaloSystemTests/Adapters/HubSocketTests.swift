@@ -177,6 +177,7 @@ final class StubHub: Hub, @unchecked Sendable {
     func transcript(_ node: NodeID, _ page: Page) async throws -> [TranscriptItem] { [] }
     func world(at moment: Date) async throws -> World { fixed }
     func events(in range: DateInterval, about node: NodeID?) async throws -> [Event] { [] }
+    func health() async -> [ProviderID: [Check]] { [:] }
 }
 
 /// A blocking client of the line protocol, with a 2 s read timeout.

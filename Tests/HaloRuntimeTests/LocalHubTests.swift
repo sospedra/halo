@@ -1,4 +1,5 @@
 import Foundation
+import HaloFixtures
 import HaloKit
 import HaloRuntime
 import XCTest
@@ -18,6 +19,21 @@ final class LocalHubTests: RuntimeTestCase {
         XCTAssertEqual(sent?.subject, node)
         XCTAssertEqual(sent?.provider, ProviderID("halo"))
         XCTAssertEqual(sent?.id.raw, "halo/intent/4")
+    }
+
+    /// Decision 9.22: the hub asks every registered provider, and the app reports its own checks under "halo".
+    func test_healthAsksEveryProviderAndTheApp() async throws {
+        var parts = parts(try journal())
+        let missing = URL(filePath: NSTemporaryDirectory()).appending(path: "no-such-log-\(UUID().uuidString).jsonl")
+        parts.providers = ProviderRegistry([FakeProvider("one"), FixtureProvider(log: missing, id: ProviderID("two"))])
+        let permission = Check(name: "notification permission", passed: true, detail: "notifications are allowed")
+        let hub = LocalHub(try await started(parts), appChecks: { [permission] })
+
+        let health = await hub.health()
+        XCTAssertEqual(Set(health.keys), [ProviderID("one"), ProviderID("two"), ProviderID("halo")])
+        XCTAssertEqual(health[ProviderID("one")], [])
+        XCTAssertEqual(health[ProviderID("two")]?.map(\.passed), [false])
+        XCTAssertEqual(health[ProviderID("halo")], [permission])
     }
 
     func test_aDecisionIsAboutTheAgentThatAsked() async throws {
