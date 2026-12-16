@@ -125,7 +125,8 @@ private struct PaceTick: View {
     }
 }
 
-/// The week window: its title and percent over a thin bar.
+/// The week window: its title and percent over a thin bar. A long value, such as the age of a stale reading,
+/// widens the part and stays on one line.
 private struct WeekPart: View {
     let bar: UsageSummary.Bar
 
@@ -136,6 +137,8 @@ private struct WeekPart: View {
                 Spacer(minLength: UsageCapsuleMetrics.spacing)
                 Text(bar.value).haloFont(.mono(TypeScale.caption, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
             }
+            .lineLimit(1)
+            .fixedSize()
             Capsule()
                 .fill(Tokens.Node.track.color)
                 .overlay(alignment: .leading) {
@@ -144,7 +147,7 @@ private struct WeekPart: View {
                 }
                 .frame(width: UsageCapsuleMetrics.weekBar.width, height: UsageCapsuleMetrics.weekBar.height)
         }
-        .frame(width: UsageCapsuleMetrics.weekBar.width)
+        .frame(minWidth: UsageCapsuleMetrics.weekBar.width, alignment: .leading)
     }
 }
 
