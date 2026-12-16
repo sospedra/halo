@@ -2,8 +2,8 @@ import Foundation
 
 /// Edges and their traffic. `Edge.volume` counts the events on an edge in the last hour, by event time.
 ///
-/// An edge keeps only `volume` and `last`, so the count decays linearly over the hour since `last`.
-/// The count is exact when traffic is even, and it reaches 0 after a silent hour.
+/// An edge keeps only `volume` and `last`, so the count restarts after a silent hour and reaches 0 then.
+/// It is exact for traffic that lasts an hour or less, and it over-counts traffic that runs on for longer.
 extension World {
     static let hour: TimeInterval = 3600
 
@@ -21,11 +21,10 @@ extension World {
         edges[id]?.volume += 1
     }
 
-    /// Move the edge to `at`: its count decays over the time since its last event.
+    /// Move the edge to `at`. After a silent hour its count starts again from 0.
     mutating func touch(_ id: EdgeID, at: Date) {
         guard let edge = edges[id] else { return }
-        let keep = max(0, 1 - at.timeIntervalSince(edge.last) / Self.hour)
-        edges[id]?.volume = Int((Double(edge.volume) * min(1, keep)).rounded())
+        if at.timeIntervalSince(edge.last) >= Self.hour { edges[id]?.volume = 0 }
         edges[id]?.last = max(edge.last, at)
     }
 

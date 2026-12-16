@@ -49,16 +49,7 @@ enum Core {
 
     /// Every surface gets the whole World when Core enters live.
     static let publishWorld: Act = { scope, event in
-        let world = scope.world
-        var patch = WorldPatch(at: event.at)
-        patch.nodes = world.nodes.values.sorted { $0.id.raw < $1.id.raw }
-        patch.edges = world.edges.values.sorted { $0.id.raw < $1.id.raw }
-        patch.permissions = world.permissions.values.sorted { $0.id.raw < $1.id.raw }
-        patch.usage = world.usage
-        patch.colors = world.colors
-        patch.providers = world.providers
-        patch.notices = world.notices
-        return [.publish(patch)]
+        [.publish(Patch.whole(scope.world, WorldPatch(at: event.at)))]
     }
 
     /// The hourly sweep keeps the World small. History keeps what it drops in the event log.
@@ -69,7 +60,7 @@ enum Core {
 }
 
 /// What the hourly sweep drops from the World: nodes in a final state with their edges,
-/// requests no longer pending, and composer messages already delivered.
+/// requests no longer pending, composer messages already delivered, and files no live node touched.
 enum Sweep {
     static let finalNodeStates: Set<StatePath> = ["ended", "gone"]
 
@@ -80,5 +71,6 @@ enum Sweep {
         world.colors = world.colors.filter { !done.contains($0.key) }
         world.permissions = world.permissions.filter { $0.value.state == "pending" }
         world.sends = world.sends.filter { $0.value.state != "delivered" }
+        world.paths = world.paths.filter { $0.value.contains { world.nodes[$0] != nil } }
     }
 }
