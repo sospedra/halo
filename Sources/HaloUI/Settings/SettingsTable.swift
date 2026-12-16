@@ -295,7 +295,7 @@ public enum SettingsTable {
             SettingRow("sessions.keepHistory", "Keep history for",
                        .segments([.init(number: 7, "7 days"), .init(number: 30, "30 days"), .init(number: 90, "90 days")], .number(30))),
         ]) + section(.sessions, "New sessions", [
-            SettingRow("sessions.folder", "Folder for new sessions", .text(.folder, "")),
+            SettingRow(NewSessionFolder.setting, "Folder for new sessions", .text(.folder, "")),
         ])
 
     static let permissions =

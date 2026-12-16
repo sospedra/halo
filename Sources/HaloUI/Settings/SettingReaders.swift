@@ -75,7 +75,7 @@ public enum SettingReaders {
         Entry(GraphSettings.processes, .ui, "GraphFilter.hides"),
         Entry(GraphSettings.connections, .ui, "GraphFilter.hides"),
         Entry("sessions.pullRequestChecks", .runtime, "Readings.reviewsOn"),
-        Entry("sessions.folder", .kit, "NewSessions.folder, for Intent.start with no folder"),
+        Entry(NewSessionFolder.setting, .kit, "NewSessions.folder, for Intent.start with no folder, and NewSessionFolder.suggested"),
     ]
 
     static let permissions = [

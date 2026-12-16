@@ -155,12 +155,8 @@ struct FolderRow: View {
     }
 
     private func choose() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        store.set(row.id, .text(url.path))
+        guard let path = FolderPicker.choose(from: store.text(row).wrappedValue) else { return }
+        store.set(row.id, .text(path))
     }
 }
 
