@@ -28,7 +28,8 @@ final class SettingReaderTests: XCTestCase {
         let (world, effects) = asking(settled(["permissions.answerInHalo": .bool(false)]))
         XCTAssertEqual(world.permissions[pid]?.state, "passed")
         XCTAssertEqual(effects.commands, [.decide(pid, .pass)])
-        XCTAssertEqual(effects.notices, [])
+        XCTAssertEqual(effects.notices.map(\.choices), [[]], "a plain Needs you notice, with no answer in it")
+        XCTAssertNil(effects.notices.first?.permission)
         XCTAssertEqual(world.nodes[Kit.s1]?.state, "live.blocked", "the node still needs you")
     }
 

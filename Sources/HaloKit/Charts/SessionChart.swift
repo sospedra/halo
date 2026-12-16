@@ -78,8 +78,9 @@ enum Session {
     static let block: Act = { scope, event in
         guard case .blocked(let blocker) = event.kind else { return [] }
         scope.world.nodes[scope.id]?.facts.tool = blocker.call
-        if case .permission = blocker { return [] }   // chart 2 posts the notice with its actions
-        return [scope.notice(.needsYou, "needsYou", body: blocker.call.summary)]
+        guard case .permission = blocker else { return [scope.notice(.needsYou, "needsYou", body: blocker.call.summary)] }
+        guard !Ask.answersInHalo(scope) else { return [] }   // chart 2 posts the notice with its actions
+        return [scope.notice(.needsYou, "needsYou", body: Ask.text(of: blocker.call, scope))]
     }
 
     static let retract: Act = { scope, _ in [.retract(NoticeID("\(scope.instance)/needsYou"))] }

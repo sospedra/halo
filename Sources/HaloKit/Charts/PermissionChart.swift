@@ -112,8 +112,7 @@ enum Ask {
     /// The notice with actions. A risky request offers Show and Deny only. A request Halo passes posts nothing.
     static let post: Act = { scope, _ in
         guard answersInHalo(scope), let asked = permission(scope) else { return [] }
-        let hidden = scope.isOn("notifications.hideCommands", default: false)
-        let body = hidden ? asked.call.tool : asked.call.summary
+        let body = text(of: asked.call, scope)
         let title = scope.world.nodes[asked.node]?.name ?? ""
         let choices: [NoticeChoice] = isHigh(scope) ? [.open, .deny] : [.allow, .deny]
         let notice = Notice(id: NoticeID(scope.instance), kind: .needsYou, title: title, body: body,
@@ -122,6 +121,11 @@ enum Ask {
     }
 
     static let retract: Act = { scope, _ in [.retract(NoticeID(scope.instance))] }
+
+    /// The line of a notice about a request: the command, or only the tool while the setting hides commands.
+    static func text(of call: ToolCall, _ scope: Scope) -> String {
+        scope.isOn("notifications.hideCommands", default: false) ? call.tool : call.summary
+    }
 }
 
 extension Decision {
