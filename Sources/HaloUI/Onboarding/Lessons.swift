@@ -42,8 +42,8 @@ struct Legend<Mark: View>: View {
         HStack(alignment: .top, spacing: Metrics.Onboarding.rowGap) {
             mark.frame(width: Metrics.Onboarding.legendIcon, height: Metrics.Onboarding.legendIcon)
             VStack(alignment: .leading, spacing: Metrics.Onboarding.lineGap) {
-                Text(title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
-                Text(line).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                Text(title).haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
+                Text(line).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -63,7 +63,7 @@ struct LegendSymbol: View {
     var body: some View {
         Image(systemName: name)
             .font(.system(size: Metrics.Onboarding.legendSymbol))
-            .foregroundStyle(Tokens.Text.secondary.color)
+            .foregroundStyle(Tokens.Text.secondary.ink)
     }
 }
 
@@ -94,7 +94,7 @@ struct StateKey: View {
             ForEach(Self.states, id: \.0) { name, tone in
                 HStack(spacing: Metrics.Onboarding.dotGap) {
                     StateDot(tone: tone)
-                    Text(name).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.primary.color)
+                    Text(name).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.primary.ink)
                 }
             }
         }
@@ -131,8 +131,8 @@ struct SkyLesson: View {
                 ForEach(Self.lines, id: \.1) { kind, title, line in
                     VStack(alignment: .leading, spacing: Metrics.Onboarding.lineGap) {
                         SpecimenImage(image: Specimens.line(kind)).padding(.bottom, Metrics.Onboarding.titleGap)
-                        Text(title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
-                        Text(line).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                        Text(title).haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
+                        Text(line).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -153,8 +153,8 @@ struct ShapeCard: View {
             SpecimenImage(image: Specimens.shape(shape))
                 .frame(height: Metrics.Onboarding.shapeCanvas.height)
                 .padding(.bottom, Metrics.Onboarding.titleGap)
-            Text(title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
-            Text(line).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+            Text(title).haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
+            Text(line).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -191,7 +191,7 @@ struct KeysLesson: View {
                     ForEach(Array(Self.keys.enumerated()), id: \.offset) { index, key in
                         if index > 0 { Rectangle().fill(Tokens.Onboarding.separator.color).frame(height: Metrics.hairlineWidth) }
                         HStack {
-                            Text(key.0).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.primary.color)
+                            Text(key.0).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.primary.ink)
                             Spacer(minLength: Metrics.Onboarding.rowGap)
                             KeyCaps(caps: [keyMap.chord(key.1).caps])
                         }
@@ -202,8 +202,8 @@ struct KeysLesson: View {
             }
             .frame(maxHeight: .infinity)
             Text("A risky command such as \(SampleRequest.mono("rm -rf")) or \(SampleRequest.mono("git push --force")) never takes \(keyMap.label(.allow)). It needs a click or \(keyMap.label(.allowAlways)).")
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.secondary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.secondary.ink)
         }
     }
 }
@@ -218,6 +218,6 @@ struct KeysLesson: View {
     )
 
     static func mono(_ text: String) -> Text {
-        Text(text).font(TextStyle.mono(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.primary.color)
+        Text(text).font(TextStyle.mono(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.primary.ink)
     }
 }

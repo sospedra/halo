@@ -121,8 +121,8 @@ struct LaneName: View {
                 .overlay(Circle().strokeBorder(Tokens.hairline.color, lineWidth: Metrics.hairlineWidth))
                 .frame(width: HistoryMetrics.finishDot, height: HistoryMetrics.finishDot)
             Text(lane.name)
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.primary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.primary.ink)
                 .lineLimit(1)
         }
     }
@@ -137,11 +137,11 @@ struct UsageLabel: View {
         Button { choosing = true } label: {
             VStack(alignment: .leading, spacing: HistoryMetrics.lineGap) {
                 Text(history.usageMode.title)
-                    .font(TextStyle.ui(TypeScale.caption, .medium).font)
-                    .foregroundStyle(Tokens.Text.secondary.color)
+                    .haloFont(.ui(TypeScale.caption, .medium))
+                    .foregroundStyle(Tokens.Text.secondary.ink)
                 Text(detail)
-                    .font(TextStyle.ui(TypeScale.caption, .regular).font)
-                    .foregroundStyle(Tokens.Text.tertiary.color)
+                    .haloFont(.ui(TypeScale.caption, .regular))
+                    .foregroundStyle(Tokens.Text.tertiary.ink)
             }
             .lineLimit(1)
             .contentShape(Rectangle())
@@ -197,8 +197,8 @@ struct AxisLabels: View {
             Color.clear
             ForEach(ticks, id: \.self) { tick in
                 Text(scale.label(tick, gap: HistoryMetrics.axisLabelGap, clock: clock))
-                    .font(TextStyle.mono(TypeScale.caption, .regular).font)
-                    .foregroundStyle(Tokens.Text.tertiary.color)
+                    .haloFont(.mono(TypeScale.caption, .regular))
+                    .foregroundStyle(Tokens.Text.tertiary.ink)
                     .fixedSize()
                     .position(x: scale.x(tick), y: HistoryMetrics.axisHeight / 2)
             }
@@ -221,7 +221,7 @@ struct Playhead: View {
                     .frame(width: HistoryMetrics.playheadWidth, height: max(0, proxy.size.height - HistoryMetrics.pillHeight - HistoryMetrics.axisHeight))
                     .offset(x: x - HistoryMetrics.playheadWidth / 2, y: HistoryMetrics.pillHeight)
                 Text(clock.time(playhead))
-                    .font(TextStyle.mono(TypeScale.caption, .semibold).font)
+                    .haloFont(.mono(TypeScale.caption, .semibold))
                     .foregroundStyle(Tokens.Sky.base.color)
                     .padding(.horizontal, HistoryMetrics.pillPaddingX)
                     .frame(height: HistoryMetrics.pillHeight)

@@ -19,8 +19,8 @@ struct ReadyStep: View {
             }
             if !sky.readOnly.isEmpty { ReadOnlyCallout(count: sky.readOnly.count) { guide.showReadOnly() } }
             Text("Open this guide again from Help › Welcome to Halo.")
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.secondary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.secondary.ink)
         }
         .padding(.bottom, Metrics.Onboarding.padding)
     }
@@ -59,10 +59,10 @@ struct CountTile: View {
         VStack(spacing: Metrics.Onboarding.lineGap) {
             Text("\(count)")
                 .font(TextStyle.ui(TypeScale.headline, .bold).font.monospacedDigit())
-                .foregroundStyle((warns ? Tokens.Onboarding.readOnly : Tokens.Text.primary).color)
+                .foregroundStyle((warns ? Tokens.Onboarding.readOnly : Tokens.Text.primary).ink)
             Text(label)
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.secondary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.secondary.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -82,8 +82,8 @@ struct ReadOnlyCallout: View {
     var body: some View {
         HStack(spacing: Metrics.Onboarding.rowGap) {
             Text("\(Ready.sessions(count)) started before Halo connected. They show in the sky, but chat and permissions begin after they restart.")
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.primary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.primary.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Metrics.Onboarding.rowGap)
             SheetButton(title: "Show them", action: show)

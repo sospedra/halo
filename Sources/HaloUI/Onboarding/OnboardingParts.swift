@@ -10,12 +10,12 @@ struct StepHeader: View {
     var body: some View {
         VStack(alignment: centered ? .center : .leading, spacing: Metrics.Onboarding.titleGap) {
             Text(title)
-                .font(TextStyle.ui(TypeScale.headline, .bold).font)
-                .foregroundStyle(Tokens.Text.primary.color)
+                .haloFont(.ui(TypeScale.headline, .bold))
+                .foregroundStyle(Tokens.Text.primary.ink)
                 .accessibilityAddTraits(.isHeader)
             line
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.secondary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.secondary.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .multilineTextAlignment(centered ? .center : .leading)
@@ -57,8 +57,8 @@ struct GroupRow<Trailing: View, Extra: View>: View {
         HStack(alignment: .center, spacing: Metrics.Onboarding.rowGap) {
             IconTile(symbol: symbol, tint: tint)
             VStack(alignment: .leading, spacing: Metrics.Onboarding.lineGap) {
-                Text(title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
-                Text(line).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                Text(title).haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
+                Text(line).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 extra()
             }
@@ -84,7 +84,7 @@ struct IconTile: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: Metrics.Onboarding.tileSymbol, weight: .semibold))
-            .foregroundStyle(Tokens.Text.primary.color)
+            .foregroundStyle(Tokens.Text.primary.ink)
             .frame(width: Metrics.Onboarding.tile, height: Metrics.Onboarding.tile)
             .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(tint.color))
             .accessibilityHidden(true)
@@ -100,8 +100,8 @@ struct SheetButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(TextStyle.ui(TypeScale.body, .semibold).font)
-                .foregroundStyle(Tokens.Text.primary.color)
+                .haloFont(.ui(TypeScale.body, .semibold))
+                .foregroundStyle(Tokens.Text.primary.ink)
                 .padding(.horizontal, Metrics.Onboarding.buttonPaddingX)
                 .frame(minWidth: Metrics.hitArea, minHeight: Metrics.Onboarding.buttonHeight)
                 .background(Capsule().fill((primary ? Tokens.accent : Tokens.Onboarding.control).color))

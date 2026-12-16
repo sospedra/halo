@@ -78,7 +78,7 @@ struct SliderRow: View {
                 slider.frame(width: SettingsMetrics.sliderWidth)
                 Text(spec.high)
             }
-            .font(TextStyle.ui(TypeScale.caption, .regular).font)
+            .haloFont(.ui(TypeScale.caption, .regular))
             .foregroundStyle(Tokens.Text.secondary.color)
         } label: { RowLabel(row: row) }
     }
@@ -165,7 +165,7 @@ struct PatternsRow: View {
         VStack(alignment: .leading) {
             RowLabel(row: row)
             TextEditor(text: Binding(get: { draft ?? saved }, set: { draft = $0 }))
-                .font(TextStyle.mono(TypeScale.body, .regular).font)
+                .haloFont(.mono(TypeScale.body, .regular))
                 .frame(height: SettingsMetrics.patternsHeight)
             HStack {
                 Spacer()

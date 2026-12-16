@@ -15,8 +15,8 @@ struct WelcomeStep: View {
             )
             .frame(maxWidth: Metrics.Onboarding.welcomeWidth)
             Text("Nothing leaves this Mac.")
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.tertiary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.tertiary.ink)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
@@ -43,8 +43,8 @@ struct ConnectStep: View {
             }
             if let row = rows.first(where: { $0.id == open(rows) }), let change = row.change { ChangeBox(change: change) }
             Text("Without hooks Halo is read-only. It still shows every session.")
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.secondary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.secondary.ink)
         }
     }
 
@@ -75,13 +75,13 @@ struct SetupRowView: View {
             if row.change != nil {
                 Button(action: toggle) {
                     Text(isShown ? "Hide the change" : "Show the change").underline()
-                        .font(TextStyle.ui(TypeScale.body, .regular).font)
+                        .haloFont(.ui(TypeScale.body, .regular))
                         .foregroundStyle(Tokens.accent.color)
                 }
                 .buttonStyle(.plain)
             }
             if let reason = row.reason, row.look == .failed {
-                Text(reason).font(TextStyle.ui(TypeScale.caption, .regular).font).foregroundStyle(Tokens.Onboarding.failed.color)
+                Text(reason).haloFont(.ui(TypeScale.caption, .regular)).foregroundStyle(Tokens.Onboarding.failed.color)
             }
         } trailing: {
             HStack(spacing: Metrics.Onboarding.buttonGap) {
@@ -115,8 +115,8 @@ struct ChangeBox: View {
 
     private var text: some View {
         Text(change)
-            .font(TextStyle.mono(TypeScale.caption, .regular).font)
-            .foregroundStyle(Tokens.Text.secondary.color)
+            .haloFont(.mono(TypeScale.caption, .regular))
+            .foregroundStyle(Tokens.Text.secondary.ink)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Metrics.Onboarding.rowPadding)
@@ -169,8 +169,8 @@ struct PermissionsStep: View {
                 }
             }
             Text("Skip any of these. Halo asks again only when you first use the feature.")
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.secondary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.secondary.ink)
         }
     }
 
@@ -230,8 +230,8 @@ struct OwnerChoice: View {
         let picked = owner == value
         return Button { pick(value) } label: {
             Text(title)
-                .font(TextStyle.ui(TypeScale.body, picked ? .semibold : .regular).font)
-                .foregroundStyle((picked ? Tokens.Text.primary : Tokens.Text.secondary).color)
+                .haloFont(.ui(TypeScale.body, picked ? .semibold : .regular))
+                .foregroundStyle((picked ? Tokens.Text.primary : Tokens.Text.secondary).ink)
                 .padding(.horizontal, Metrics.Onboarding.rowPadding)
                 .frame(minHeight: Metrics.hitArea)
                 .background(RoundedRectangle(cornerRadius: Metrics.controlRadius - Metrics.Onboarding.lineGap, style: .continuous)
@@ -264,13 +264,13 @@ struct AllowButton: View {
 
     private var hint: some View {
         Text(ask == .terminals ? "Open Terminal or iTerm2 first" : "Not available in this run")
-            .font(TextStyle.ui(TypeScale.caption, .regular).font)
-            .foregroundStyle(Tokens.Text.secondary.color)
+            .haloFont(.ui(TypeScale.caption, .regular))
+            .foregroundStyle(Tokens.Text.secondary.ink)
     }
 
     private func answer(_ text: String, symbol: String, tone: Tone) -> some View {
         Label(text, systemImage: symbol)
-            .font(TextStyle.ui(TypeScale.body, .regular).font)
+            .haloFont(.ui(TypeScale.body, .regular))
             .foregroundStyle(tone.color)
     }
 }

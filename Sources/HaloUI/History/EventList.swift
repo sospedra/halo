@@ -43,12 +43,12 @@ struct EventRow: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: HistoryMetrics.gap) {
                 Text(clock.time(row.at))
-                    .font(TextStyle.mono(TypeScale.caption, .regular).font)
-                    .foregroundStyle(Tokens.Text.tertiary.color)
+                    .haloFont(.mono(TypeScale.caption, .regular))
+                    .foregroundStyle(Tokens.Text.tertiary.ink)
                 Circle().fill(row.tone.color).frame(width: HistoryMetrics.rowDot, height: HistoryMetrics.rowDot)
                 VStack(alignment: .leading, spacing: HistoryMetrics.lineGap) {
-                    Text(row.title).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.primary.color)
-                    Text(row.detail).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                    Text(row.title).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.primary.ink)
+                    Text(row.detail).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
@@ -70,8 +70,8 @@ struct EmptyRows: View {
 
     var body: some View {
         Text(filter == .all ? "Nothing happened before this moment." : "No \(filter.title.lowercased()) before this moment.")
-            .font(TextStyle.ui(TypeScale.body, .regular).font)
-            .foregroundStyle(Tokens.Text.secondary.color)
+            .haloFont(.ui(TypeScale.body, .regular))
+            .foregroundStyle(Tokens.Text.secondary.ink)
             .padding(HistoryMetrics.rowPadding)
     }
 }

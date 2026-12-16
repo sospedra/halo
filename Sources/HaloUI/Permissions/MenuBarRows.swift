@@ -37,14 +37,14 @@ public struct MenuBarRequestRow: View {
         VStack(alignment: .leading, spacing: Metrics.Card.tagPadding.horizontal) {
             HStack(spacing: Metrics.Card.tagPadding.horizontal) {
                 Image(systemName: "hand.raised.fill").foregroundStyle(Tokens.Card.needsYou.color)
-                Text(row.name).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
+                Text(row.name).haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
                 Spacer(minLength: Metrics.Card.spacing)
                 Text(Captions.duration(now.timeIntervalSince(row.since)))
-                    .font(TextStyle.mono(TypeScale.caption, .regular).font).foregroundStyle(Tokens.Card.needsYou.color)
+                    .haloFont(.mono(TypeScale.caption, .regular)).foregroundStyle(Tokens.Card.needsYou.color)
                     .accessibilityValue(AskText.exact(row.since))
             }
             Label(row.call.summary, systemImage: AskText.symbol(row.call.verb))
-                .font(TextStyle.mono(TypeScale.caption, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                .haloFont(.mono(TypeScale.caption, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                 .lineLimit(1).truncationMode(.middle)
             if let rule = row.rule { RiskyTag(rule: rule) }
             answers

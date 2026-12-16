@@ -87,6 +87,7 @@ struct RequestPanelView: View {
         }
         .frame(width: ShortcutMetrics.panelWidth)
         .environment(\.keyMap, panel.keyMap())
+        .environment(\.haloTextSize, AppearanceSettings.textScale(panel.board.world.settings))
         .environment(\.colorScheme, .dark)
         .onChange(of: panel.row == nil) { _, gone in if gone { panel.close() } }
     }

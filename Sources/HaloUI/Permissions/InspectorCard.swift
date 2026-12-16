@@ -22,7 +22,7 @@ public struct InspectorCard: View {
             VStack(alignment: .leading, spacing: Metrics.Card.spacing) {
                 AskHeader(name: row.name, finish: row.finish, since: row.since, now: now)
                 Label(AskText.purpose(row.call, folder: row.folder), systemImage: AskText.symbol(row.call.verb))
-                    .font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                    .haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                 if let rule = row.rule { RiskyTag(rule: rule) }
                 AskContentView(content: content)
                 if let hint = row.hint { HintLine(text: hint) }
@@ -55,13 +55,13 @@ public struct InspectorCard: View {
         HStack(spacing: Metrics.Card.buttonSpacing) {
             TextField(AskText.denyMessage, text: $message)
                 .textFieldStyle(.roundedBorder)
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
+                .haloFont(.ui(TypeScale.body, .regular))
             Button("Deny and stop") { actions.decide(row.id, PermissionClicks.deny(message: message, stop: true)) }
             Button("Pass to terminal") { actions.decide(row.id, PermissionClicks.pass) }
         }
         .buttonStyle(.borderless)
-        .font(TextStyle.ui(TypeScale.body, .regular).font)
-        .foregroundStyle(Tokens.Text.secondary.color)
+        .haloFont(.ui(TypeScale.body, .regular))
+        .foregroundStyle(Tokens.Text.secondary.ink)
     }
 }
 
@@ -103,7 +103,7 @@ public struct AskContentView: View {
             CodeBox(text: arguments)
         } label: {
             VStack(alignment: .leading, spacing: Metrics.Card.tagPadding.vertical) {
-                Text(title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
+                Text(title).haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
                 if !opened { caption(AskContent.folded(arguments), mono: true).lineLimit(1) }
             }
         }
@@ -111,15 +111,15 @@ public struct AskContentView: View {
 
     private func pair(_ title: String, _ body: String) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Card.tagPadding.horizontal) {
-            Text(title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
+            Text(title).haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
             CodeBox(text: body, lineLimit: AskContent.shownLines)
         }
     }
 
     private func caption(_ text: String, mono: Bool) -> some View {
         Text(text)
-            .font((mono ? TextStyle.mono(TypeScale.caption, .regular) : TextStyle.ui(TypeScale.caption, .regular)).font)
-            .foregroundStyle(Tokens.Text.secondary.color)
+            .haloFont(mono ? .mono(TypeScale.caption, .regular) : .ui(TypeScale.caption, .regular))
+            .foregroundStyle(Tokens.Text.secondary.ink)
             .textSelection(.enabled)
     }
 }
@@ -130,7 +130,7 @@ struct DiffView: View {
 
     var body: some View {
         text
-            .font(TextStyle.mono(TypeScale.caption, .regular).font)
+            .haloFont(.mono(TypeScale.caption, .regular))
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Metrics.Card.codePadding)
@@ -141,7 +141,7 @@ struct DiffView: View {
     private var text: Text {
         let shown = lines.prefix(AskContent.shownLines).map { Text($0.printed).foregroundStyle(tone($0.kind).color) }
         let rest = lines.count - shown.count
-        let more = rest > 0 ? [Text("\(rest) more lines").foregroundStyle(Tokens.Text.tertiary.color)] : []
+        let more = rest > 0 ? [Text("\(rest) more lines").foregroundStyle(Tokens.Text.tertiary.ink)] : []
         return (shown + more).enumerated().reduce(Text(verbatim: "")) { result, item in
             item.offset == 0 ? item.element : result + Text(verbatim: "\n") + item.element
         }
@@ -172,10 +172,10 @@ public struct WaitCard: View {
             VStack(alignment: .leading, spacing: Metrics.Card.spacing) {
                 AskHeader(name: row.name, finish: row.finish, since: row.since, now: now)
                 Label(AskText.waitTitle(row.call), systemImage: "questionmark.bubble")
-                    .font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
+                    .haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
                 if let summary = row.call?.summary, summary != row.call?.tool { CodeBox(text: summary) }
-                Text(AskText.waitsInTerminal).font(TextStyle.ui(TypeScale.body, .regular).font)
-                    .foregroundStyle(Tokens.Text.secondary.color)
+                Text(AskText.waitsInTerminal).haloFont(.ui(TypeScale.body, .regular))
+                    .foregroundStyle(Tokens.Text.secondary.ink)
                 CardButton(title: AskText.focusTerminal, primary: true) { actions.send(.focusTerminal(row.node)) }
                     .disabled(!row.hasTerminal)
             }

@@ -20,8 +20,8 @@ public struct OnboardingLayer: View {
                 VStack {
                     HStack {
                         Text("Halo")
-                            .font(TextStyle.ui(TypeScale.title, .semibold).font)
-                            .foregroundStyle(Tokens.Text.primary.color)
+                            .haloFont(.ui(TypeScale.title, .semibold))
+                            .foregroundStyle(Tokens.Text.primary.ink)
                         Spacer()
                     }
                     .frame(height: ToolbarMetrics.height)

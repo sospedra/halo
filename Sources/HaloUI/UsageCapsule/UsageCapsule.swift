@@ -60,8 +60,8 @@ private struct CapsuleLines: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: UsageCapsuleMetrics.lineSpacing) {
-            if let first { Text(first).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color) }
-            if let second { Text(second).font(TextStyle.ui(TypeScale.caption, .regular).font).foregroundStyle(Tokens.Text.secondary.color) }
+            if let first { Text(first).haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink) }
+            if let second { Text(second).haloFont(.ui(TypeScale.caption, .regular)).foregroundStyle(Tokens.Text.secondary.ink) }
         }
         .lineLimit(1)
     }
@@ -99,7 +99,7 @@ private struct CapsuleRing: View {
                 .rotationEffect(.degrees(-90))
             if let pace = gauge.pace { PaceTick(share: pace) }
             Text("\(Int((gauge.used * 100).rounded()))")
-                .font(TextStyle.mono(TypeScale.caption, .semibold).font)
+                .haloFont(.mono(TypeScale.caption, .semibold))
                 .foregroundStyle(tone)
         }
         .frame(width: UsageCapsuleMetrics.gauge, height: UsageCapsuleMetrics.gauge)
@@ -132,9 +132,9 @@ private struct WeekPart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: UsageCapsuleMetrics.lineSpacing * 2) {
             HStack {
-                Text(bar.title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
+                Text(bar.title).haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
                 Spacer(minLength: UsageCapsuleMetrics.spacing)
-                Text(bar.value).font(TextStyle.mono(TypeScale.caption, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                Text(bar.value).haloFont(.mono(TypeScale.caption, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
             }
             Capsule()
                 .fill(Tokens.Node.track.color)

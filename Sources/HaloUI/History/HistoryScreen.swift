@@ -47,6 +47,7 @@ public struct HistoryChrome: View {
 /// The inspector of a replay, on the trailing edge, while one is open. It has no card and sends nothing.
 public struct HistoryInspector: View {
     let history: HistoryController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(history: HistoryController) {
         self.history = history
@@ -56,7 +57,7 @@ public struct HistoryInspector: View {
         if let inspector = history.replayInspector {
             InspectorPanel(controller: inspector)
                 .padding(InspectorMetrics.margin)
-                .transition(.move(edge: .trailing))
+                .transition(PanelEntrance.current(reduceMotion: reduceMotion).transition)
         }
     }
 }
@@ -64,11 +65,12 @@ public struct HistoryInspector: View {
 /// 14:32 · Tuesday 15 Dec · as it was.
 struct MomentCaption: View {
     let history: HistoryController
+    @Environment(\.haloTextSize) private var size
 
     var body: some View {
         let caption = history.caption
-        (Text(caption.time).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
-            + Text(caption.rest).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color))
+        (Text(caption.time).font(TextStyle.ui(TypeScale.body, .semibold).scaled(size).font).foregroundStyle(Tokens.Text.primary.ink)
+            + Text(caption.rest).font(TextStyle.ui(TypeScale.body, .regular).scaled(size).font).foregroundStyle(Tokens.Text.secondary.ink))
             .accessibilityLabel(caption.time + caption.rest)
     }
 }
@@ -93,8 +95,8 @@ struct ChipButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(TextStyle.ui(TypeScale.caption, selected ? .semibold : .regular).font)
-                .foregroundStyle((selected ? Tokens.Text.primary : Tokens.Text.secondary).color)
+                .haloFont(.ui(TypeScale.caption, selected ? .semibold : .regular))
+                .foregroundStyle((selected ? Tokens.Text.primary : Tokens.Text.secondary).ink)
                 .padding(.horizontal, HistoryMetrics.chipPaddingX)
                 .frame(height: HistoryMetrics.chipHeight)
                 .background(Capsule().fill(Tokens.Text.primary.color.opacity(selected ? HistoryMetrics.selectedFill : HistoryMetrics.chipFill)))

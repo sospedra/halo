@@ -29,7 +29,10 @@ struct HaloMain: App {
         .commands { HaloCommands(delegate: delegate) }
         .commands { WelcomeCommands(delegate: delegate) }
         Window("Settings", id: Self.settingsID) {
-            if let shell = delegate.shell { SettingsView(store: shell.settings) }
+            if let shell = delegate.shell {
+                SettingsView(store: shell.settings)
+                    .environment(\.haloTextSize, AppearanceSettings.textScale(shell.model.world.settings))
+            }
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
@@ -71,6 +74,7 @@ struct MenuBarWindow: View {
             },
             quit: { Shell.quit() }
         )
+        .environment(\.haloTextSize, AppearanceSettings.textScale(shell.model.world.settings))
         .onAppear { shell.openWindow = { openWindow(id: HaloMain.windowID) } }
     }
 }

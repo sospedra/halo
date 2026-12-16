@@ -89,15 +89,15 @@ public struct ShortcutSheet: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: ShortcutMetrics.chordSpacing) {
             HStack(alignment: .firstTextBaseline, spacing: ShortcutMetrics.chordSpacing) {
-                Text("Keyboard shortcuts").font(TextStyle.ui(TypeScale.headline, .bold).font)
-                    .foregroundStyle(Tokens.Text.primary.color)
+                Text("Keyboard shortcuts").haloFont(.ui(TypeScale.headline, .bold))
+                    .foregroundStyle(Tokens.Text.primary.ink)
                 Text("Every action in Halo has a key. Change any of them in Settings › Shortcuts.")
-                    .font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                    .haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                 Spacer(minLength: ShortcutMetrics.chordSpacing)
                 Button(action: close) {
                     HStack(spacing: ShortcutMetrics.capSpacing) {
                         KeyCaps(caps: [keyMap.chord(.close).caps])
-                        Text("close").font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                        Text("close").haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                     }
                 }
                 .buttonStyle(.plain)
@@ -121,8 +121,8 @@ public struct ShortcutSheet: View {
             }
             if note {
                 Text(ShortcutSheetModel.note(keyMap))
-                    .font(TextStyle.ui(TypeScale.body, .regular).font)
-                    .foregroundStyle(Tokens.Text.secondary.color)
+                    .haloFont(.ui(TypeScale.body, .regular))
+                    .foregroundStyle(Tokens.Text.secondary.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
@@ -137,13 +137,13 @@ struct SheetColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(group.group.title.uppercased())
-                .font(TextStyle.ui(TypeScale.caption, .semibold).font)
+                .haloFont(.ui(TypeScale.caption, .semibold))
                 .tracking(TypeScale.projectTracking)
-                .foregroundStyle(Tokens.Text.tertiary.color)
+                .foregroundStyle(Tokens.Text.tertiary.ink)
                 .padding(.bottom, ShortcutMetrics.capSpacing)
             ForEach(group.rows) { row in
                 HStack {
-                    Text(row.title).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.primary.color)
+                    Text(row.title).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.primary.ink)
                     if row.conflicted {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Tokens.Keys.conflict.color)
                             .accessibilityLabel("Clashes with another key")
@@ -182,8 +182,8 @@ struct KeyCapView: View {
 
     var body: some View {
         Text(text)
-            .font(TextStyle.ui(TypeScale.caption, .medium).font)
-            .foregroundStyle(Tokens.Text.primary.color)
+            .haloFont(.ui(TypeScale.caption, .medium))
+            .foregroundStyle(Tokens.Text.primary.ink)
             .padding(.horizontal, ShortcutMetrics.capPadding)
             .frame(minWidth: ShortcutMetrics.capMinWidth, minHeight: ShortcutMetrics.capHeight)
             .background(RoundedRectangle(cornerRadius: Metrics.controlRadius / 2, style: .continuous).fill(Tokens.Keys.capFill.color))

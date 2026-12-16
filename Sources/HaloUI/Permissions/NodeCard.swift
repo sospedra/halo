@@ -35,8 +35,8 @@ public struct NodeCard: View {
                 Image(systemName: AskText.symbol(row.call.verb))
                 Text(AskText.purpose(row.call, folder: row.folder)).lineLimit(2).multilineTextAlignment(.leading)
             }
-            .font(TextStyle.ui(TypeScale.body, .regular).font)
-            .foregroundStyle(Tokens.Text.secondary.color)
+            .haloFont(.ui(TypeScale.body, .regular))
+            .foregroundStyle(Tokens.Text.secondary.ink)
         }
         .buttonStyle(.plain)
         .help("Open in the inspector")
@@ -67,8 +67,8 @@ public struct ElsewhereNote: View {
 
     public var body: some View {
         Label(AskText.elsewhere, systemImage: "terminal")
-            .font(TextStyle.ui(TypeScale.body, .regular).font)
-            .foregroundStyle(Tokens.Text.secondary.color)
+            .haloFont(.ui(TypeScale.body, .regular))
+            .foregroundStyle(Tokens.Text.secondary.ink)
             .padding(Metrics.Card.padding)
             .haloGlass(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
             .accessibilityLabel("\(row.name): \(AskText.elsewhere)")

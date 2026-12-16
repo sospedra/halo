@@ -40,7 +40,7 @@ struct PaneIcon: View {
 
     var body: some View {
         Image(systemName: pane.symbol)
-            .font(TextStyle.ui(TypeScale.caption, .bold).font)
+            .haloFont(.ui(TypeScale.caption, .bold))
             .foregroundStyle(Tokens.Text.primary.color)
             .frame(width: SettingsMetrics.icon, height: SettingsMetrics.icon)
             .background(RoundedRectangle(cornerRadius: SettingsMetrics.iconRadius, style: .continuous).fill(pane.tint.color))
@@ -96,7 +96,7 @@ struct RowLabel: View {
         VStack(alignment: .leading) {
             Text(row.title)
             if let detail = row.detail {
-                Text(detail).font(TextStyle.ui(TypeScale.caption, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                Text(detail).haloFont(.ui(TypeScale.caption, .regular)).foregroundStyle(Tokens.Text.secondary.color)
             }
         }
     }

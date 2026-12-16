@@ -29,8 +29,8 @@ public struct RiskyTag: View {
 
     public var body: some View {
         HStack(spacing: Metrics.Card.tagPadding.horizontal) {
-            Text(AskText.risky).font(TextStyle.ui(TypeScale.caption, .semibold).font)
-            Text(rule).font(TextStyle.ui(TypeScale.caption, .regular).font)
+            Text(AskText.risky).haloFont(.ui(TypeScale.caption, .semibold))
+            Text(rule).haloFont(.ui(TypeScale.caption, .regular))
         }
         .foregroundStyle(Tokens.Card.risky.color)
         .padding(.horizontal, Metrics.Card.tagPadding.horizontal)
@@ -52,11 +52,11 @@ struct AskHeader: View {
         HStack(spacing: Metrics.Card.spacing) {
             Circle().fill((finish?.tones.light ?? Tokens.State.idle).color)
                 .frame(width: Metrics.Card.dot, height: Metrics.Card.dot)
-            Text(name).font(TextStyle.ui(TypeScale.title, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
+            Text(name).haloFont(.ui(TypeScale.title, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
                 .lineLimit(1)
             Spacer(minLength: Metrics.Card.spacing)
             Text(AskText.waiting(since: since, now: now))
-                .font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Card.needsYou.color)
+                .haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Card.needsYou.color)
                 .accessibilityValue(AskText.exact(since))
         }
     }
@@ -69,8 +69,8 @@ struct CodeBox: View {
 
     var body: some View {
         Text(text)
-            .font(TextStyle.mono(TypeScale.body, .regular).font)
-            .foregroundStyle(Tokens.Text.primary.color)
+            .haloFont(.mono(TypeScale.body, .regular))
+            .foregroundStyle(Tokens.Text.primary.ink)
             .lineLimit(lineLimit)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -86,7 +86,7 @@ struct HintLine: View {
 
     var body: some View {
         Label(keyMap.naming(text), systemImage: "hand.raised")
-            .font(TextStyle.ui(TypeScale.caption, .regular).font)
+            .haloFont(.ui(TypeScale.caption, .regular))
             .foregroundStyle(Tokens.Card.needsYou.color)
             .accessibilityAddTraits(.updatesFrequently)
     }
@@ -105,10 +105,10 @@ struct CardButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Metrics.Card.tagPadding.horizontal) {
-                Text(title).font(TextStyle.ui(TypeScale.body, .semibold).font)
-                if let keys { Text(keys).font(TextStyle.ui(TypeScale.caption, .regular).font).opacity(Tokens.Card.keyOpacity) }
+                Text(title).haloFont(.ui(TypeScale.body, .semibold))
+                if let keys { Text(keys).haloFont(.ui(TypeScale.caption, .regular)).opacity(Tokens.Card.keyOpacity) }
             }
-            .foregroundStyle(Tokens.Text.primary.color)
+            .foregroundStyle(Tokens.Text.primary.ink)
             .frame(maxWidth: .infinity, minHeight: Metrics.hitArea)
             .background(RoundedRectangle(cornerRadius: Metrics.controlRadius).fill(fill.color))
             .contentShape(RoundedRectangle(cornerRadius: Metrics.controlRadius))

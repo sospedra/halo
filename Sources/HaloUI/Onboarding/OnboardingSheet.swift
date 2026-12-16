@@ -133,8 +133,8 @@ struct WorkStatus: View {
         HStack(spacing: Metrics.Onboarding.buttonGap) {
             ProgressRing(done: line.done)
             Text(line.text)
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.secondary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.secondary.ink)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }

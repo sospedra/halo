@@ -71,11 +71,11 @@ struct SessionRow: View {
             HStack(spacing: MenuBarMetrics.labelGap) {
                 let symbol = Self.symbols[look] ?? ("circle", Tokens.State.idle)
                 Image(systemName: symbol.0).foregroundStyle(symbol.1.color).frame(width: MenuBarMetrics.symbol)
-                Text(node.name).foregroundStyle(Tokens.Text.primary.color)
+                Text(node.name).foregroundStyle(Tokens.Text.primary.ink)
                 Spacer(minLength: 0)
-                Text(Self.wait(since: node.since, now: now)).foregroundStyle(Tokens.Text.secondary.color)
+                Text(Self.wait(since: node.since, now: now)).foregroundStyle(Tokens.Text.secondary.ink)
             }
-            .font(TextStyle.ui(TypeScale.body, .regular).font)
+            .haloFont(.ui(TypeScale.body, .regular))
             .contentShape(Rectangle())
         }
     }

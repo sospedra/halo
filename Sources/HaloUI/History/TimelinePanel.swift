@@ -28,8 +28,8 @@ struct TimelineHeader: View {
             SpeedPicker(speed: history.speed) { history.choose(speed: $0) }
             Button { choosing = true } label: {
                 Text(history.rangeTitle)
-                    .font(TextStyle.ui(TypeScale.body, .semibold).font)
-                    .foregroundStyle(Tokens.Text.primary.color)
+                    .haloFont(.ui(TypeScale.body, .semibold))
+                    .foregroundStyle(Tokens.Text.primary.ink)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Choose the range")
@@ -40,8 +40,8 @@ struct TimelineHeader: View {
                 }
             }
             Text(history.tape.counts.text)
-                .font(TextStyle.ui(TypeScale.body, .regular).font)
-                .foregroundStyle(Tokens.Text.secondary.color)
+                .haloFont(.ui(TypeScale.body, .regular))
+                .foregroundStyle(Tokens.Text.secondary.ink)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
@@ -56,8 +56,8 @@ struct PlayButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: playing ? "pause.fill" : "play.fill")
-                .font(TextStyle.ui(TypeScale.caption, .semibold).font)
-                .foregroundStyle(Tokens.Text.primary.color)
+                .haloFont(.ui(TypeScale.caption, .semibold))
+                .foregroundStyle(Tokens.Text.primary.ink)
                 .frame(width: HistoryMetrics.playButton, height: HistoryMetrics.playButton)
                 .background(Circle().fill(Tokens.Text.primary.color.opacity(HistoryMetrics.buttonFill)))
                 .contentShape(Circle())
@@ -98,7 +98,7 @@ struct Choices<Option: Hashable>: View {
                         Image(systemName: "checkmark").opacity(option == selected ? 1 : 0)
                         Text(option[keyPath: title])
                     }
-                    .font(TextStyle.ui(TypeScale.body, .regular).font)
+                    .haloFont(.ui(TypeScale.body, .regular))
                     .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, HistoryMetrics.gap)
                         .frame(height: HistoryMetrics.chipHeight + HistoryMetrics.tightGap)
