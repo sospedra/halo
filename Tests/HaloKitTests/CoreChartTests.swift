@@ -1,0 +1,68 @@
+import HaloKit
+import XCTest
+
+/// Chart 10, row for row.
+final class CoreChartTests: XCTestCase {
+    let chart = Charts.core
+
+    func run(_ kind: EventKind, from state: StatePath, in world: World = World(at: Kit.t0))
+        -> (state: StatePath, effects: [Effect], world: World) {
+        Kit.step(chart, "core", from: state, in: world, Kit.event(kind, NodeID("halo/core"), provider: Kit.halo))
+    }
+
+    func timer(_ name: String) -> TimerID { TimerID(chart: "core", instance: "core", name: name) }
+
+    // Row 1: (none) | lifecycle(.launched) | booting.loading
+    func test_R12_launchStartsLoading() {
+        XCTAssertEqual(run(.lifecycle(.launched), from: "").state, "booting.loading")
+    }
+
+    // Row 2: booting.loading | lifecycle(.loaded) | booting.catchingUp
+    func test_R12_loadedSnapshotStartsTheCatchUp() {
+        XCTAssertEqual(run(.lifecycle(.loaded), from: "booting.loading").state, "booting.catchingUp")
+        XCTAssertEqual(run(.lifecycle(.caughtUp), from: "booting.loading").state, "booting.loading")
+    }
+
+    // Row 3: booting.catchingUp | lifecycle(.caughtUp) | live. Publish the World
+    func test_R12_caughtUpGoesLiveAndPublishesTheWorld() {
+        let world = Kit.world(Kit.node(state: "dormant"))
+        let result = run(.lifecycle(.caughtUp), from: "booting.catchingUp", in: world)
+        XCTAssertEqual(result.state, "live")
+        XCTAssertEqual(result.effects.patches.first?.nodes.map(\.id), [Kit.s1])
+        XCTAssertEqual(result.effects.started[timer("snapshot")], .seconds(300))
+        XCTAssertEqual(result.effects.started[timer("sweep")], .seconds(3600))
+    }
+
+    // Row 4: live | timer(snapshot), every 5 min | live
+    func test_R12_snapshotTimerRepeatsEveryFiveMinutes() {
+        let result = run(.timer(timer("snapshot")), from: "live")
+        XCTAssertEqual(result.state, "live")
+        XCTAssertEqual(result.effects, [.startTimer(timer("snapshot"), .seconds(300))])
+    }
+
+    // Row 5: live | timer(sweep), every hour | live
+    func test_R12_sweepTimerRepeatsHourlyAndDropsWhatEnded() {
+        var world = Kit.world(Kit.node(state: "live.idle"), Kit.node(Kit.sub, .subagent, state: "ended", owner: Kit.s1))
+        world.edges[EdgeID(from: Kit.s1, to: Kit.sub, kind: .owns)] = Edge(from: Kit.s1, to: Kit.sub, kind: .owns, last: Kit.t0)
+        let result = run(.timer(timer("sweep")), from: "live", in: world)
+        XCTAssertEqual(result.state, "live")
+        XCTAssertEqual(result.effects.started[timer("sweep")], .seconds(3600))
+        XCTAssertEqual(Array(result.world.nodes.keys), [Kit.s1])
+        XCTAssertEqual(result.world.edges, [:])
+    }
+
+    // Row 6: live | lifecycle(.quitRequested) | draining
+    func test_R12_quitDrains() {
+        let result = run(.lifecycle(.quitRequested), from: "live")
+        XCTAssertEqual(result.state, "draining")
+        XCTAssertEqual(Set(result.effects.cancelled), [timer("snapshot"), timer("sweep")])
+        XCTAssertEqual(result.effects.started[Kit.afterTimer(chart, "core", "draining")], .seconds(2))
+    }
+
+    // Row 7: draining | lifecycle(.drained), or after 2 s | stopped
+    func test_R12_drainedOrTwoSecondsStops() {
+        XCTAssertEqual(run(.lifecycle(.drained), from: "draining").state, "stopped")
+        XCTAssertEqual(run(.timer(Kit.afterTimer(chart, "core", "draining")), from: "draining").state, "stopped")
+        XCTAssertEqual(run(.lifecycle(.launched), from: "stopped").state, "stopped")
+    }
+}
