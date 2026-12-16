@@ -21,7 +21,17 @@ public enum HaloJSON {
 
     @Sendable private static func encodeDate(_ date: Date, _ encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
-        try container.encode(date.formatted(withMilliseconds))
+        try container.encode(text(of: date))
+    }
+
+    /// Rounds to the nearest millisecond, then writes whole seconds and the milliseconds apart,
+    /// so a binary fraction such as 0.1229999 never turns into .122.
+    static func text(of date: Date) -> String {
+        let millis = Int64((date.timeIntervalSince1970 * 1000).rounded())
+        let seconds = millis.quotientAndRemainder(dividingBy: 1000)
+        let whole = Date(timeIntervalSince1970: TimeInterval(seconds.quotient)).formatted(withSeconds)
+        let fraction = String(format: ".%03lld", seconds.remainder)
+        return whole.replacingOccurrences(of: "Z", with: fraction + "Z")
     }
 
     @Sendable private static func decodeDate(_ decoder: any Decoder) throws -> Date {

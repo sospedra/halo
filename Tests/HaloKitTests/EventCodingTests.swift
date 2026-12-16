@@ -34,6 +34,17 @@ final class EventCodingTests: XCTestCase {
         XCTAssertEqual(try HaloJSON.decoder().decode([Date].self, from: data), [moment])
     }
 
+    func test_datesRoundTripToTheNearestMillisecond() throws {
+        struct Stamp: Codable, Equatable { let at: Date }
+        let base = Date(timeIntervalSince1970: 1_797_000_000)
+        for millis in stride(from: 0, to: 2_000, by: 7) {
+            let exact = base.addingTimeInterval(Double(millis) / 1000)
+            let data = try HaloJSON.encoder().encode(Stamp(at: exact.addingTimeInterval(0.0003)))
+            let back = try HaloJSON.decoder().decode(Stamp.self, from: data)
+            XCTAssertEqual(back.at.timeIntervalSince1970, exact.timeIntervalSince1970, accuracy: 0.000_001)
+        }
+    }
+
     func test_nodeDecodesFromMinimalJSON() throws {
         let json = #"{"id": "claude-code/session/1", "kind": "session", "provider": "claude-code", "facts": {}, "addedLater": 1}"#
         let node = try HaloJSON.decoder().decode(Node.self, from: Data(json.utf8))
