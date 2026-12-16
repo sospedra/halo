@@ -14,12 +14,12 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      # KeyboardShortcuts needs Swift tools 6.2, so Xcode 26 or later.
+      # The package needs Xcode 27: Swift 6.2 crashes on HaloUI.
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
