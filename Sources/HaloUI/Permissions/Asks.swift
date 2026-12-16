@@ -13,6 +13,21 @@ public struct AskRow: Identifiable, Sendable, Equatable {
     public let since: Date
     public var hint: String?         // a passing hint from chart 2, such as: this command needs a click
 
+    public init(
+        id: PermissionID, node: NodeID, name: String, finish: Finish?, call: ToolCall, folder: String?,
+        rule: String?, since: Date, hint: String? = nil
+    ) {
+        self.id = id
+        self.node = node
+        self.name = name
+        self.finish = finish
+        self.call = call
+        self.folder = folder
+        self.rule = rule
+        self.since = since
+        self.hint = hint
+    }
+
     /// A risky request shows the Risky tag, offers no Always allow, and takes no ⌘↩.
     public var isRisky: Bool { rule != nil }
 }
@@ -26,6 +41,15 @@ public struct WaitRow: Identifiable, Sendable, Equatable {
     public let call: ToolCall?
     public let since: Date
     public let hasTerminal: Bool
+
+    public init(node: NodeID, name: String, finish: Finish?, call: ToolCall?, since: Date, hasTerminal: Bool) {
+        self.node = node
+        self.name = name
+        self.finish = finish
+        self.call = call
+        self.since = since
+        self.hasTerminal = hasTerminal
+    }
 }
 
 /// The rows of the four surfaces, read from a World through the published looks.
@@ -46,11 +70,13 @@ public enum Asks {
     }
 
     /// Agents that need a person for something other than a permission: a question or a plan approval.
-    /// The call they wait on has no permission request in the World.
+    /// The agent has no pending request, and the call it waits on has no request in the World.
     public static func waits(_ world: World, _ looks: any AskLookSource) -> [WaitRow] {
         let asked = Set(world.permissions.values.map { AskedCall(node: $0.node, call: $0.call.id) })
+        let asking = Set(world.permissions.values.filter { looks.look(of: $0) == .pending }.map(\.node))
         return world.nodes.values
-            .filter { looks.look(of: $0) == .needsYou && !asked.contains(AskedCall(node: $0.id, call: $0.facts.tool?.id)) }
+            .filter { looks.look(of: $0) == .needsYou && !asking.contains($0.id) }
+            .filter { !asked.contains(AskedCall(node: $0.id, call: $0.facts.tool?.id)) }
             .sorted { ($0.since, $0.id.raw) < ($1.since, $1.id.raw) }
             .map { wait($0, world) }
     }

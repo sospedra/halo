@@ -19,6 +19,8 @@ public enum AskContent: Sendable, Equatable {
 
     /// The lines of an Agent prompt the card shows.
     static let promptLines = 4
+    /// The most lines a diff or an argument box shows. The inspector panel scrolls, the card does not.
+    public static let shownLines = 16
 
     /// `input` is the tool input as a JSON object, when the request carries it.
     public static func make(_ call: ToolCall, folder: String?, input: Data? = nil) -> AskContent {

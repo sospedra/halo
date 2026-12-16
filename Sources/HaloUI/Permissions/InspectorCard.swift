@@ -112,7 +112,7 @@ public struct AskContentView: View {
     private func pair(_ title: String, _ body: String) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Card.tagPadding.horizontal) {
             Text(title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
-            ScrollView { CodeBox(text: body) }.frame(maxHeight: Metrics.Card.contentHeight).fixedSize(horizontal: false, vertical: true)
+            CodeBox(text: body, lineLimit: AskContent.shownLines)
         }
     }
 
@@ -124,24 +124,27 @@ public struct AskContentView: View {
     }
 }
 
-/// A unified diff in mono: added lines green, removed lines red.
+/// A unified diff in mono: added lines green, removed lines red. A long diff shows its first lines and a count of the rest.
 struct DiffView: View {
     let lines: [DiffLine]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Text(line.printed).foregroundStyle(tone(line.kind).color).frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
+        text
             .font(TextStyle.mono(TypeScale.caption, .regular).font)
             .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Metrics.Card.codePadding)
+            .background(RoundedRectangle(cornerRadius: Metrics.controlRadius).fill(Tokens.Card.code.color))
+    }
+
+    /// One text, one run per line, so the whole diff selects and copies as text.
+    private var text: Text {
+        let shown = lines.prefix(AskContent.shownLines).map { Text($0.printed).foregroundStyle(tone($0.kind).color) }
+        let rest = lines.count - shown.count
+        let more = rest > 0 ? [Text("\(rest) more lines").foregroundStyle(Tokens.Text.tertiary.color)] : []
+        return (shown + more).enumerated().reduce(Text(verbatim: "")) { result, item in
+            item.offset == 0 ? item.element : result + Text(verbatim: "\n") + item.element
         }
-        .frame(maxHeight: Metrics.Card.contentHeight)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(RoundedRectangle(cornerRadius: Metrics.controlRadius).fill(Tokens.Card.code.color))
     }
 
     private func tone(_ kind: DiffLine.Kind) -> Tone {

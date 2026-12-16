@@ -21,8 +21,6 @@ extension Metrics {
         public static let dot: CGFloat = 10
         /// The tool symbol in the inspector card header.
         public static let symbol: CGFloat = 15
-        /// The tallest the diff and the argument views grow before they scroll.
-        public static let contentHeight: CGFloat = 240
         /// The Risky tag: its inside space.
         public static let tagPadding = (horizontal: CGFloat(6), vertical: CGFloat(2))
         /// One menu bar row.
