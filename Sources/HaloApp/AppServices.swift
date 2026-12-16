@@ -1,7 +1,6 @@
 import AppKit
 import HaloKit
 import HaloUI
-import ServiceManagement
 import Sparkle
 
 /// What the app does for the settings of § Settings › General and Updates: the Dock icon and its badge,
@@ -67,15 +66,9 @@ import Sparkle
     }
 }
 
-/// Open at login through SMAppService.
+/// Open at login through SMAppService: the launch agent of Onboarding.swift.
 enum LoginItem {
     static func set(_ on: Bool) {
-        let service = SMAppService.mainApp
-        do {
-            if on, service.status != .enabled { try service.register() }
-            if !on, service.status == .enabled { try service.unregister() }
-        } catch {
-            Console.error("Halo could not change its login item: \(error)")
-        }
+        LaunchAgent.set(on)
     }
 }

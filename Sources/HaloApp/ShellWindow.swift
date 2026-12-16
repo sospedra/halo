@@ -47,20 +47,24 @@ struct ShellWindow: View {
 }
 
 /// The SwiftUI layer over the graph: node cards, the toolbar and the empty states.
-/// The snapshot renders the same view over the offscreen scene.
+/// While the onboarding is open, its sheet takes their place. The snapshot renders the same view over the offscreen scene.
 struct ShellChrome: View {
     let shell: Shell
 
     var body: some View {
         ZStack {
-            if !shell.history.isReplay {
-                TimelineView(.animation(paused: shell.board.requests.isEmpty)) { _ in
-                    CardLayer(board: shell.board, actions: shell.cardActions) { GraphAnchors.anchor(of: $0, in: shell.shownScene) }
+            if shell.onboarding.step == nil {
+                if !shell.history.isReplay {
+                    TimelineView(.animation(paused: shell.board.requests.isEmpty)) { _ in
+                        CardLayer(board: shell.board, actions: shell.cardActions) { GraphAnchors.anchor(of: $0, in: shell.shownScene) }
+                    }
                 }
+                EmptyStates(facts: shell.model.facts) { shell.onboarding.open(at: SetupEntry.connectStep) }
+                Toolbar(model: shell.model) { name in shell.perform(named: name) }
+                ShortcutOverlays(model: shell.model, actions: shell.overlayActions)
+                ScanCapsule(guide: shell.onboarding)
             }
-            EmptyStates(facts: shell.model.facts) { shell.handle(.onboarding(SetupEntry.connectStep)) }
-            Toolbar(model: shell.model) { name in shell.perform(named: name) }
-            ShortcutOverlays(model: shell.model, actions: shell.overlayActions)
+            OnboardingLayer(guide: shell.onboarding)
         }
     }
 }

@@ -8,6 +8,8 @@ import HaloFixtures
 /// 3. `--replay-speed <x>`: replays at x times the recorded pace. `--replay-instant` applies the whole log at once.
 /// 4. `--snapshot <png>`: writes the window content to the file once the World has loaded.
 /// 5. `--quit-after <seconds>`: quits that long after launch. A snapshot then waits for the quit.
+/// 6. `--onboarding <step>`: opens the onboarding at that step, also in a replay.
+/// 7. `--launch-agent`: launchd started this run from the agent plist.
 struct LaunchOptions: Equatable {
     static let replaySpeed = 10.0
 
@@ -16,6 +18,8 @@ struct LaunchOptions: Equatable {
     var speed = ReplaySpeed.times(LaunchOptions.replaySpeed)
     var snapshot: URL?
     var quitAfter: Duration?
+    var onboarding: Int?
+    var launchAgent = false
 
     init(arguments: [String]) {
         var rest = arguments.dropFirst()
@@ -27,6 +31,8 @@ struct LaunchOptions: Equatable {
             case "--replay-instant": speed = .instant
             case "--snapshot": snapshot = rest.popFirst().map(Self.file)
             case "--quit-after": quitAfter = rest.popFirst().flatMap(Double.init).map { .seconds($0) }
+            case "--onboarding": onboarding = rest.popFirst().flatMap { Int($0) }
+            case LaunchAgent.flag: launchAgent = true
             default: continue
             }
         }

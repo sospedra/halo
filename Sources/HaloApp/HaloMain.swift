@@ -27,6 +27,7 @@ struct HaloMain: App {
         .defaultSize(Metrics.window)
         .defaultLaunchBehavior(.presented)
         .commands { HaloCommands(delegate: delegate) }
+        .commands { WelcomeCommands(delegate: delegate) }
         Window("Settings", id: Self.settingsID) {
             if let shell = delegate.shell { SettingsView(store: shell.settings) }
         }
@@ -83,8 +84,10 @@ struct MenuBarWindow: View {
     @ObservationIgnored private var termination: (any DispatchSourceSignal)?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        let options = LaunchOptions(arguments: CommandLine.arguments)
+        if LaunchAgent.yields(options) { exit(0) }
         do {
-            shell = try Shell(options: LaunchOptions(arguments: CommandLine.arguments))
+            shell = try Shell(options: options)
         } catch {
             failure = error
         }

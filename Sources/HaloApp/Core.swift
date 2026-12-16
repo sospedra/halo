@@ -17,6 +17,8 @@ extension SQLiteStore: Journal {}
     let options: LaunchOptions
     /// The notifier chain of a bundled run: router, then answers, then the system.
     let router: NoticeRouter?
+    /// Chart 13's work: listing the setup steps and applying the approved ones.
+    let setup: SetupWork
     let answers: AnsweringNotifier?
     let system: UserNotifier?
     private let tracker: DarwinProcessTracker?
@@ -35,6 +37,7 @@ extension SQLiteStore: Journal {}
         if let router { parts.notifier = router }
         runtime = Runtime(parts)
         hub = LocalHub(runtime)
+        setup = SetupWork(runtime: runtime)
         self.place = place
         self.options = options
         self.system = system
@@ -62,6 +65,7 @@ extension SQLiteStore: Journal {}
     /// Restores the World, then starts the processes, the readings and the hub socket of a live run.
     func start() async throws {
         try await runtime.start()
+        services.append(Task { [setup] in await setup.run() })
         if let system { _ = await system.authorize() }
         guard options.replay == nil else { return }
         startServices()

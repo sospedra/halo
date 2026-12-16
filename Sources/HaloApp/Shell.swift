@@ -33,6 +33,7 @@ import Observation
     var openWindow: () -> Void = {}
     /// Opens the Settings window. The views set it.
     var openSettings: () -> Void = {}
+    private(set) lazy var onboarding = makeOnboarding()
     private let launchedAt = ContinuousClock.now
     private var tasks: [Task<Void, Never>] = []
 
@@ -70,6 +71,7 @@ import Observation
         globalKeys?.start(settings.keyMap)
         followKeys()
         reconcile(from: UIMachine())
+        openOnboarding()
         services.start(model: model, hub: core.hub)
         let hub = core.hub
         let board = board
@@ -202,6 +204,7 @@ import Observation
         settings.apply(patch, to: model.world)
         services.react(to: patch, model: model, hub: core.hub)
         history.react(to: patch)
+        onboarding.observe(patch)
         camera.react(to: patch, ui: model.ui, inset: inspectorInset, newest: newestActive())
     }
 
