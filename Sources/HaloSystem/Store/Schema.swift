@@ -1,11 +1,46 @@
 import GRDB
 
-/// The seven tables of the store. A new version of the schema is a new migration, never an edit of one.
+/// The tables of the store. A new version of the schema is a new migration, never an edit of one.
 enum Schema {
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1", migrate: createTables)
+        migrator.registerMigration("v2", migrate: storeSubjectsOnce)
         return migrator
+    }
+
+    /// v2 keeps each subject and each provider once, in `subjects` and `providers`, and the events name them by
+    /// row id. The kind lives in the payload only. The rows of v1 move over with their payloads as they are,
+    /// so they still read. New rows hold a shorter payload (EventPayload).
+    private static func storeSubjectsOnce(_ db: Database) throws {
+        try db.execute(sql: """
+            CREATE TABLE subjects (
+                n INTEGER PRIMARY KEY,
+                raw TEXT NOT NULL UNIQUE
+            );
+            CREATE TABLE providers (
+                n INTEGER PRIMARY KEY,
+                raw TEXT NOT NULL UNIQUE
+            );
+            INSERT INTO subjects (raw) SELECT DISTINCT subject FROM events;
+            INSERT INTO providers (raw) SELECT DISTINCT provider FROM events;
+
+            CREATE TABLE events_v2 (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                id TEXT NOT NULL UNIQUE,
+                at REAL NOT NULL,
+                provider INTEGER NOT NULL,
+                subject INTEGER NOT NULL,
+                payload BLOB NOT NULL
+            );
+            INSERT INTO events_v2 (seq, id, at, provider, subject, payload)
+                SELECT e.seq, e.id, e.at, p.n, s.n, e.payload FROM events e
+                JOIN subjects s ON s.raw = e.subject JOIN providers p ON p.raw = e.provider;
+            DROP TABLE events;
+            ALTER TABLE events_v2 RENAME TO events;
+            CREATE INDEX events_by_time ON events(at);
+            CREATE INDEX events_by_subject ON events(subject, at);
+            """)
     }
 
     private static func createTables(_ db: Database) throws {

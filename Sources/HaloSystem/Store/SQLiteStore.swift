@@ -45,28 +45,31 @@ public final class SQLiteStore: Store, Sendable {
         let encoder = HaloJSON.encoder()
         let rows = try events.map { try EventRow($0, encoder) }
         try await pool.write { db in
-            let insert = try db.cachedStatement(sql: "INSERT OR IGNORE INTO events (id, at, provider, subject, kind, payload) VALUES (?, ?, ?, ?, ?, ?)")
-            for row in rows { try insert.execute(arguments: row.arguments) }
+            let providers = try Names.numbers(Set(rows.map(\.provider)), in: .providers, db)
+            let subjects = try Names.numbers(Set(rows.map(\.subject)), in: .subjects, db)
+            let insert = try db.cachedStatement(sql: "INSERT OR IGNORE INTO events (id, at, provider, subject, payload) VALUES (?, ?, ?, ?, ?)")
+            for row in rows { try insert.execute(arguments: row.arguments(providers, subjects)) }
         }
     }
 
     public func events(after id: EventID?, limit: Int) async throws -> [Event] {
-        let payloads = try await pool.read { db in
+        let rows = try await pool.read { db in
             let start = try id.map { try Self.sequence(of: $0, db) } ?? 0
-            return try Data.fetchAll(db, sql: "SELECT payload FROM events WHERE seq > ? ORDER BY seq LIMIT ?", arguments: [start, limit])
+            return try StoredEvent.fetch(db, "WHERE e.seq > ? ORDER BY e.seq LIMIT ?", [start, limit])
         }
-        return try Codec.events(payloads)
+        return try Codec.events(rows)
     }
 
     public func events(in range: DateInterval, about node: NodeID?) async throws -> [Event] {
         let bounds: StatementArguments = [range.start.stored, range.end.stored]
-        let payloads = try await pool.read { db in
+        let rows = try await pool.read { db in
             guard let node else {
-                return try Data.fetchAll(db, sql: "SELECT payload FROM events WHERE at >= ? AND at <= ? ORDER BY at, seq", arguments: bounds)
+                return try StoredEvent.fetch(db, "WHERE e.at >= ? AND e.at <= ? ORDER BY e.at, e.seq", bounds)
             }
-            return try Data.fetchAll(db, sql: "SELECT payload FROM events WHERE subject = ? AND at >= ? AND at <= ? ORDER BY at, seq", arguments: [node.raw] + bounds)
+            let clauses = "WHERE e.subject = (SELECT n FROM subjects WHERE raw = ?) AND e.at >= ? AND e.at <= ? ORDER BY e.at, e.seq"
+            return try StoredEvent.fetch(db, clauses, [node.raw] + bounds)
         }
-        return try Codec.events(payloads)
+        return try Codec.events(rows)
     }
 
     /// Saves the World as it stands after every event stored so far. The runtime flushes before it calls this.
@@ -124,24 +127,23 @@ public final class SQLiteStore: Store, Sendable {
 
     /// The newest snapshot, and every event stored after it, in the order they arrived.
     public func restorePoint() async throws -> (world: World?, events: [Event]) {
-        let (row, payloads) = try await pool.read { db in
+        let (row, rows) = try await pool.read { db in
             let row = try SnapshotRow.fetch(db, "SELECT at, through, world FROM snapshots ORDER BY seq DESC LIMIT 1")
-            let payloads = try Data.fetchAll(db, sql: "SELECT payload FROM events WHERE seq > ? ORDER BY seq", arguments: [row?.through ?? 0])
-            return (row, payloads)
+            let rows = try StoredEvent.fetch(db, "WHERE e.seq > ? ORDER BY e.seq", [row?.through ?? 0])
+            return (row, rows)
         }
-        return (try row.map { try Codec.unpack($0.world) }, try Codec.events(payloads))
+        return (try row.map { try Codec.unpack($0.world) }, try Codec.events(rows))
     }
 
     /// The newest snapshot at or before the moment, and the events after it up to the moment, in the order
     /// they arrived. An event that arrived after the snapshot with a time before it is left out.
     public func seekPoint(before moment: Date) async throws -> (world: World?, events: [Event]) {
-        let (row, payloads) = try await pool.read { db in
+        let (row, rows) = try await pool.read { db in
             let row = try SnapshotRow.fetch(db, "SELECT at, through, world FROM snapshots WHERE at <= ? ORDER BY at DESC, seq DESC LIMIT 1", [moment.stored])
             let window: StatementArguments = [row?.at ?? -Double.greatestFiniteMagnitude, moment.stored, row?.through ?? 0]
-            let payloads = try Data.fetchAll(db, sql: "SELECT payload FROM events WHERE at >= ? AND at <= ? AND seq > ? ORDER BY seq", arguments: window)
-            return (row, payloads)
+            return (row, try StoredEvent.fetch(db, "WHERE e.at >= ? AND e.at <= ? AND e.seq > ? ORDER BY e.seq", window))
         }
-        return (try row.map { try Codec.unpack($0.world) }, try Codec.events(payloads))
+        return (try row.map { try Codec.unpack($0.world) }, try Codec.events(rows))
     }
 
     // MARK: - Projections
