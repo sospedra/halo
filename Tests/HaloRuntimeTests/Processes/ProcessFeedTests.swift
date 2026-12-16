@@ -93,6 +93,28 @@ final class ProcessFeedTests: ProcessFeedTestCase {
         XCTAssertNotNil(world.edges[EdgeID(from: subagent, to: Processes.node(200), kind: .owns)])
     }
 
+    /// A Bash call starts another claude, which is a session of its own. It is that session's agent, not a job of the
+    /// first session, even when its PID reaches the World after the tracker saw it.
+    func test_R7_claudeStartedByABashCallIsTheAgentOfItsOwnSession() async throws {
+        let other = NodeID("claude-code/session/s2")
+        try await start(owner: SessionOwner(pids: [100: session, 300: other]), tracker: tracker)
+        await feed(Processes.agent(session, pid: 100) + Processes.agent(other))
+        tracker.send(
+            Processes.new(100, parent: 50, ["claude"]),
+            Processes.new(200, parent: 100, ["/bin/zsh", "-c", "eval 'claude -p review'"]),
+            Processes.new(300, parent: 200, ["claude", "-p", "review"])
+        )
+        await Processes.world(of: runtime) { $0.nodes[Processes.node(200)] != nil }
+        await feed(Processes.agent(other, pid: 300))
+        tracker.send(Processes.new(400, parent: 300, ["/bin/zsh", "-c", "eval 'npm test'"]), Processes.change(400, .ports([9229])))
+        let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(400)]?.facts.ports == [9229] }
+
+        XCTAssertNil(world.nodes[Processes.node(300)], "the second session's claude made a node")
+        XCTAssertEqual(world.nodes[Processes.node(400)]?.owner, other)
+        XCTAssertEqual(world.nodes[Processes.node(200)]?.owner, session)
+        XCTAssertEqual(world.nodes[Processes.node(200)]?.facts.ports, [])
+    }
+
     /// A PID comes back for another process while the node of the first one still shows its exit.
     func test_R7_reusedPIDTakesANewNode() async throws {
         try await startBashJob()
