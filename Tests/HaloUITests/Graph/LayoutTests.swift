@@ -204,6 +204,28 @@ import XCTest
         }
     }
 
+    /// At the crowded world's fit, far below zoom 1, every name that shows keeps 11 pt or more on screen.
+    /// A name too long for its ring at that size hides, shows with the focus, and VoiceOver still reads it.
+    func test_A7_namesKeepTheirSizeOnScreenBelowZoom1() throws {
+        let world = try Scenes.world(file: "3e/crowded.json")
+        let (scene, headless) = try Scenes.fitted(world)
+        XCTAssertLessThan(scene.pose.zoom, 0.6)
+        let texts = scene.texts()
+        XCTAssertTrue(texts.allSatisfy { $0.size >= TypeScale.minimum - 0.01 }, "\(texts.filter { $0.size < TypeScale.minimum })")
+        let sessions = world.nodes.values.filter { $0.kind == .session }
+        let hidden = sessions.filter { scene.drawing(of: $0.id)?.name == nil }
+        let shown = sessions.filter { session in texts.contains { $0.text == session.name } }
+        XCTAssertFalse(hidden.isEmpty, "a name with no room on its ring hides")
+        XCTAssertFalse(shown.isEmpty, "a name that fits its ring shows")
+        let quiet = try XCTUnwrap(hidden.first)
+        scene.focused = quiet.id
+        headless.frame(at: 100)
+        let named = try XCTUnwrap(scene.texts().first { $0.text.hasPrefix(String(quiet.name.prefix(4))) && $0.size >= TypeScale.minimum - 0.01 })
+        XCTAssertGreaterThanOrEqual(named.size, TypeScale.minimum - 0.01, "the focus shows the name at its size")
+        XCTAssertNotNil(scene.drawing(of: quiet.id)?.name)
+        XCTAssertTrue(NodeSpeech.make(quiet, in: world, looks: ChartLooks()).label.hasPrefix(quiet.name + ", "))
+    }
+
     func test_crowdedWorldStaysReadable() throws {
         let world = try Scenes.world(file: "3e/crowded.json")
         let (scene, _) = try Scenes.fitted(world)
