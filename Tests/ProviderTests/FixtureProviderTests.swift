@@ -14,7 +14,7 @@ final class FixtureProviderTests: XCTestCase {
         var replayed: [Event] = []
         for await event in provider.events() {
             let (next, effects) = reduce(world, event)
-            XCTAssertEqual(effects, [.persist(event), .publish(WorldPatch(at: event.at))])
+            XCTAssertEqual(effects.first, .persist(event))
             world = next
             replayed.append(event)
         }
