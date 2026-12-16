@@ -94,7 +94,7 @@ import SpriteKit
     }
 
     /// The labels of the sessions on the graph: one per project, with the project's sessions as members.
-    static func labels(_ world: World, sessions: [Node]) -> [Label] {
+    static func labels(_ sessions: [Node]) -> [Label] {
         let byProject = Dictionary(grouping: sessions, by: \.project)
         return byProject.keys.sorted { $0.raw < $1.raw }.map { project in
             let members = (byProject[project] ?? []).map(\.id).sorted { $0.raw < $1.raw }

@@ -123,7 +123,7 @@ import SpriteKit
         let sessions = world.nodes.values.filter { node in
             (node.kind == .session || node.kind == .teammate) && node.owner == nil && looks.look(of: node) != .gone
         }
-        return ProjectLabelLayer.labels(world, sessions: sessions)
+        return ProjectLabelLayer.labels(sessions)
     }
 
     /// Rebuilds every drawing from the World. Opens the gate when anything changed.

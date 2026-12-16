@@ -123,8 +123,6 @@ import SpriteKit
         }
     }
 
-    static let gap = NodeText.gap
-
     /// Where the first caption line starts, under the name or under the shape.
     private func captionTop(_ drawing: NodeDrawing) -> CGFloat {
         let straight = drawing.nameRadius == nil && !label.isHidden

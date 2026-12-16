@@ -4,7 +4,7 @@ import HaloKit
 /// One node as the layout sees it.
 public struct LayoutNode: Sendable, Hashable {
     public var id: NodeID
-    /// The collide radius: R + 28 for a session, the drawn size plus a margin for the rest.
+    /// The collide radius: R + 28 for a session, a point for an owned thing. Footprints keep owned things apart.
     public var radius: Double
     /// Sessions repel at full charge. Owned things at a share of it.
     public var charge: Double

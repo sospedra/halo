@@ -79,7 +79,12 @@ struct OverlapResolver {
     private func share(_ a: Int, _ b: Int, _ buffers: KineticBuffers) -> Double? {
         let giveA = give(a, buffers)
         let giveB = give(b, buffers)
-        guard giveA > 0, giveB > 0 else { return giveA + giveB > 0 ? (giveB > 0 ? 1 : 0) : nil }
+        switch (giveA > 0, giveB > 0) {
+        case (false, false): return nil
+        case (false, true): return 1
+        case (true, false): return 0
+        case (true, true): break
+        }
         guard let bonded = bonds[Bond(a, b)] else { return giveB / (giveA + giveB) }
         return a < b ? bonded : 1 - bonded
     }
