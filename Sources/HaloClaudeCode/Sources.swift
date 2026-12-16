@@ -219,12 +219,19 @@ final class Sources: @unchecked Sendable {
         for path in paths.map({ URL(filePath: $0).standardizedFileURL.path }) {
             settings = settings || path == settingsPath
             roster = roster || path == rosterPath
-            guard let file = TranscriptPath(URL(filePath: path), under: roots), active[file.path] == nil else { continue }
+            guard let file = TranscriptPath(URL(filePath: path), under: roots), active[file.path] == nil,
+                  isRecent(file) else { continue }
             activate(file)
             read(file)
         }
         if settings { signals.settings() }
         if roster { signals.roster() }
+    }
+
+    /// C4 indexes only files changed within the window. FSEvents can report an older change late.
+    private func isRecent(_ file: TranscriptPath) -> Bool {
+        let since = options.now().addingTimeInterval(-options.window)
+        return (Self.modified(URL(filePath: file.path)) ?? .distantPast) >= since
     }
 
     /// C4: one kqueue vnode source per active file, on write and extend.
