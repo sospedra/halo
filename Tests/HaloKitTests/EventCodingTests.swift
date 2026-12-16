@@ -33,4 +33,15 @@ final class EventCodingTests: XCTestCase {
         XCTAssertEqual(String(decoding: data, as: UTF8.self), #"["2025-12-15T14:45:20.250Z"]"#)
         XCTAssertEqual(try HaloJSON.decoder().decode([Date].self, from: data), [moment])
     }
+
+    func test_nodeDecodesFromMinimalJSON() throws {
+        let json = #"{"id": "claude-code/session/1", "kind": "session", "provider": "claude-code", "facts": {}, "addedLater": 1}"#
+        let node = try HaloJSON.decoder().decode(Node.self, from: Data(json.utf8))
+        XCTAssertEqual(node.id, NodeID("claude-code/session/1"))
+        XCTAssertEqual(node.state, "")
+        XCTAssertEqual(node.since, .distantPast)
+        XCTAssertEqual(node.facts, Facts())
+        XCTAssertEqual(node.inFlight, [])
+        XCTAssertNil(node.owner)
+    }
 }

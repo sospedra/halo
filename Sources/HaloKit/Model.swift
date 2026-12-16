@@ -24,6 +24,9 @@ public struct Node: Identifiable, Codable, Sendable, Equatable {
     public var since: Date             // when it entered that state. Wait time is World.at - since
     public var flags: Set<Flag>        // .error, .compacting
     public var facts: Facts
+    public var hints = NameHints()     // what the Namer names it from. Later events add hints
+    public var inFlight: [ToolCall] = [] // calls started and not ended. Charts 1 and 4 count them. Chart 5 reads the one that ends
+    public var turnStart: Date?        // when the current turn began. Chart 1 notifies after a turn of 30 s or more
 
     public init(
         id: NodeID, kind: NodeKind, provider: ProviderID, owner: NodeID? = nil, project: ProjectID,
@@ -75,6 +78,7 @@ public struct Edge: Identifiable, Codable, Sendable, Equatable {
     public var last: Date
     public var state: StatePath        // talks edges run the Message chart. Others stay "steady"
     public var note: String?           // last message summary, or "resumed", "fork", "cleared"
+    public var hash: String?           // the message in flight. Chart 6 delivers it on a messageReceived with this hash
 
     public init(from: NodeID, to: NodeID, kind: EdgeKind, last: Date, state: StatePath = "steady") {
         self.id = EdgeID(from: from, to: to, kind: kind)
@@ -97,6 +101,12 @@ public struct World: Codable, Sendable, Equatable {
     public var colors: [NodeID: Finish] = [:]        // from Palette.assign
     public var providers: [ProviderID: StatePath] = [:]
     public var notices: [ProviderID: StatePath] = [:] // who owns notifications, per provider
+    public var core: StatePath = ""                  // chart 10
+    public var setup: [String: StatePath] = [:]      // chart 13, keyed "<provider>/<step id>"
+    public var sends: [EventID: ChatSend] = [:]      // chart 11, one per composer message
+    public var settings: [String: SettingValue] = [:] // the values of the settings table that charts read
+    public var muted: Set<MuteTarget> = []           // nodes and projects with no notice
+    public var paths: [String: Set<NodeID>] = [:]    // files that are not artifacts yet, with the agents that touched them (chart 5)
 
     public init(at: Date) { self.at = at }
 }
@@ -233,6 +243,7 @@ public struct UsageWindow: Codable, Sendable, Equatable {
     public var length: TimeInterval?   // seconds. nil for a window with no length, such as spend
     public var readAt: Date?           // when the provider read it
     public var state: StatePath
+    public var notified: Set<StatePath> = [] // levels notified in the current period. Chart 7 notifies each once
 
     public init(name: String, used: Double?, resetsAt: Date?, length: TimeInterval? = nil, readAt: Date? = nil, state: StatePath = "") {
         self.name = name
@@ -241,5 +252,139 @@ public struct UsageWindow: Codable, Sendable, Equatable {
         self.length = length
         self.readAt = readAt
         self.state = state
+    }
+}
+
+/// A message sent from the composer. The Chat send chart runs on it.
+public struct ChatSend: Identifiable, Codable, Sendable, Equatable {
+    public let id: EventID             // the intent event that sent it
+    public var node: NodeID
+    public var hash: String            // SHA-1 of the text. The turnStarted that carries it delivers a held send
+    public var state: StatePath
+    public var since: Date
+    public var reason: String?         // why it was refused
+
+    public init(id: EventID, node: NodeID, hash: String, state: StatePath, since: Date) {
+        self.id = id
+        self.node = node
+        self.hash = hash
+        self.state = state
+        self.since = since
+    }
+}
+
+// MARK: - Tolerant decoding
+// A missing key takes its default, so a snapshot or a fixture written before a field existed still decodes.
+// Unknown keys are ignored.
+
+extension KeyedDecodingContainer {
+    func value<T: Decodable>(_ key: Key, or fallback: @autoclosure () -> T) throws -> T {
+        try decodeIfPresent(T.self, forKey: key) ?? fallback()
+    }
+
+    func optional<T: Decodable>(_ key: Key) throws -> T? {
+        try decodeIfPresent(T.self, forKey: key)
+    }
+}
+
+extension Node {
+    public init(from decoder: any Decoder) throws {
+        let keys = try decoder.container(keyedBy: CodingKeys.self)
+        id = try keys.decode(NodeID.self, forKey: .id)
+        kind = try keys.decode(NodeKind.self, forKey: .kind)
+        provider = try keys.decode(ProviderID.self, forKey: .provider)
+        owner = try keys.optional(.owner)
+        project = try keys.value(.project, or: ProjectID(""))
+        name = try keys.value(.name, or: "")
+        state = try keys.value(.state, or: "")
+        since = try keys.value(.since, or: .distantPast)
+        flags = try keys.value(.flags, or: [])
+        facts = try keys.value(.facts, or: Facts())
+        hints = try keys.value(.hints, or: NameHints())
+        inFlight = try keys.value(.inFlight, or: [])
+        turnStart = try keys.optional(.turnStart)
+    }
+}
+
+extension Facts {
+    public init(from decoder: any Decoder) throws {
+        let keys = try decoder.container(keyedBy: CodingKeys.self)
+        model = try keys.optional(.model)
+        folder = try keys.optional(.folder)
+        branch = try keys.optional(.branch)
+        review = try keys.optional(.review)
+        tokens = try keys.optional(.tokens)
+        context = try keys.optional(.context)
+        cost = try keys.optional(.cost)
+        tasks = try keys.optional(.tasks)
+        lines = try keys.optional(.lines)
+        tool = try keys.optional(.tool)
+        wake = try keys.optional(.wake)
+        pid = try keys.optional(.pid)
+        ports = try keys.value(.ports, or: [])
+        exit = try keys.optional(.exit)
+        path = try keys.optional(.path)
+        calls = try keys.value(.calls, or: 0)
+    }
+}
+
+extension Edge {
+    public init(from decoder: any Decoder) throws {
+        let keys = try decoder.container(keyedBy: CodingKeys.self)
+        from = try keys.decode(NodeID.self, forKey: .from)
+        to = try keys.decode(NodeID.self, forKey: .to)
+        kind = try keys.decode(EdgeKind.self, forKey: .kind)
+        id = try keys.value(.id, or: EdgeID(from: from, to: to, kind: kind))
+        volume = try keys.value(.volume, or: 0)
+        last = try keys.value(.last, or: .distantPast)
+        state = try keys.value(.state, or: "steady")
+        note = try keys.optional(.note)
+        hash = try keys.optional(.hash)
+    }
+}
+
+extension World {
+    public init(from decoder: any Decoder) throws {
+        let keys = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(at: try keys.value(.at, or: .distantPast))
+        nodes = try keys.value(.nodes, or: [:])
+        edges = try keys.value(.edges, or: [:])
+        permissions = try keys.value(.permissions, or: [:])
+        usage = try keys.value(.usage, or: [])
+        colors = try keys.value(.colors, or: [:])
+        providers = try keys.value(.providers, or: [:])
+        notices = try keys.value(.notices, or: [:])
+        core = try keys.value(.core, or: "")
+        setup = try keys.value(.setup, or: [:])
+        sends = try keys.value(.sends, or: [:])
+        settings = try keys.value(.settings, or: [:])
+        muted = try keys.value(.muted, or: [])
+        paths = try keys.value(.paths, or: [:])
+    }
+}
+
+extension UsageWindow {
+    public init(from decoder: any Decoder) throws {
+        let keys = try decoder.container(keyedBy: CodingKeys.self)
+        name = try keys.decode(String.self, forKey: .name)
+        used = try keys.optional(.used)
+        resetsAt = try keys.optional(.resetsAt)
+        length = try keys.optional(.length)
+        readAt = try keys.optional(.readAt)
+        state = try keys.value(.state, or: "")
+        notified = try keys.value(.notified, or: [])
+    }
+}
+
+extension Permission {
+    /// A permission with no risk on record decodes as high, so that no habit key allows it.
+    public init(from decoder: any Decoder) throws {
+        let keys = try decoder.container(keyedBy: CodingKeys.self)
+        id = try keys.decode(PermissionID.self, forKey: .id)
+        node = try keys.decode(NodeID.self, forKey: .node)
+        call = try keys.decode(ToolCall.self, forKey: .call)
+        risk = try keys.value(.risk, or: .high(rule: "unclassified"))
+        state = try keys.value(.state, or: "")
+        since = try keys.value(.since, or: .distantPast)
     }
 }
