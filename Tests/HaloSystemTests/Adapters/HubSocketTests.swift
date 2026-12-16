@@ -85,6 +85,17 @@ final class HubSocketTests: XCTestCase {
         XCTAssertEqual(replies[1].result, .accepted)
     }
 
+    func test_hubSocketAnswersAClientThatClosedItsSendingSide() throws {
+        let world = try busyWorld()
+        let socket = try serve(StubHub(world: world))
+        let client = try LineClient(path: socket.path)
+
+        try client.send(#"{"op":"world"}"#)
+        client.finishSending()
+
+        XCTAssertEqual(try client.reply().world, world)
+    }
+
     func test_hubSocketAnswersAMalformedLineWithAnError() throws {
         let socket = try serve(StubHub(world: try busyWorld()))
         let client = try LineClient(path: socket.path)
@@ -199,6 +210,11 @@ final class LineClient {
     /// The next line, decoded.
     func reply() throws -> HubReply {
         try HaloJSON.decoder().decode(HubReply.self, from: line())
+    }
+
+    /// Half-closes the socket: the server reads the end of input, and can still write.
+    func finishSending() {
+        shutdown(descriptor, SHUT_WR)
     }
 
     func close() {

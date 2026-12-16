@@ -29,7 +29,7 @@ final class HubConnection: @unchecked Sendable {
     func start(onClose: @escaping @Sendable () -> Void) {
         let worker = Task { [self] in
             for await line in lines { await answer(line) }
-            close()
+            close(now: false)
             onClose()
         }
         lock.withLock { self.worker = worker }
@@ -39,14 +39,15 @@ final class HubConnection: @unchecked Sendable {
         }
     }
 
-    func close() {
+    /// Ends the connection. `now` also drops the replies still queued, else they are written first.
+    func close(now: Bool = true) {
         let tasks: [Task<Void, Never>?]? = lock.withLock {
             guard !closed else { return nil }
             closed = true
             return [worker, stream]
         }
         guard let tasks else { return }
-        channel.close(flags: .stop)
+        channel.close(flags: now ? .stop : [])
         feed.finish()
         tasks.forEach { $0?.cancel() }
     }
