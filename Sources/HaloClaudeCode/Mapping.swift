@@ -571,6 +571,13 @@ extension Mapping {
         if previous?.notifies != facts.notifies { draft.add(.agentNotifies(facts.notifies), on: Nodes.core) }
         return draft.events
     }
+
+    /// Decision 9.17: the provider's first scan is done. The runtime absorbs it.
+    static func caughtUp(at: Date) -> [Event] {
+        var draft = Draft(base: "scan:" + moment(at), home: Nodes.core, at: at)
+        draft.add(.lifecycle(.caughtUp), on: Nodes.core)
+        return draft.events
+    }
 }
 
 /// Replays recorded hook payloads through the mapping table, in order, with their recorded times.

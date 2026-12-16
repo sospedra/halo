@@ -16,6 +16,7 @@ enum Input: Sendable {
     case sockets(SocketChange)
     case roster([RosterEntry], at: Date)
     case link(LinkFacts, at: Date)
+    case caughtUp(at: Date)
 }
 
 /// State the running loop shares with the provider's synchronous calls.
@@ -57,9 +58,10 @@ final class Engine: Sendable {
         shared.inbox.write { $0 = feed }
         shared.sources.write { $0 = sources }
         await sources.catchUp()
-        readRoster()
+        if let entries = await rosterEntries() { feed.yield(.roster(entries, at: options.now())) }
         let server = await openServer()
         refreshLink()
+        feed.yield(.caughtUp(at: options.now()))
         sources.start()
         var loop = Loop()
         for await input in inbox {
@@ -75,13 +77,17 @@ final class Engine: Sendable {
 
     /// Runs `claude agents --json --all` off the loop and hands its entries to the loop.
     func readRoster() {
-        guard let binary = options.paths.binary else { return }
-        let options = options
         let feed = feed
+        let now = options.now
         Task {
-            guard let data = await options.roster(binary) else { return }
-            feed.yield(.roster(RosterEntry.entries(data), at: options.now()))
+            guard let entries = await rosterEntries() else { return }
+            feed.yield(.roster(entries, at: now()))
         }
+    }
+
+    private func rosterEntries() async -> [RosterEntry]? {
+        guard let binary = options.paths.binary, let data = await options.roster(binary) else { return nil }
+        return RosterEntry.entries(data)
     }
 
     private func openServer() async -> HookServer? {
@@ -106,6 +112,7 @@ final class Engine: Sendable {
         case .sockets(let change): settle(Mapping.sockets(change, &loop.ledger), loop.ledger)
         case .roster(let entries, let at): settle(Mapping.roster(entries, at: at, &loop.ledger), loop.ledger)
         case .link(let facts, let at): take(facts, at: at, &loop)
+        case .caughtUp(let at): Mapping.caughtUp(at: at)
         }
     }
 
