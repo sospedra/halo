@@ -14,11 +14,11 @@ extension Shell {
             steps: { [weak self] in await self?.core.setup.steps() ?? [:] },
             showReadOnly: { [weak self] sessions in self?.frame(sessions) }
         )
-        return OnboardingGuide(
-            model: model, system: system,
+        let window = OnboardingWindow(
             handle: { [weak self] event in self?.handle(event) },
             send: { [weak self] intent in self?.send(intent) }
         )
+        return OnboardingGuide(model: model, window: window, system: system)
     }
 
     /// At launch, once the World loaded.

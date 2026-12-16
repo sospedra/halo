@@ -58,9 +58,9 @@ public enum OnboardingWork {
         switch step {
         case OnboardingFlow.connect: return found(sky.link) + " · " + read
         case OnboardingFlow.permissions: return [setup(hooks, sky.link), read, "\(sky.live) live"].joined(separator: " · ")
-        case 4: return "Reading sessions · \(read) · \(sky.live) live"
-        case 5: return read + " · matching " + count(sky.processes, "process") + " to their sessions"
-        case 6: return "Watching " + count(sky.live, "live session") + " · finishing the 30-day history"
+        case OnboardingFlow.readSession: return "Reading sessions · \(read) · \(sky.live) live"
+        case OnboardingFlow.readSky: return read + " · matching " + count(sky.processes, "process") + " to their sessions"
+        case OnboardingFlow.keys: return "Watching " + count(sky.live, "live session") + " · finishing the 30-day history"
         default: return "Finishing the first scan · " + read
         }
     }

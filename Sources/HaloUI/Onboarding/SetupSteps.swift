@@ -161,9 +161,7 @@ struct PermissionsStep: View {
                          line: "Claude Code also sends notifications. Pick one, so nothing arrives twice.") {
                     OwnerChoice(owner: Permissions.owner(settings)) { guide.set(Permissions.ownerKey, .text($0)) }
                 }
-                flag("power", Tokens.Onboarding.login, "Open at login", "Halo keeps watching after a restart.", ShellSettings.openAtLogin)
-                flag("menubar.rectangle", Tokens.Onboarding.menuBar, "Menu bar icon",
-                     "Shows what needs you. Drag it out of the menu bar to hide it.", ShellSettings.menuBarIcon)
+                ForEach(SettingSwitch.rows, id: \.key) { row in flag(row) }
                 GroupRow(symbol: "apple.terminal", tint: Tokens.Onboarding.terminal, title: "Terminal focus",
                          line: "Brings the exact tab of a session to the front, in Terminal and iTerm2.") {
                     AllowButton(ask: .terminals, guide: guide)
@@ -175,12 +173,28 @@ struct PermissionsStep: View {
         }
     }
 
-    private func flag(_ symbol: String, _ tint: Tone, _ title: String, _ line: String, _ key: String) -> some View {
-        GroupRow(symbol: symbol, tint: tint, title: title, line: line) {
-            Toggle(title, isOn: Binding(get: { guide.model.flag(key) }, set: { guide.set(key, .bool($0)) }))
+    private func flag(_ row: SettingSwitch) -> some View {
+        GroupRow(symbol: row.symbol, tint: row.tint, title: row.title, line: row.line) {
+            Toggle(row.title, isOn: Binding(get: { guide.model.flag(row.key) }, set: { guide.set(row.key, .bool($0)) }))
                 .toggleStyle(SheetSwitch())
         }
     }
+}
+
+/// A switch of step 3 over a setting of § Settings › General.
+struct SettingSwitch {
+    let symbol: String
+    let tint: Tone
+    let title: String
+    let line: String
+    let key: String
+
+    static let rows = [
+        SettingSwitch(symbol: "power", tint: Tokens.Onboarding.login, title: "Open at login",
+             line: "Halo keeps watching after a restart.", key: ShellSettings.openAtLogin),
+        SettingSwitch(symbol: "menubar.rectangle", tint: Tokens.Onboarding.menuBar, title: "Menu bar icon",
+             line: "Shows what needs you. Drag it out of the menu bar to hide it.", key: ShellSettings.menuBarIcon),
+    ]
 }
 
 /// The notification owner of chart 8, as the setting `notifications.owner` holds it.

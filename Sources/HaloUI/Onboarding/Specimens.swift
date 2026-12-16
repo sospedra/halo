@@ -21,7 +21,7 @@ import SpriteKit
                 var drawing = SampleSky.drawing(SampleSky.mark)
                 drawing.name = nil
                 drawing.captions = []
-                place(drawing, at: CGPoint(x: side / 2, y: side / 2), in: scene, store)
+                scene.addChild(sprite(drawing, at: CGPoint(x: side / 2, y: side / 2), store))
             }
         }
     }
@@ -32,7 +32,7 @@ import SpriteKit
         return cached("session") {
             render(canvas) { scene, store in
                 let top = reach(Metrics.Onboarding.lessonRadius)
-                place(SampleSky.drawing(SampleSky.perf), at: CGPoint(x: canvas.width / 2, y: canvas.height - top), in: scene, store)
+                scene.addChild(sprite(SampleSky.drawing(SampleSky.perf), at: CGPoint(x: canvas.width / 2, y: canvas.height - top), store))
             }
         }
     }
@@ -45,7 +45,7 @@ import SpriteKit
                 var drawing = SampleSky.drawing(SampleSky.node(of: shape))
                 drawing.captions = []
                 drawing.name = nil
-                place(drawing, at: CGPoint(x: canvas.width / 2, y: canvas.height / 2), in: scene, store)
+                scene.addChild(sprite(drawing, at: CGPoint(x: canvas.width / 2, y: canvas.height / 2), store))
             }
         }
     }
@@ -79,11 +79,12 @@ import SpriteKit
         }
     }
 
-    private static func place(_ drawing: NodeDrawing, at point: CGPoint, in scene: SKScene, _ store: TextureStore) {
+    /// The graph's own node sprite, showing the drawing at a point of the picture.
+    private static func sprite(_ drawing: NodeDrawing, at point: CGPoint, _ store: TextureStore) -> NodeSprite {
         let sprite = NodeSprite(id: NodeID("onboarding/specimen"))
         sprite.show(drawing, store: store)
         sprite.position = point
-        scene.addChild(sprite)
+        return sprite
     }
 
     /// How far the glow of a session of ring radius `radius` reaches from its center, so no picture cuts it.
@@ -140,10 +141,10 @@ import SpriteKit
 
     static var nodes: [Node] {
         [
-            session(perf, "web-perf", tokens: Metrics.Onboarding.lessonTokens, since: 240),
-            session(mark, "halo", tokens: Metrics.Onboarding.markTokens, since: 0),
-            session(auth, "auth-statechart", tokens: 400_000, since: 120),
-            session(inbox, "inbox-digest", tokens: 300_000, since: 240),
+            session(perf, "web-perf", Use(tokens: Metrics.Onboarding.lessonTokens, minutes: 4)),
+            session(mark, "halo", Use(tokens: Metrics.Onboarding.markTokens, minutes: 0)),
+            session(auth, "auth-statechart", Use(tokens: 400_000, minutes: 2)),
+            session(inbox, "inbox-digest", Use(tokens: 300_000, minutes: 4)),
             owned(helper, .subagent, "helper", facts: facts { $0.tokens = TokenCount(input: 900_000, output: 0); $0.context = 0.4 }),
             owned(tests, .process, "pnpm test", facts: Facts()),
             owned(server, .process, "next dev", facts: facts { $0.ports = [3000] }),
@@ -154,10 +155,16 @@ import SpriteKit
         ]
     }
 
-    static func session(_ id: NodeID, _ name: String, tokens: Int, since: TimeInterval) -> Node {
+    /// The tokens a sample session used, and how long it has been in its state.
+    struct Use {
+        let tokens: Int
+        let minutes: Double
+    }
+
+    static func session(_ id: NodeID, _ name: String, _ use: Use) -> Node {
         var node = Node(id: id, kind: .session, provider: provider, project: project, name: name, state: "",
-                        since: now.addingTimeInterval(-since))
-        node.facts.tokens = TokenCount(input: tokens, output: 0)
+                        since: now.addingTimeInterval(-use.minutes * 60))
+        node.facts.tokens = TokenCount(input: use.tokens, output: 0)
         node.facts.context = Metrics.Onboarding.lessonContext
         node.facts.tasks = TaskProgress(done: 3, total: 7)
         node.facts.lines = LineChange(added: 128, removed: 40)

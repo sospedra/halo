@@ -72,12 +72,12 @@ struct StepBody: View {
 
     var body: some View {
         switch step {
-        case 1: WelcomeStep()
-        case 2: ConnectStep(guide: guide)
-        case 3: PermissionsStep(guide: guide)
-        case 4: SessionLesson()
-        case 5: SkyLesson()
-        case 6: KeysLesson()
+        case OnboardingFlow.first: WelcomeStep()
+        case OnboardingFlow.connect: ConnectStep(guide: guide)
+        case OnboardingFlow.permissions: PermissionsStep(guide: guide)
+        case OnboardingFlow.readSession: SessionLesson()
+        case OnboardingFlow.readSky: SkyLesson()
+        case OnboardingFlow.keys: KeysLesson()
         default: ReadyStep(guide: guide)
         }
     }

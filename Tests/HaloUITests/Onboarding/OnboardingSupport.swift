@@ -10,13 +10,12 @@ import HaloUI
     private(set) var shown: [NodeID] = []
     private(set) lazy var guide = OnboardingGuide(
         model: model,
+        window: OnboardingWindow(handle: { [weak self] in self?.model.handle($0) }, send: { [weak self] in self?.sent.append($0) }),
         system: OnboardingSystem(
             ask: { [weak self] _ in self?.grant ?? .unavailable },
             steps: { [weak self] in self?.listed ?? [:] },
             showReadOnly: { [weak self] in self?.shown = $0 }
-        ),
-        handle: { [weak self] in self?.model.handle($0) },
-        send: { [weak self] in self?.sent.append($0) }
+        )
     )
 
     init(_ world: World) {

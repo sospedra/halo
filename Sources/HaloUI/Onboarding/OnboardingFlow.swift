@@ -8,6 +8,9 @@ public enum OnboardingFlow {
     public static let first = 1
     public static let connect = 2
     public static let permissions = 3
+    public static let readSession = 4
+    public static let readSky = 5
+    public static let keys = 6
     public static let last = 7
     public static let steps = first...last
     /// The value of `onboarding.step` once step 7 ended.
@@ -48,6 +51,17 @@ public enum OnboardingAsk: String, Sendable, Hashable, CaseIterable {
 /// What macOS answered. Unavailable: there is nothing to ask yet, such as no terminal running.
 public enum OnboardingGrant: Sendable, Equatable {
     case allowed, denied, unavailable
+}
+
+/// The window the onboarding lives in: chart 12 takes its steps, and the hub takes its intents.
+public struct OnboardingWindow {
+    public var handle: @MainActor (UIEvent) -> Void
+    public var send: @MainActor (Intent) -> Void
+
+    public init(handle: @escaping @MainActor (UIEvent) -> Void, send: @escaping @MainActor (Intent) -> Void) {
+        self.handle = handle
+        self.send = send
+    }
 }
 
 /// What the onboarding asks of the app around it. HaloUI imports no system framework, so the app answers.

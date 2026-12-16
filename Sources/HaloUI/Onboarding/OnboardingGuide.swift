@@ -11,8 +11,7 @@ import SwiftUI
 ///    which leaves the link hookless and the app read-only.
 @MainActor @Observable public final class OnboardingGuide {
     @ObservationIgnored public let model: ShellModel
-    @ObservationIgnored private let handle: @MainActor (UIEvent) -> Void
-    @ObservationIgnored private let send: @MainActor (Intent) -> Void
+    @ObservationIgnored private let window: OnboardingWindow
     @ObservationIgnored private let system: OnboardingSystem
     /// The setup steps the providers list now.
     public private(set) var listed: [String: SetupStep] = [:]
@@ -23,14 +22,10 @@ import SwiftUI
     /// The person opened Halo before Core was live. The status line then shows in the toolbar until it is.
     public private(set) var leftEarly = false
 
-    public init(
-        model: ShellModel, system: OnboardingSystem,
-        handle: @escaping @MainActor (UIEvent) -> Void, send: @escaping @MainActor (Intent) -> Void
-    ) {
+    public init(model: ShellModel, window: OnboardingWindow, system: OnboardingSystem) {
         self.model = model
+        self.window = window
         self.system = system
-        self.handle = handle
-        self.send = send
     }
 
     /// The open step, nil while the sheet is closed.
@@ -76,7 +71,7 @@ import SwiftUI
 
     func go(to step: Int) {
         let next = min(max(step, OnboardingFlow.first), OnboardingFlow.last)
-        handle(.onboarding(next))
+        window.handle(.onboarding(next))
         store(next)
     }
 
@@ -84,7 +79,7 @@ import SwiftUI
     public func finish() {
         leftEarly = !sky.isLive
         store(OnboardingFlow.ended)
-        handle(.onboarding(nil))
+        window.handle(.onboarding(nil))
     }
 
     /// Show them, on step 7: the sheet ends and the app shows the read-only sessions.
@@ -97,7 +92,7 @@ import SwiftUI
     private func store(_ step: Int) {
         let value = SettingValue.number(Double(step))
         guard model.world.settings[OnboardingFlow.stepKey] != value else { return }
-        send(.set(Setting(key: OnboardingFlow.stepKey, value: value)))
+        window.send(.set(Setting(key: OnboardingFlow.stepKey, value: value)))
     }
 
     // MARK: - Setup steps
@@ -116,7 +111,7 @@ import SwiftUI
 
     /// A switch of step 2, and Retry after a failure. Chart 13 applies or reverts the step.
     public func set(_ row: SetupRow, on: Bool) {
-        send(.set(Setting(key: row.setting, value: .bool(on))))
+        window.send(.set(Setting(key: row.setting, value: .bool(on))))
     }
 
     public func refreshSteps() async {
@@ -127,7 +122,7 @@ import SwiftUI
 
     /// A switch or a choice of step 3, as a setting.
     public func set(_ key: String, _ value: SettingValue) {
-        send(.set(Setting(key: key, value: value)))
+        window.send(.set(Setting(key: key, value: value)))
     }
 
     /// An Allow button: macOS asks the person, and the row shows the answer.
