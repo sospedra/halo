@@ -19,6 +19,13 @@ import XCTest
 
     // MARK: - A5
 
+    /// The inspector slides in from the trailing edge, and fades in place under Reduce Motion.
+    func test_A5_inspectorFadesUnderReduceMotion() {
+        XCTAssertEqual(PanelEntrance.current(reduceMotion: true), .fade)
+        XCTAssertEqual(PanelEntrance.current(reduceMotion: false), .slide)
+        XCTAssertEqual(PanelEntrance.fade.animation, Motion.inspectorReduced)
+    }
+
     /// With Reduce Motion, 5 s of the busy fixture draw the same picture: no orbit, breath, swell or turning dot.
     /// Without it, the same 5 s move, so the check can see motion.
     func test_A5_reduceMotionLeavesNoMovingSprite() throws {
@@ -113,6 +120,24 @@ import XCTest
         XCTAssertTrue(Self.isFlat(sky, Tokens.Sky.base))
     }
 
+    /// Increase Contrast draws every text of the window's panels in white, as it does the graph's captions.
+    func test_A6_increaseContrastDrawsPanelTextWhite() throws {
+        let stage = try AuditScreens.stage("needs-you")
+        let panels = ZStack {
+            Toolbar(model: stage.model) { _ in }
+            EmptyStates(facts: stage.model.facts, openSetup: {})
+        }
+        let plain = Self.textTones(ScreenAudit("plain", backdrop: stage.backdrop, content: panels))
+        let contrast = Self.textTones(ScreenAudit("contrast", backdrop: stage.backdrop, content: panels.environment(\._colorSchemeContrast, .increased)))
+        XCTAssertTrue(plain.contains { $0.hex != 0xFFFFFF }, "without the setting, panel text keeps its tones")
+        XCTAssertFalse(contrast.isEmpty)
+        XCTAssertTrue(contrast.allSatisfy { $0.hex == 0xFFFFFF }, "\(contrast.map { String($0.hex, radix: 16) })")
+    }
+
+    private static func textTones(_ audit: ScreenAudit) -> [Tone] {
+        audit.elements.filter { $0.role == "AXStaticText" }.flatMap(\.textRuns).compactMap(\.color).compactMap(ScreenAudit.tone)
+    }
+
     // MARK: - A7
 
     /// No text of the graph is under 11 pt. The Text size setting scales captions, names, labels and panels.
@@ -132,6 +157,26 @@ import XCTest
         let panel = ScreenAudit("panel", backdrop: Backdrop(size: CGSize(width: 300, height: 100), sky: stage.sky), content: text)
         let sizes = panel.elements.flatMap(\.textRuns).compactMap(\.size)
         XCTAssertEqual(sizes, [TypeScale.body * 1.3])
+    }
+
+    /// The window sets the Text size at its root, and every text of the toolbar scales by it.
+    func test_A7_textSizeScalesThePanels() throws {
+        let stage = try AuditScreens.stage("busy")
+        var settings = stage.world.settings
+        settings[AppearanceSettings.textSize] = .number(1.3)
+        let scale = AppearanceSettings.textScale(settings)
+        XCTAssertEqual(scale, 1.3)
+        let toolbar = Toolbar(model: stage.model) { _ in }
+        let plain = Self.textSizes(ScreenAudit("plain", backdrop: stage.backdrop, content: toolbar))
+        let large = Self.textSizes(ScreenAudit("large", backdrop: stage.backdrop, content: toolbar.environment(\.haloTextSize, scale)))
+        XCTAssertFalse(plain.isEmpty)
+        XCTAssertEqual(large.count, plain.count)
+        for (big, small) in zip(large, plain) { XCTAssertEqual(big, small * 1.3, accuracy: 0.05) }
+    }
+
+    /// The size of each text of one run. A combined element, such as the usage capsule, reports no true size per run.
+    private static func textSizes(_ audit: ScreenAudit) -> [CGFloat] {
+        audit.elements.filter { $0.role == "AXStaticText" }.map(\.textRuns).filter { $0.count == 1 }.compactMap(\.first?.size)
     }
 
     // MARK: - A9
