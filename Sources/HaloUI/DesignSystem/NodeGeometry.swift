@@ -118,6 +118,8 @@ public enum ShapeMetrics {
     public static let badgeRadius = 6.0
     /// The green dot of an open port, at the top left of the squircle.
     public static let portDotRadius = 3.0
+    /// The space between a shape and the text under it.
+    public static let textGap = 4.0
     /// Gone things fade to this before they leave.
     public static let goneOpacity = 0.0
 }
@@ -151,8 +153,10 @@ public enum LineMetrics {
 
 /// The forces of the layout.
 public enum LayoutMetrics {
-    /// Sessions repel each other with this many-body strength. Owned things repel at a tenth of it.
+    /// Sessions repel each other with this many-body strength.
     public static let sessionCharge = -400.0
+    /// Every node repels every other with this light many-body strength, so owned things spread around their owner.
+    public static let ownedCharge = -30.0
     public static let ownedChargeShare = 0.1
     /// A collide force keeps sessions and their captions apart at R + 28.
     public static let sessionClearance = 28.0
@@ -163,9 +167,13 @@ public enum LayoutMetrics {
     public static let talkLink = 220.0
     public static let talkStiffness = 0.05
     /// How strongly the sessions of one project pull toward their centroid.
-    public static let projectPull = 0.08
-    /// A weak pull of the whole graph toward the origin.
-    public static let centerPull = 0.01
+    public static let projectPull = 0.04
+    /// How hard a node inside a caption box is pushed out of it, per point of overlap and tick.
+    public static let captionPush = 0.3
+    /// A weak pull of the whole graph toward the origin. It pulls harder up and down, so the graph
+    /// spreads like the window, wider than tall.
+    public static let centerPull = 0.012
+    public static let aspect = 1.8
     /// Projects start on a circle of this radius.
     public static let seedRadius = 260.0
     /// The simulation ticks this often, and sleeps under alpha 0.001.
