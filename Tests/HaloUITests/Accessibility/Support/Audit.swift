@@ -1,0 +1,229 @@
+import AppKit
+import HaloKit
+import HaloUI
+import SwiftUI
+
+/// One finding of the audit: which screen, which element, which rule, and what was measured.
+struct AuditIssue: CustomStringConvertible {
+    let screen: String
+    let role: String
+    let name: String
+    let rule: String
+    let detail: String
+
+    var description: String { "\(screen) | \(role) | \(name) | \(rule) | \(detail)" }
+}
+
+/// A finding that the owner of another folder fixes: one line of Fixtures/3d/audit-waivers.txt.
+struct AuditWaiver: Equatable {
+    let screen: String
+    let role: String
+    let name: String
+    let rule: String
+
+    func covers(_ issue: AuditIssue) -> Bool {
+        issue.screen == screen && issue.role == role && issue.name == name && issue.rule == rule
+    }
+
+    static func load() throws -> [AuditWaiver] {
+        let text = try String(contentsOf: Checkout.fixtures.appending(path: "3d/audit-waivers.txt"), encoding: .utf8)
+        return text.split(separator: "\n").filter { !$0.hasPrefix("#") }.compactMap { line in
+            let parts = line.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count >= 4 else { return nil }
+            return AuditWaiver(screen: parts[0], role: parts[1], name: parts[2], rule: parts[3])
+        }
+    }
+}
+
+/// The rules of the audit, as § Accessibility and the brief state them.
+enum AuditRules {
+    static let hitArea = Metrics.hitArea
+    static let minimumText = TypeScale.minimum
+    static let contrast = AccessibilityMetrics.textContrast
+    /// Text sizes and frames carry float noise from the camera and the layout.
+    static let tolerance: CGFloat = 0.01
+    /// The background of a text is read this far around its frame.
+    static let ring: CGFloat = 2
+
+    /// Roles a person acts on: each needs a hit area of 28 pt or more.
+    static let actionable: Set<String> = [
+        "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXLink",
+        "AXSlider", "AXIncrementor", "AXTextField", "AXTextArea", "AXComboBox", "AXDisclosureTriangle",
+    ]
+    /// Roles that only hold other elements, and read their children's names.
+    static let containers: Set<String> = [
+        "AXGroup", "AXScrollArea", "AXSplitGroup", "AXLayoutArea", "AXList", "AXOutline", "AXTable",
+        "AXRow", "AXColumn", "AXCell", "AXTabGroup", "AXToolbar", "AXSplitter", "AXScrollBar", "AXOpaqueProviderGroup",
+    ]
+}
+
+/// A screen rendered offscreen in a window, with its accessibility tree walked and checked.
+/// It checks that every element has a role and a name, that every control has a hit area of 28 pt or more,
+/// that no text is under 11 pt, and that text keeps 4.5:1 against the sky behind it.
+@MainActor final class ScreenAudit {
+    let name: String
+    let window: NSWindow
+    let host: NSView
+    /// The sky behind the screen, as the person sees it, at one pixel per point.
+    let sky: CGImage
+    /// Texts the scene draws itself, which SwiftUI does not list.
+    let graphTexts: [GraphText]
+    private(set) var issues: [AuditIssue] = []
+
+    init<Content: View>(_ name: String, size: CGSize, sky: CGImage, graphTexts: [GraphText] = [], content: Content) {
+        Self.enableAccessibility()
+        self.name = name
+        self.sky = sky
+        self.graphTexts = graphTexts
+        host = NSHostingView(rootView: content.frame(width: size.width, height: size.height).environment(\.colorScheme, .dark))
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(Self.settle))
+    }
+
+    /// Node cards find their nodes on the first tick of their clock, after the graph view exists.
+    static let settle: TimeInterval = 1.2
+
+    /// SwiftUI builds its accessibility tree only once an assistive app asks. This asks as VoiceOver would.
+    static func enableAccessibility() {
+        let set = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+        _ = NSApplication.shared.perform(set, with: NSNumber(value: true), with: "AXEnhancedUserInterface")
+    }
+
+    /// Every element the screen shows to VoiceOver.
+    var elements: [AXItem] { AXItem(host, path: name)?.all ?? [] }
+
+    @discardableResult
+    func run() -> [AuditIssue] {
+        let all = elements
+        let texts = all.filter { $0.role == "AXStaticText" }.map { localFrame($0.frame) } + graphTexts.map(\.frame)
+        for item in all where !item.isHidden {
+            checkDescription(item)
+            checkHitArea(item)
+            checkText(item, others: texts)
+        }
+        for text in graphTexts { checkGraphText(text, others: texts) }
+        return issues
+    }
+
+    // MARK: - Rules
+
+    private func checkDescription(_ item: AXItem) {
+        guard let role = item.role, !role.isEmpty, role != "AXUnknown" else {
+            return report(item, "role", "the element has no role")
+        }
+        guard !AuditRules.containers.contains(role) || item.children.isEmpty else { return }
+        if item.name.isEmpty { report(item, "label", "the element has no label") }
+    }
+
+    private func checkHitArea(_ item: AXItem) {
+        guard let role = item.role, AuditRules.actionable.contains(role) else { return }
+        let frame = item.frame
+        let least = AuditRules.hitArea - AuditRules.tolerance
+        if frame.width < least || frame.height < least {
+            report(item, "hit area", "\(Int(frame.width)) by \(Int(frame.height)) pt, under 28 pt")
+        }
+    }
+
+    private func checkText(_ item: AXItem, others: [CGRect]) {
+        guard item.role == "AXStaticText" || item.role == "AXTextField" else { return }
+        let frame = localFrame(item.frame)
+        for run in item.textRuns {
+            if let size = run.size, size < AuditRules.minimumText - AuditRules.tolerance {
+                report(item, "text size", "\(size) pt, under 11 pt")
+            }
+            guard let color = run.color.flatMap(Self.tone) else { continue }
+            checkContrast(Subject(role: item.role ?? "", name: item.name), tone: color, frame: frame, others: others)
+        }
+    }
+
+    private func checkGraphText(_ text: GraphText, others: [CGRect]) {
+        let subject = Subject(role: "graph text", name: text.text)
+        if text.size < AuditRules.minimumText - AuditRules.tolerance {
+            report(subject, "text size", "\(text.size) pt, under 11 pt")
+        }
+        for tone in text.tones { checkContrast(subject, tone: tone, frame: text.frame, others: others) }
+    }
+
+    private func checkContrast(_ subject: Subject, tone: Tone, frame: CGRect, others: [CGRect]) {
+        guard let background = SkySample.brightest(in: sky, around: frame, ring: AuditRules.ring, skipping: others) else { return }
+        let ratio = Contrast.ratio(tone, on: background)
+        if ratio < AuditRules.contrast {
+            report(subject, "contrast", String(format: "%.2f:1 against #%06X, under 4.5:1", ratio, background.hex))
+        }
+    }
+
+    /// What a finding is about: an element's role and the words it reads.
+    struct Subject {
+        let role: String
+        let name: String
+    }
+
+    private func report(_ item: AXItem, _ rule: String, _ detail: String) {
+        report(Subject(role: item.role ?? "", name: item.name), rule, detail)
+    }
+
+    private func report(_ subject: Subject, _ rule: String, _ detail: String) {
+        issues.append(AuditIssue(screen: name, role: subject.role, name: subject.name, rule: rule, detail: detail))
+    }
+
+    // MARK: - Geometry
+
+    /// A screen frame in the host, in points from the top left.
+    func localFrame(_ screen: CGRect) -> CGRect {
+        let inWindow = window.convertFromScreen(screen)
+        let local = host.convert(inWindow, from: nil)
+        return host.isFlipped ? local : CGRect(x: local.minX, y: host.bounds.height - local.maxY, width: local.width, height: local.height)
+    }
+
+    static func tone(_ color: CGColor) -> Tone? {
+        guard let srgb = color.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil),
+              let parts = srgb.components, parts.count >= 3 else { return nil }
+        return Tone(rgba: SIMD4(Double(parts[0]), Double(parts[1]), Double(parts[2]), Double(parts.count > 3 ? parts[3] : 1)))
+    }
+}
+
+/// Reads the sky behind a text: the brightest pixel in a thin ring around its frame, away from other text.
+enum SkySample {
+    static func brightest(in image: CGImage, around frame: CGRect, ring: CGFloat, skipping others: [CGRect]) -> Tone? {
+        guard let pixels = Pixels(image) else { return nil }
+        let outer = frame.insetBy(dx: -ring, dy: -ring).integral
+        let points = Pixels.points(in: outer).filter { point in
+            !frame.contains(point) && !others.contains { $0.contains(point) && $0 != frame }
+        }
+        return points.compactMap { pixels.tone(at: $0) }.max { Contrast.luminance($0) < Contrast.luminance($1) }
+    }
+}
+
+/// The pixels of an image at one pixel per point, read from the top left.
+struct Pixels {
+    let width: Int
+    let height: Int
+    let bytes: [UInt8]
+
+    init?(_ image: CGImage) {
+        width = image.width
+        height = image.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        self.bytes = bytes
+    }
+
+    static func points(in rect: CGRect) -> [CGPoint] {
+        stride(from: rect.minY, to: rect.maxY, by: 1).flatMap { y in
+            stride(from: rect.minX, to: rect.maxX, by: 1).map { CGPoint(x: $0 + 0.5, y: y + 0.5) }
+        }
+    }
+
+    func tone(at point: CGPoint) -> Tone? {
+        let (x, y) = (Int(point.x), Int(point.y))
+        guard (0..<width).contains(x), (0..<height).contains(y) else { return nil }
+        let index = (y * width + x) * 4
+        return Tone(rgba: SIMD4(Double(bytes[index]), Double(bytes[index + 1]), Double(bytes[index + 2]), 255) / 255)
+    }
+}

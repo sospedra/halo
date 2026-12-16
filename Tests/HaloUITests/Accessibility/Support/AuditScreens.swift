@@ -1,0 +1,112 @@
+import AppKit
+import HaloKit
+import HaloUI
+import SwiftUI
+import XCTest
+
+/// The screens of Halo as a person meets them, each over a fixture World, ready for the audit.
+/// A screen that another work package adds joins the list with one entry.
+@MainActor enum AuditScreens {
+    /// The screens this checkout builds. History, Settings, Shortcuts and Onboarding join when their work packages land.
+    static let names = ["graph", "requests", "inspector", "menu bar", "empty sky", "read-only"]
+
+    static func audit(_ name: String) throws -> ScreenAudit {
+        switch name {
+        case "graph": return try graph(name, fixture: "busy")
+        case "requests": return try graph(name, fixture: "needs-you")
+        case "inspector": return try inspector()
+        case "menu bar": return try menuBar()
+        case "empty sky": return try empty(name, link: nil)
+        default: return try empty(name, link: "hookless")
+        }
+    }
+
+    /// Nodes scale in for 350 ms. The audit reads the graph after that.
+    static let settled = 1.0
+
+    /// A settled scene of a fixture at its fit, with the sky behind it read once before a window shows it.
+    struct Stage {
+        let world: World
+        let scene: GraphScene
+        let sky: CGImage
+        let texts: [GraphText]
+        let board: AskBoard
+        let model: ShellModel
+    }
+
+    static func stage(_ fixture: String) throws -> Stage {
+        let world = try Scenes.world(fixture)
+        let scene = Scenes.scene(world)
+        scene.layout.settle()
+        let headless = try XCTUnwrap(Headless(scene: scene))
+        headless.frame(at: 0)
+        scene.fit(animated: false)
+        headless.frame(at: settled)
+        let texts = scene.texts()
+        scene.showsSkyOnly(true)
+        headless.frame(at: settled + 0.1)
+        let sky = try XCTUnwrap(headless.snapshot())
+        scene.showsSkyOnly(false)
+        let model = ShellModel(looks: ShellLooks())
+        model.show(world)
+        return Stage(world: world, scene: scene, sky: sky, texts: texts, board: AskBoard(looks: ShellLooks(), world: world), model: model)
+    }
+
+    /// The window: the graph, its node cards and the toolbar, as the shell composes them.
+    static func graph(_ name: String, fixture: String) throws -> ScreenAudit {
+        let stage = try stage(fixture)
+        return ScreenAudit(name, size: Scenes.board, sky: stage.sky, graphTexts: stage.texts, content: window(stage))
+    }
+
+    static func window(_ stage: Stage) -> some View {
+        ZStack {
+            GraphView(scene: stage.scene)
+            CardLayer(board: stage.board, actions: AskActions(board: stage.board) { _ in }) { GraphAnchors.anchor(of: $0, in: stage.scene) }
+            Toolbar(model: stage.model) { _ in }
+        }
+    }
+
+    /// The inspector on a session that asks, with its pinned request card.
+    static func inspector() throws -> ScreenAudit {
+        let stage = try stage("needs-you")
+        let controller = InspectorController(hub: PreviewHub(world: stage.world), world: stage.world)
+        let asking = try XCTUnwrap(stage.board.requests.first?.node)
+        controller.open(asking)
+        let panel = InspectorPanel(controller: controller) { node in
+            if let row = stage.board.request(of: node) { InspectorCard(row: row, actions: AskActions(board: stage.board) { _ in }) }
+        }
+        let content = ZStack(alignment: .trailing) {
+            window(stage)
+            panel.padding(InspectorMetrics.margin)
+        }
+        return ScreenAudit("inspector", size: Scenes.board, sky: stage.sky, content: content)
+    }
+
+    /// The menu bar popover over the sky.
+    static func menuBar() throws -> ScreenAudit {
+        let stage = try stage("needs-you")
+        let actions = AskActions(board: stage.board) { _ in }
+        let content = MenuBarContent(
+            model: stage.model, requests: MenuBarRequests(board: stage.board, actions: actions),
+            open: { _ in }, settings: {}, quit: {}
+        )
+        return ScreenAudit("menu bar", size: Scenes.board, sky: stage.sky, content: ZStack(alignment: .topTrailing) {
+            SkyView()
+            content.haloGlass(RoundedRectangle(cornerRadius: Metrics.panelRadius))
+        })
+    }
+
+    /// The sky with no session, or with hooks off, and its one line.
+    static func empty(_ name: String, link: String?) throws -> ScreenAudit {
+        let stage = try stage("empty")
+        var world = stage.world
+        world.core = "live"
+        if let link { world.providers = [ProviderID("claude-code"): link] }
+        let facts = WorldFacts(world, looks: ShellLooks())
+        return ScreenAudit(name, size: Scenes.board, sky: stage.sky, content: ZStack {
+            GraphView(scene: stage.scene)
+            EmptyStates(facts: facts) {}
+            Toolbar(model: stage.model) { _ in }
+        })
+    }
+}
