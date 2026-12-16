@@ -1,0 +1,9 @@
+#!/bin/bash
+# Assembles .build/Halo.app, then runs its binary with the arguments given, from the checkout root.
+# Usage: scripts/run-dev [--dev] [--replay <file>] [--snapshot <png>] [--quit-after <seconds>]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+scripts/bundle-app >&2
+exec "$ROOT/.build/Halo.app/Contents/MacOS/Halo" "$@"
