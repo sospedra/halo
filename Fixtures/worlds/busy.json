@@ -5,6 +5,7 @@
     "claude-code/session/16fbf865f8fb": "glacier",
     "claude-code/session/3137d47c5667": "sierra",
     "claude-code/session/35a81cc88f3a": "blush",
+    "claude-code/session/433ce705a1e9": "blush",
     "claude-code/session/4f0108efe268": "alpine",
     "claude-code/session/53fed55645c1": "lavender",
     "claude-code/session/56a9264fc812": "blush",
@@ -408,6 +409,30 @@
       "provider": "claude-code",
       "since": "2026-12-15T14:30:00.000Z",
       "state": "live.blocked"
+    },
+    "claude-code/session/433ce705a1e9": {
+      "facts": {
+        "calls": 0,
+        "context": 0.18,
+        "cost": 2.0,
+        "folder": "/Users/dev/code/sospedra.me",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 3120000,
+          "cacheWrite": 173333,
+          "input": 520000,
+          "output": 80000
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/433ce705a1e9",
+      "kind": "session",
+      "name": "blog-draft",
+      "project": "/Users/dev/code/sospedra.me",
+      "provider": "claude-code",
+      "since": "2026-12-15T10:40:00.000Z",
+      "state": "dormant"
     },
     "claude-code/session/4f0108efe268": {
       "facts": {

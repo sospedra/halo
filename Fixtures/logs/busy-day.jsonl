@@ -22,7 +22,7 @@
 {"at":"2026-12-15T08:06:15.000Z","id":"busy-day-0022","kind":{"turnEnded":{"_0":{"ok":{}}}},"provider":"claude-code","subject":"claude-code/session/53fed55645c1"}
 {"at":"2026-12-15T08:10:00.000Z","id":"busy-day-0023","kind":{"appeared":{"_0":{"hints":{"folder":"sospedra.me","prompt":"draft the winter notes post"},"kind":"session","project":"/Users/dev/code/sospedra.me"}}},"provider":"claude-code","subject":"claude-code/session/433ce705a1e9"}
 {"at":"2026-12-15T08:10:01.000Z","id":"busy-day-0024","kind":{"measured":{"_0":{"name":{"_0":"blog-draft"}}}},"provider":"claude-code","subject":"claude-code/session/433ce705a1e9"}
-{"at":"2026-12-15T08:10:01.000Z","id":"busy-day-0025","kind":{"measured":{"_0":{"model":{"_0":"claude-opus-4-5"}}}},"provider":"claude-code","subject":"claude-code/session/433ce705a1e9"}
+{"at":"2026-12-15T08:10:01.000Z","id":"busy-day-0025","kind":{"measured":{"_0":{"model":{"_0":"claude-sonnet-4-5"}}}},"provider":"claude-code","subject":"claude-code/session/433ce705a1e9"}
 {"at":"2026-12-15T08:10:01.000Z","id":"busy-day-0026","kind":{"measured":{"_0":{"folder":{"_0":"/Users/dev/code/sospedra.me"}}}},"provider":"claude-code","subject":"claude-code/session/433ce705a1e9"}
 {"at":"2026-12-15T08:10:10.000Z","id":"busy-day-0027","kind":{"turnStarted":{"_0":{"hash":"9c9fbc3e572e79632ac1886409ccdda55188e5a4","summary":"draft the winter notes post"}}},"provider":"claude-code","subject":"claude-code/session/433ce705a1e9"}
 {"at":"2026-12-15T08:10:18.000Z","id":"busy-day-0028","kind":{"toolStarted":{"_0":{"id":"toolu_00102","paths":["/Users/dev/code/sospedra.me/drafts/winter-notes.md"],"summary":"drafts/winter-notes.md","tool":"Write","verb":"write"}}},"provider":"claude-code","subject":"claude-code/session/433ce705a1e9"}

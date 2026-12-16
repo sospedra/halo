@@ -8,8 +8,9 @@ final class PreviewHubTests: XCTestCase {
         let sessions = world.nodes.values.filter { $0.kind == .session }
         XCTAssertEqual(
             Set(sessions.map(\.name)),
-            ["web-perf", "auth-statechart", "inbox-digest", "pr-watch", "wishlist-sync", "migrations", "halo-core", "spritekit"]
+            ["web-perf", "auth-statechart", "inbox-digest", "pr-watch", "wishlist-sync", "migrations", "halo-core", "spritekit", "blog-draft"]
         )
+        XCTAssertEqual(sessions.filter { $0.state == "dormant" }.map(\.name), ["blog-draft"])
         XCTAssertEqual(world.nodes.values.filter { $0.kind == .artifact }.map(\.name), ["tech-spec.md"])
         XCTAssertEqual(world.nodes.values.filter { $0.kind == .process }.count, 5)
         XCTAssertEqual(world.nodes.values.filter { $0.kind == .connection }.count, 2)
