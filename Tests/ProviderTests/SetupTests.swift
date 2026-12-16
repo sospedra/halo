@@ -91,7 +91,8 @@ final class SetupTests: XCTestCase {
         XCTAssertFalse(harness.provider.capabilities.contains(.interrupt))
         XCTAssertTrue(harness.provider.capabilities.isSuperset(of: [.permissions, .chat, .tasks, .notifications]))
         let checks = await harness.provider.health()
-        XCTAssertEqual(checks.map(\.passed), [true, true, true, true])
+        XCTAssertEqual(checks.map(\.name), ["claude", "hooks", "hook policy", "hook server", "recent hook"])
+        XCTAssertEqual(checks.map(\.passed), [true, true, true, true, true])
         try ProviderHarness.write(Self.personal, to: harness.paths.settingsFile)
         try await harness.waitFor("hookless again") { _ in links().last == "hookless" }
         try ProviderHarness.write(Data(#"{"allowManagedHooksOnly": true}"#.utf8), to: harness.paths.managedSettingsFile)
