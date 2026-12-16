@@ -24,7 +24,7 @@ final class ProcessTrackerTests: XCTestCase {
     /// A claimed shell waits until the tracker knows it, starts `command` in the background and exits,
     /// so launchd adopts the command. Returns the command's PID after the shell is gone.
     private func daemonize(_ command: String, token: String) throws -> Int32 {
-        let script = "sleep 0.8; \(command) </dev/null >/dev/null 2>&1 & echo $!"
+        let script = "sleep 1.2; \(command) </dev/null >/dev/null 2>&1 & echo $!"
         return try XCTUnwrap(Int32(runCommand("/bin/sh", ["-c", script, token])))
     }
 
@@ -42,7 +42,8 @@ final class ProcessTrackerTests: XCTestCase {
         let listening = await seen.first(within: .seconds(1)) { $0.pid == pid && $0.change == .ports([port]) }
         let elapsed = ContinuousClock.now - started
 
-        XCTAssertNotNil(listening, "the tracker did not report port \(port) within 1 s")
+        let history = await seen.values.filter { $0.pid == pid }.map(\.change)
+        XCTAssertNotNil(listening, "the tracker did not report port \(port) within 1 s. It saw \(history)")
         XCTAssertLessThanOrEqual(elapsed, .seconds(1))
         XCTAssertEqual(listening?.command, "nc")
         XCTAssertEqual(listening?.arguments, ["/usr/bin/nc", "-l", "127.0.0.1", "\(port)"])
@@ -77,15 +78,18 @@ final class ProcessTrackerTests: XCTestCase {
         let seen = Collected(tracker.sightings())
         try await settle()
 
+        let folder = try temporaryFolder()
         let parent = Process()
         parent.executableURL = URL(filePath: "/bin/sh")
         parent.arguments = ["-c", "sleep 1; /bin/sh -c 'sleep 0.4; exit 3'; exit 0", token]
+        parent.currentDirectoryURL = folder
         try parent.run()
         let pid = parent.processIdentifier
         defer { parent.terminate() }
 
         let child = await seen.first(within: .seconds(3)) { $0.parent == pid && $0.change == .exited(status: 3) }
         XCTAssertNotNil(child, "the child of a tracked process was not tracked to its exit")
+        XCTAssertEqual(child?.folder, folder.path)
         let parentExit = await seen.first(within: .seconds(2)) { $0.pid == pid && $0.change == .exited(status: 0) }
         XCTAssertNotNil(parentExit)
     }

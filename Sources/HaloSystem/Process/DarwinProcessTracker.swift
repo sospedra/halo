@@ -13,6 +13,7 @@ import HaloKit
 /// `.new` repeats after an exec, with the new command. The PID stays the key.
 public final class DarwinProcessTracker: ProcessTracker {
     /// True for a process that a provider owns. The runtime wires it to each provider's `owner(of:)`.
+    /// The sighting it receives has no working folder yet: the tracker reads the folder only for tracked processes.
     public typealias Claim = @Sendable (ProcessSighting) -> Bool
 
     private let engine: TrackerEngine
@@ -63,6 +64,7 @@ private final class TrackerEngine: @unchecked Sendable {
 
     func subscribe() -> AsyncStream<ProcessSighting> {
         queue.sync {
+            guard !stopped else { return AsyncStream { $0.finish() } }
             startIfNeeded()
             return broadcast.subscribe(replay: replay())
         }
@@ -81,10 +83,10 @@ private final class TrackerEngine: @unchecked Sendable {
         guard sources.isEmpty, !stopped else { return }
         buffer = [UInt8](repeating: 0, count: ProcArgs.bufferSize())
         let exits = DispatchSource.makeReadSource(fileDescriptor: watch.descriptor, queue: queue)
-        exits.setEventHandler { [unowned self] in drainWatch() }
+        exits.setEventHandler { [weak self] in self?.drainWatch() }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: Self.listEvery, leeway: .milliseconds(10))
-        timer.setEventHandler { [unowned self] in onTick() }
+        timer.setEventHandler { [weak self] in self?.onTick() }
         sources = [exits, timer]
         exits.resume()
         timer.resume()
@@ -139,9 +141,16 @@ private final class TrackerEngine: @unchecked Sendable {
     /// Reads the process again after kqueue watches it, so an exec between the first read and the watch is not lost.
     private func track(_ sighting: ProcessSighting) {
         guard tracked[sighting.pid] == nil, watch.add(sighting.pid) else { return }
-        let current = ProcessTable.sighting(of: sighting.pid, buffer: &buffer) ?? sighting
+        let current = trackedSighting(of: sighting.pid) ?? sighting
         tracked[sighting.pid] = Tracked(sighting: current, since: tick)
         broadcast.yield(current)
+    }
+
+    /// A tracked process gets its working folder too.
+    private func trackedSighting(of pid: Int32) -> ProcessSighting? {
+        var sighting = ProcessTable.sighting(of: pid, buffer: &buffer)
+        sighting?.folder = ProcessTable.folder(of: pid)
+        return sighting
     }
 
     // MARK: - kqueue
@@ -166,7 +175,7 @@ private final class TrackerEngine: @unchecked Sendable {
     }
 
     private func execed(_ pid: Int32) {
-        guard tracked[pid] != nil, let sighting = ProcessTable.sighting(of: pid, buffer: &buffer) else { return }
+        guard tracked[pid] != nil, let sighting = trackedSighting(of: pid) else { return }
         tracked[pid]?.sighting = sighting
         broadcast.yield(sighting)
     }

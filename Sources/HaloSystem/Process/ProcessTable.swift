@@ -14,7 +14,7 @@ enum ProcessTable {
         return Set(pids.prefix(Int(filled)))
     }
 
-    /// A first sight of one process: parent, executable name, arguments, environment and working folder.
+    /// A first sight of one process: parent, executable name, arguments and environment. No working folder.
     static func sighting(of pid: Int32, buffer: inout [UInt8]) -> ProcessSighting? {
         guard let info = shortInfo(of: pid) else { return nil }
         let args = ProcArgs.read(pid: pid, into: &buffer)
@@ -23,7 +23,6 @@ enum ProcessTable {
         sighting.parent = info.parent
         sighting.arguments = args?.arguments ?? []
         sighting.environment = args?.environment ?? [:]
-        sighting.folder = folder(of: pid)
         return sighting
     }
 
@@ -40,7 +39,7 @@ enum ProcessTable {
         return (Int32(bitPattern: info.pbsi_ppid), cString(info.pbsi_comm))
     }
 
-    private static func folder(of pid: Int32) -> String? {
+    static func folder(of pid: Int32) -> String? {
         var info = proc_vnodepathinfo()
         let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }

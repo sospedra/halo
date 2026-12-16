@@ -62,7 +62,9 @@ func runCommand(_ executable: String, _ arguments: [String], environment: [Strin
 func temporaryFolder() throws -> URL {
     let folder = FileManager.default.temporaryDirectory.appending(path: "halo-1e-\(UUID().uuidString.prefix(8))")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    return folder.resolvingSymlinksInPath()
+    guard let real = realpath(folder.path, nil) else { return folder }
+    defer { free(real) }
+    return URL(filePath: String(cString: real))
 }
 
 /// The Fixtures folder of this checkout. This file is Tests/HaloSystemTests/Adapters/Waiting.swift.
