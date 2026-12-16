@@ -5,8 +5,13 @@ import XCTest
 final class ReducerTests: XCTestCase {
     let core = NodeID("halo/core")
 
+    func live() -> World { Kit.live() }
+}
+
+extension Kit {
     /// A World where Core is live, Claude Code is hooked and Halo owns its notifications.
-    func live() -> World {
+    static func live() -> World {
+        let core = NodeID("halo/core")
         let start: [Event] = [
             Kit.event(.lifecycle(.launched), core, provider: Kit.halo, id: "l1"),
             Kit.event(.lifecycle(.loaded), core, provider: Kit.halo, id: "l2"),
@@ -14,9 +19,11 @@ final class ReducerTests: XCTestCase {
             Kit.event(.agentNotifies(false), core, id: "l4"),
             Kit.event(.lifecycle(.caughtUp), core, provider: Kit.halo, id: "l5"),
         ]
-        return play(start, from: World(at: Kit.t0)).0
+        return start.reduce(World(at: Kit.t0)) { reduce($0, $1).0 }
     }
+}
 
+extension ReducerTests {
     func play(_ events: [Event], from world: World) -> (World, [Effect]) {
         events.reduce((world, [Effect]())) { result, event in
             let (next, effects) = reduce(result.0, event)
@@ -46,7 +53,7 @@ final class ReducerTests: XCTestCase {
         XCTAssertEqual(world.nodes[Kit.s2]?.name, "web-perf-2")
         world = reduce(world, Kit.intent(.rename(Kit.s2, "perf-check"), subject: Kit.s2)).0
         XCTAssertEqual(world.nodes[Kit.s2]?.name, "perf-check")
-        world = reduce(world, Kit.event(.measured(.name("lcp")), Kit.s2, id: "m1")).0
+        world = reduce(world, Kit.event(.measured(.agentName("lcp")), Kit.s2, id: "m1")).0
         XCTAssertEqual(world.nodes[Kit.s2]?.name, "perf-check")
     }
 
@@ -317,5 +324,99 @@ final class ReducerTests: XCTestCase {
         let (world, effects) = reduce(live(), event)
         XCTAssertEqual(world.at, event.at)
         XCTAssertEqual(effects, [.persist(event), .publish(WorldPatch(at: event.at))])
+    }
+}
+
+/// Contract C-1: the new readings, the setup listing, edge beats and the patch homes.
+final class ContractC1Tests: XCTestCase {
+    let core = NodeID("halo/core")
+
+    func live() -> World { Kit.live() }
+
+    func session(_ world: World, _ hints: NameHints = NameHints(prompt: "cut LCP")) -> World {
+        reduce(world, Kit.event(.appeared(NodeSeed(kind: .session, project: Kit.lantern, hints: hints)), id: "a1")).0
+    }
+
+    func test_namerFollowsDecisionNineNine() {
+        var world = session(live())
+        let steps: [(Reading, String)] = [
+            (.title("Fix the LCP budget"), "Fix the LCP budget"),
+            (.agentName("lcp-budget"), "lcp-budget"),
+            (.title("Another generated title"), "lcp-budget"),
+            (.name("perf"), "perf"),
+            (.agentName("lcp-v2"), "perf"),
+        ]
+        for (n, (reading, name)) in steps.enumerated() {
+            world = reduce(world, Kit.event(.measured(reading), at: Double(n), id: "m\(n)")).0
+            XCTAssertEqual(world.nodes[Kit.s1]?.name, name, "\(reading)")
+        }
+    }
+
+    func test_R15_pidAndTerminalLandInFactsAndFocusTheTab() {
+        var world = session(live())
+        let tab = TerminalRef(bridge: "apple-terminal", tty: "/dev/ttys004")
+        world = reduce(world, Kit.event(.measured(.pid(40112)), id: "m1")).0
+        world = reduce(world, Kit.event(.measured(.terminal(tab)), id: "m2")).0
+        XCTAssertEqual(world.nodes[Kit.s1]?.facts.pid, 40112)
+        XCTAssertEqual(world.nodes[Kit.s1]?.facts.terminal, tab)
+        let (_, effects) = reduce(world, Kit.intent(.focusTerminal(Kit.s1)))
+        XCTAssertEqual(effects.last, .focus(tab))
+        XCTAssertEqual(reduce(live(), Kit.intent(.focusTerminal(Kit.s1))).1.count, 2, "no tab known: no focus")
+    }
+
+    func test_writeCallLinesAddUpOnTheArtifact() {
+        var world = reduce(session(live()), Kit.event(.turnStarted(TurnStart(summary: "go")), at: 1, id: "t")).0
+        let path = "/Users/dev/code/lantern/docs/plan.md"
+        for (n, lines) in [LineChange(added: 120, removed: 0), LineChange(added: 8, removed: 3)].enumerated() {
+            let call = Kit.call("w\(n)", "Edit", .write, path, paths: [path], lines: lines)
+            world = reduce(world, Kit.event(.toolStarted(call), at: Double(2 + n), id: "s\(n)")).0
+            world = reduce(world, Kit.event(.toolEnded(call.id, .ok("done")), at: Double(2 + n), id: "e\(n)")).0
+        }
+        XCTAssertEqual(world.nodes[NodeID("claude-code/artifact/\(path)")]?.facts.lines, LineChange(added: 128, removed: 3))
+    }
+
+    func test_launchStartsASetupChartForEachListedStep() {
+        var world = World(at: Kit.t0)
+        world = reduce(world, Kit.event(.lifecycle(.launched), core, provider: Kit.halo, id: "l1")).0
+        for step in ["hooks", "statusLine"] {
+            world = reduce(world, Kit.event(.lifecycle(.setupListed(step: step)), core, id: "l-\(step)")).0
+        }
+        XCTAssertEqual(world.core, "booting.loading")
+        XCTAssertEqual(world.setup, ["claude-code/hooks": "missing", "claude-code/statusLine": "missing"])
+    }
+
+    func test_edgeBeatsKeepTheNewestSixtyFourWithinTheHour() throws {
+        var world = session(live())
+        world = reduce(world, Kit.event(.appeared(NodeSeed(kind: .session, project: Kit.lantern)), Kit.s2, id: "a2")).0
+        let line = EdgeID(from: Kit.s1, to: Kit.s2, kind: .becomes)
+        for n in 0..<70 { world = reduce(world, Kit.event(.linked(to: Kit.s2, .becomes, note: "resumed"), at: Double(n * 10), id: "b\(n)")).0 }
+        let edge = try XCTUnwrap(world.edges[line])
+        XCTAssertEqual(edge.volume, 64)
+        XCTAssertEqual(edge.beats.count, 64)
+        XCTAssertEqual(edge.beats.first, Kit.at(60))
+        world = reduce(world, Kit.event(.measured(.cost(1)), at: 3600 + 300, id: "late")).0
+        XCTAssertEqual(world.edges[line]?.volume, 39, "the beats older than an hour left")
+        XCTAssertEqual(world.edges[line]?.beats.first, Kit.at(310))
+    }
+
+    func test_patchCarriesOnlyWhatChangedInTheNewHomes() throws {
+        var world = World(at: Kit.t0)
+        var effects: [Effect]
+        (world, effects) = reduce(world, Kit.event(.lifecycle(.launched), core, provider: Kit.halo, id: "l1"))
+        XCTAssertEqual(effects.patches.first?.core, "booting.loading")
+        world = session(world)
+        (world, effects) = reduce(world, Kit.intent(.mute(.node(Kit.s1), true), id: "i1"))
+        XCTAssertEqual(effects.patches.first?.muted, [.node(Kit.s1)])
+        XCTAssertNil(effects.patches.first?.core)
+        (world, effects) = reduce(world, Kit.intent(.set(Setting(key: Setup.key(Kit.claude, "hooks"), value: .bool(true))), id: "i2"))
+        let patch = try XCTUnwrap(effects.patches.first)
+        XCTAssertEqual(patch.settings, ["setup.claude-code/hooks": .bool(true)])
+        XCTAssertEqual(patch.setup, ["claude-code/hooks": "applying"])
+        XCTAssertNil(patch.muted)
+        (world, effects) = reduce(world, Kit.event(.lifecycle(.setupFailed(step: "hooks", reason: "read-only")), core, id: "f1"))
+        XCTAssertEqual(effects.patches.first?.setupReasons, ["claude-code/hooks": "read-only"])
+        (world, effects) = reduce(world, Kit.intent(.send(Kit.s1, text: "hi", mentions: []), id: "send1"))
+        XCTAssertEqual(effects.patches.first?.sends.map(\.id), [EventID("send1")])
+        XCTAssertEqual(world.sends[EventID("send1")]?.state, "sending")
     }
 }

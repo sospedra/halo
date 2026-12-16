@@ -189,7 +189,7 @@ enum Router {
     static func lifecycle(_ step: Lifecycle, _ provider: ProviderID, _ world: World) -> [Target] {
         let core = Target(chart: Charts.core, slot: .core, lazy: true)
         switch step {
-        case .setupApplied(let id), .setupFailed(let id, _):
+        case .setupApplied(let id), .setupFailed(let id, _), .setupListed(let id):
             return [core, Target(chart: Charts.setupStep, slot: .setup("\(provider.raw)/\(id)"), lazy: true)]
         case .quitRequested:
             let owners = world.notices.keys.sorted { $0.raw < $1.raw }

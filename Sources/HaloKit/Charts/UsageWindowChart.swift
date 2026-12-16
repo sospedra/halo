@@ -51,7 +51,9 @@ enum Usage {
 
     static func rank(_ state: StatePath) -> Int { levels.first { $0.state == state }?.rank ?? 0 }
 
-    static func timer(_ scope: Scope) -> TimerID { TimerID(chart: "usageWindow", instance: scope.instance, name: "reset") }
+    static func timer(_ scope: Scope) -> TimerID { timer(scope.instance) }
+
+    static func timer(_ window: String) -> TimerID { TimerID(chart: "usageWindow", instance: window, name: "reset") }
 
     // MARK: Actions
 

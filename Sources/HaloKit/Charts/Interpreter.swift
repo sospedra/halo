@@ -98,6 +98,16 @@ struct Interpreter<Context: ChartInstance, Input: ChartEvent> {
         return nil
     }
 
+    /// The `after` timers of a state and its ancestors, started again with the time left after `elapsed`.
+    func rearm(_ state: StatePath, instance: String, elapsed: Duration) -> [Effect] {
+        Path.chain(state).flatMap { path in
+            let rows = chart.states[path]?.after ?? []
+            return rows.indices.map { index -> Effect in
+                .startTimer(timerID(path, index, instance), max(Duration.zero, rows[index].0 - elapsed))
+            }
+        }
+    }
+
     private func timerID(_ path: StatePath, _ index: Int, _ instance: String) -> TimerID {
         TimerID(chart: chart.id, instance: instance, name: "\(Self.afterPrefix)\(path):\(index)")
     }

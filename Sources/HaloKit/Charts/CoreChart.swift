@@ -3,25 +3,26 @@ import Foundation
 extension Charts {
     /// Chart 10. One instance for the app. The instance is "core".
     /// The runtime saves a snapshot on `timer(snapshot)` and prunes the store on `timer(sweep)`.
+    /// It restores the World from the store before it sends `launched`, so `launched` leaves any state.
     public static let core = Chart<Scope, Event>(id: "core", initial: "booting", states: [
         "booting": Row(initial: "booting.loading"),
         "booting.loading": Row(on: [
-            "lifecycle": [Go(to: "booting.catchingUp", when: Core.on(.loaded))],
+            "lifecycle": [Core.launched, Go(to: "booting.catchingUp", when: Core.on(.loaded), run: [Core.rearm])],
         ]),
         "booting.catchingUp": Row(on: [
-            "lifecycle": [Go(to: "live", when: Core.on(.caughtUp))],
+            "lifecycle": [Core.launched, Go(to: "live", when: Core.on(.caughtUp))],
         ]),
         "live": Row(on: [
             "timer": [
                 Go(when: Core.fired("snapshot"), run: [Core.restart("snapshot")]),
                 Go(when: Core.fired("sweep"), run: [Core.restart("sweep"), Core.sweep]),
             ],
-            "lifecycle": [Go(to: "draining", when: Core.on(.quitRequested))],
+            "lifecycle": [Core.launched, Go(to: "draining", when: Core.on(.quitRequested))],
         ], entry: [Core.publishWorld, Core.restart("snapshot"), Core.restart("sweep")], exit: [Core.stopTimers]),
         "draining": Row(on: [
-            "lifecycle": [Go(to: "stopped", when: Core.on(.drained))],
+            "lifecycle": [Core.launched, Go(to: "stopped", when: Core.on(.drained))],
         ], after: [(.seconds(2), Go(to: "stopped"))]),
-        "stopped": Row(isFinal: true),
+        "stopped": Row(on: ["lifecycle": [Core.launched]]),
     ])
 }
 
@@ -38,6 +39,12 @@ enum Core {
     static func timer(_ name: String) -> TimerID { TimerID(chart: "core", instance: instance, name: name) }
 
     static func on(_ step: Lifecycle) -> Test { { _, event in event.lifecycle == step } }
+
+    /// From any state, a launch starts loading.
+    static let launched = Go(to: "booting.loading", when: on(.launched))
+
+    /// The runtime lost its timers in the restart. Every active state starts its timers again with the time left.
+    static let rearm: Act = { scope, event in Timers.rearm(scope.world, at: event.at) }
 
     static func fired(_ name: String) -> Test { { _, event in event.timerName == name } }
 

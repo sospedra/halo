@@ -54,8 +54,10 @@ enum Session {
     static let longTurn: TimeInterval = 30
     static let wakeGrace: TimeInterval = 60
 
-    static func timer(_ scope: Scope, _ name: String) -> TimerID {
-        TimerID(chart: "session", instance: scope.instance, name: name)
+    static func timer(_ scope: Scope, _ name: String) -> TimerID { timer(scope.instance, name) }
+
+    static func timer(_ instance: String, _ name: String) -> TimerID {
+        TimerID(chart: "session", instance: instance, name: name)
     }
 
     // MARK: Guards

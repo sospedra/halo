@@ -12,15 +12,35 @@ final class CoreChartTests: XCTestCase {
 
     func timer(_ name: String) -> TimerID { TimerID(chart: "core", instance: "core", name: name) }
 
-    // Row 1: (none) | lifecycle(.launched) | booting.loading
-    func test_R12_launchStartsLoading() {
-        XCTAssertEqual(run(.lifecycle(.launched), from: "").state, "booting.loading")
+    // Row 1: (none) | lifecycle(.launched) | booting.loading. From any state: the runtime restored the World first
+    func test_R12_launchStartsLoadingFromAnyState() {
+        for from in ["", "booting.loading", "booting.catchingUp", "live", "draining", "stopped"] {
+            XCTAssertEqual(run(.lifecycle(.launched), from: from).state, "booting.loading", from)
+        }
     }
 
     // Row 2: booting.loading | lifecycle(.loaded) | booting.catchingUp
     func test_R12_loadedSnapshotStartsTheCatchUp() {
         XCTAssertEqual(run(.lifecycle(.loaded), from: "booting.loading").state, "booting.catchingUp")
         XCTAssertEqual(run(.lifecycle(.caughtUp), from: "booting.loading").state, "booting.loading")
+    }
+
+    /// Timers do not survive a restart, so the loaded World starts them again with the time left.
+    func test_R12_loadedWorldRearmsItsTimers() {
+        var world = Kit.world(Kit.node(state: "live.sleeping"))
+        world.nodes[Kit.s1]?.facts.wake = Wake(at: Kit.at(300))
+        let pid = NodeID("system/process/9")
+        world.nodes[pid] = Kit.node(pid, .process, state: "exited.failed", owner: Kit.s1, name: "vitest")
+        let ask = PermissionID("p1")
+        world.permissions[ask] = Permission(id: ask, node: Kit.s1, call: Kit.call("t1"), risk: .low, state: "pending", since: Kit.t0)
+        world.usage = [UsageWindow(name: "session", used: 0.5, resetsAt: Kit.at(3600), state: "ok")]
+        let loaded = Kit.step(chart, "core", from: "booting.loading", in: world, Kit.event(.lifecycle(.loaded), NodeID("halo/core"), at: 100, provider: Kit.halo))
+        XCTAssertEqual(loaded.effects.started, [
+            TimerID(chart: "session", instance: Kit.s1.raw, name: "wake"): .seconds(260),
+            Kit.afterTimer(Charts.process, pid.raw, "exited.failed"): .seconds(500),
+            Kit.afterTimer(Charts.permission, ask.raw, "pending"): .seconds(500),
+            TimerID(chart: "usageWindow", instance: "session", name: "reset"): .seconds(3500),
+        ])
     }
 
     // Row 3: booting.catchingUp | lifecycle(.caughtUp) | live. Publish the World
@@ -63,6 +83,6 @@ final class CoreChartTests: XCTestCase {
     func test_R12_drainedOrTwoSecondsStops() {
         XCTAssertEqual(run(.lifecycle(.drained), from: "draining").state, "stopped")
         XCTAssertEqual(run(.timer(Kit.afterTimer(chart, "core", "draining")), from: "draining").state, "stopped")
-        XCTAssertEqual(run(.lifecycle(.launched), from: "stopped").state, "stopped")
+        XCTAssertEqual(run(.lifecycle(.drained), from: "stopped").state, "stopped")
     }
 }

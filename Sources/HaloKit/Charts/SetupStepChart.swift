@@ -2,6 +2,7 @@ import Foundation
 
 extension Charts {
     /// Chart 13. One instance per setup step of a provider. The instance is "<provider>/<step id>".
+    /// `lifecycle(.setupListed)` starts it in missing: a provider still lists the step.
     /// The switch of a step is the setting "setup.<provider>/<step id>". The reducer stores it before the step.
     public static let setupStep = Chart<Scope, Event>(id: "setupStep", initial: "missing", states: [
         "missing": Row(on: [
@@ -13,10 +14,13 @@ extension Charts {
             "lifecycle": [
                 Go(to: "applied", when: Setup.applied(wanted: true)),
                 Go(to: "missing", when: Setup.applied(wanted: false)),
-                Go(to: "failed", when: Setup.failed),
+                Go(to: "failed", when: Setup.failed, run: [Setup.keepReason]),
             ],
         ]),
-        "applied": Row(on: ["intent": [Go(to: "applying", when: Setup.switched(false))]]),
+        "applied": Row(on: [
+            "intent": [Go(to: "applying", when: Setup.switched(false))],
+            "lifecycle": [Go(to: "missing", when: Setup.listed)],
+        ]),
     ])
 }
 
@@ -47,5 +51,16 @@ public enum Setup {
     static let failed: Test = { scope, event in
         guard case .setupFailed(let step, _)? = event.lifecycle else { return false }
         return names(scope, event, step)
+    }
+
+    /// The provider lists an applied step again: someone removed the change by hand.
+    static let listed: Test = { scope, event in
+        guard case .setupListed(let step)? = event.lifecycle else { return false }
+        return names(scope, event, step)
+    }
+
+    static let keepReason: Act = { scope, event in
+        if case .setupFailed(_, let reason)? = event.lifecycle { scope.world.setupReasons[scope.instance] = reason }
+        return []
     }
 }
