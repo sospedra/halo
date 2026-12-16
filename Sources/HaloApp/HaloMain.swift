@@ -7,6 +7,7 @@ import SwiftUI
 @main
 struct HaloMain: App {
     static let windowID = "graph"
+    static let settingsID = "settings"
 
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     /// A copy of `general.menuBarIcon` that the scene can bind to without reading the World.
@@ -26,9 +27,11 @@ struct HaloMain: App {
         .defaultSize(Metrics.window)
         .defaultLaunchBehavior(.presented)
         .commands { HaloCommands(delegate: delegate) }
-        Settings {
+        Window("Settings", id: Self.settingsID) {
             if let shell = delegate.shell { SettingsView(store: shell.settings) }
         }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
         MenuBarExtra(isInserted: $menuBarShown) {
             if let shell = delegate.shell { MenuBarWindow(shell: shell) }
         } label: {
@@ -52,7 +55,6 @@ struct MenuBarIcon: View {
 struct MenuBarWindow: View {
     let shell: Shell
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         MenuBarContent(
@@ -62,7 +64,10 @@ struct MenuBarWindow: View {
                 openWindow(id: HaloMain.windowID)
                 shell.show(node)
             },
-            settings: { openSettings() },
+            settings: {
+                openWindow(id: HaloMain.settingsID)
+                NSApp.activate()
+            },
             quit: { Shell.quit() }
         )
         .onAppear { shell.openWindow = { openWindow(id: HaloMain.windowID) } }

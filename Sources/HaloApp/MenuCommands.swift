@@ -30,7 +30,7 @@ struct HaloCommands: Commands {
 struct MenuSections: View {
     let delegate: AppDelegate
     let sections: [[KeyCommand]]
-    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let keyMap = delegate.shell?.settings.keyMap ?? .standard
@@ -47,7 +47,7 @@ struct MenuSections: View {
     /// Settings and the keys of any app act from there. A click acts from anywhere.
     private func run(_ command: KeyCommand) {
         guard let shell = delegate.shell else { return }
-        if command == .settings { return openSettings() }
+        if command == .settings { return openWindow(id: HaloMain.settingsID) }
         let fromKey = NSApp.currentEvent?.type == .keyDown
         let graphKey = NSApp.keyWindow === shell.scene.view?.window
         guard !fromKey || graphKey || command.spec.scope == .anyApp else { return }

@@ -82,9 +82,10 @@ struct CodeBox: View {
 /// A passing hint of chart 2, in place of the key that did not act.
 struct HintLine: View {
     let text: String
+    @Environment(\.keyMap) private var keyMap
 
     var body: some View {
-        Label(text, systemImage: "hand.raised")
+        Label(keyMap.naming(text), systemImage: "hand.raised")
             .font(TextStyle.ui(TypeScale.caption, .regular).font)
             .foregroundStyle(Tokens.Card.needsYou.color)
             .accessibilityAddTraits(.updatesFrequently)

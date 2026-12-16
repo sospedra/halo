@@ -11,7 +11,6 @@ struct ShellWindow: View {
     @AppStorage(AppServices.inspectorWidthDefault) private var savedWidth = Double(InspectorMetrics.width)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -31,7 +30,10 @@ struct ShellWindow: View {
         .onAppear {
             shell.inspector.resize(to: CGFloat(savedWidth))
             shell.openWindow = { openWindow(id: HaloMain.windowID) }
-            shell.openSettings = { openSettings() }
+            shell.openSettings = {
+                openWindow(id: HaloMain.settingsID)
+                NSApp.activate()
+            }
         }
         .onChange(of: shell.inspector.width) { _, width in savedWidth = Double(width) }
     }

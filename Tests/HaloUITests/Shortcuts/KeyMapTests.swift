@@ -95,6 +95,12 @@ import XCTest
         }
     }
 
+    func test_A12_aRiskyHintNamesTheChangedAlwaysAllowKey() throws {
+        let keyMap = KeyMap.standard.binding(.allowAlways, to: try XCTUnwrap(KeyChord("⌃⌥A")))
+        XCTAssertEqual(keyMap.naming("This command needs a click or ⌥⌘↩"), "This command needs a click or ⌃⌥A")
+        XCTAssertEqual(KeyMap.standard.naming("This command needs a click or ⌥⌘↩"), "This command needs a click or ⌥⌘↩")
+    }
+
     func test_aChordBecomesTheShortcutOfAMenuItem() {
         XCTAssertEqual(KeyChord("⌘↩")?.shortcut, KeyboardShortcut(.return, modifiers: .command))
         XCTAssertEqual(KeyChord("⌘−")?.shortcut, KeyboardShortcut("-", modifiers: .command))

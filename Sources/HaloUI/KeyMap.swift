@@ -215,6 +215,15 @@ public struct KeyMap: Sendable, Equatable {
         "\(title ?? command.title.replacingOccurrences(of: "…", with: "")) (\(label(command)))"
     }
 
+    /// A chart's text with the person's keys in place of the defaults it names,
+    /// such as "This command needs a click or ⌥⌘↩".
+    public func naming(_ text: String) -> String {
+        let named = Dictionary(uniqueKeysWithValues: [KeyCommand.allow, .allowAlways, .deny].map { ($0.name, label($0)) })
+        return text.split(separator: " ", omittingEmptySubsequences: false)
+            .map { named[String($0)] ?? String($0) }
+            .joined(separator: " ")
+    }
+
     /// The commands whose key the person changed.
     public var remapped: Set<KeyCommand> { Set(changed.keys) }
 
