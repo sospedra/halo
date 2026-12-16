@@ -1,14 +1,17 @@
 #!/bin/bash
 # Assembles .build/Halo.app from the HaloApp product, for local runs and for tests that need a bundle.
-# Usage: scripts/bundle-app [--release] [--sign <identity>]
-#   --release          build the release configuration
-#   --sign <identity>  sign with this identity and the hardened runtime. Default: ad hoc
+# Usage: scripts/bundle-app [--release] [--universal] [--sign <identity>]
+#   --release          build the release configuration and strip local symbols
+#   --universal        build for arm64 and x86_64
+#   --sign <identity>  sign from the inside out with this identity, the hardened runtime and
+#                      scripts/Halo.entitlements. Default: ad hoc
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/.build/Halo.app"
 IDENTITY="-"
 CONFIG="debug"
+ARCHS=()
 BUNDLE_ID="me.sospedra.halo"
 SPARKLE_KEY="5JSEnjdLip1VDPh8Q03DrUFtIgzf9mwrvYXs98t3QXM="
 VERSION="${HALO_VERSION:-0.1.0}"
@@ -17,18 +20,23 @@ BUILD="${HALO_BUILD:-1}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --release) CONFIG="release"; shift ;;
+    --universal) ARCHS=(--arch arm64 --arch x86_64); shift ;;
     --sign) IDENTITY="${2:?--sign needs an identity}"; shift 2 ;;
-    *) echo "usage: scripts/bundle-app [--release] [--sign <identity>]" >&2; exit 2 ;;
+    *) echo "usage: scripts/bundle-app [--release] [--universal] [--sign <identity>]" >&2; exit 2 ;;
   esac
 done
 
 cd "$ROOT"
-swift build -c "$CONFIG" --product HaloApp
-BIN="$(swift build -c "$CONFIG" --show-bin-path)"
+# Bash 3.2 reads an empty array as unbound under set -u, hence the + form.
+swift build -c "$CONFIG" ${ARCHS[@]+"${ARCHS[@]}"} --product HaloApp
+swift build -c "$CONFIG" ${ARCHS[@]+"${ARCHS[@]}"} --product halo
+BIN="$(swift build -c "$CONFIG" ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" "$APP/Contents/Helpers"
 cp "$BIN/HaloApp" "$APP/Contents/MacOS/Halo"
+# The halo command. The app links it into ~/.local/bin.
+cp "$BIN/halo" "$APP/Contents/Helpers/halo"
 
 # The halo command. The status line step and the ~/.local/bin link run it from here, with no PATH.
 swift build -c "$CONFIG" --product halo
@@ -45,6 +53,10 @@ done
 [ -d "$ROOT/Resources" ] && ditto "$ROOT/Resources" "$APP/Contents/Resources"
 if ! otool -l "$APP/Contents/MacOS/Halo" | grep -q '@executable_path/../Frameworks'; then
   install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/Halo"
+fi
+if [ "$CONFIG" = "release" ]; then
+  strip -x "$APP/Contents/MacOS/Halo"
+  strip -x "$APP/Contents/Helpers/halo"
 fi
 
 cat >"$APP/Contents/Info.plist" <<PLIST
@@ -96,10 +108,23 @@ cat >"$AGENTS/$BUNDLE_ID.agent.plist" <<PLIST
 PLIST
 plutil -lint "$AGENTS/$BUNDLE_ID.agent.plist" >/dev/null
 
+# Sparkle's documented order: its XPC services, Autoupdate and Updater.app, then the framework, then the app.
+sign_inside_out() {
+  local sparkle="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+  local sign=(codesign --force --options runtime --timestamp --sign "$IDENTITY")
+  "${sign[@]}" "$sparkle/XPCServices/Installer.xpc"
+  "${sign[@]}" --preserve-metadata=entitlements "$sparkle/XPCServices/Downloader.xpc"
+  "${sign[@]}" "$sparkle/Autoupdate"
+  "${sign[@]}" "$sparkle/Updater.app"
+  "${sign[@]}" "$APP/Contents/Frameworks/Sparkle.framework"
+  "${sign[@]}" --identifier "$BUNDLE_ID.command" "$APP/Contents/Helpers/halo"
+  "${sign[@]}" --entitlements "$ROOT/scripts/Halo.entitlements" "$APP"
+}
+
 if [ "$IDENTITY" = "-" ]; then
   codesign --force --deep --sign - "$APP"
 else
-  codesign --force --deep --options runtime --timestamp --sign "$IDENTITY" "$APP"
+  sign_inside_out
 fi
 codesign --verify --deep --strict "$APP"
 echo "$APP"
