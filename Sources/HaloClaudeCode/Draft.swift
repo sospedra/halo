@@ -38,7 +38,8 @@ enum EventKey {
             return "prompt:" + prompt + ":" + hashed([hook.prompt]).prefix(8)
         }
         if let tool = hook.toolUseID { return "tool:" + tool }
-        let parts = [hook.session ?? "", hook.agentKey, hook.name, String(hook.milliseconds)]
+        // The payload joins the hash, so two hooks of one session in the same millisecond keep two ids.
+        let parts = [hook.session ?? "", hook.agentKey, hook.name, String(hook.milliseconds), String(decoding: hook.raw, as: UTF8.self)]
         return "hook:" + hashed(parts)
     }
 }

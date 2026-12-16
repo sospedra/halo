@@ -110,6 +110,63 @@ struct SessionSequence {
     }
 }
 
+/// What any provider's events must hold, whatever its agent: the structure the charts rely on.
+/// A node appears before anything else happens to it, appears again only after it vanished, gets nothing
+/// but links after it ended, gets unblocked only while blocked, and ends only calls it started or was blocked on.
+struct ContractSequence {
+    enum Phase: String { case new, live, blocked, dormant, ended }
+
+    private var phase = Phase.new
+    private var calls: Set<ToolCallID> = []
+
+    mutating func apply(_ kind: EventKind) -> String? {
+        if let problem = order(kind) { return problem }
+        switch kind {
+        case .appeared, .turnStarted: phase = .live
+        case .turnEnded: phase = phase == .blocked ? .live : phase
+        case .toolStarted(let call): calls.insert(call.id)
+        case .toolEnded(let id, _): return end(id)
+        case .blocked(let blocker): block(blocker)
+        case .unblocked: return unblock()
+        case .vanished: phase = .dormant
+        case .ended: phase = .ended
+        default: break
+        }
+        return nil
+    }
+
+    private func order(_ kind: EventKind) -> String? {
+        switch (phase, kind) {
+        case (.new, .appeared), (.dormant, .appeared): nil
+        case (.new, _): "\(kind.name) before appeared"
+        case (_, .appeared): "appeared again while \(phase.rawValue)"
+        case (.ended, .linked): nil
+        case (.ended, _): "\(kind.name) after ended"
+        default: nil
+        }
+    }
+
+    private mutating func end(_ id: ToolCallID) -> String? {
+        guard calls.contains(id) else { return "toolEnded for a call it never started" }
+        if phase == .blocked { phase = .live }
+        return nil
+    }
+
+    private mutating func block(_ blocker: Blocker) {
+        phase = .blocked
+        switch blocker {
+        case .permission(let request): calls.insert(request.call.id)
+        case .question(let call), .plan(let call): calls.insert(call.id)
+        }
+    }
+
+    private mutating func unblock() -> String? {
+        guard phase == .blocked else { return "unblocked while \(phase.rawValue)" }
+        phase = .live
+        return nil
+    }
+}
+
 enum Legality {
     static let agentPrefixes = ["claude-code/session/", "claude-code/subagent/", "claude-code/teammate/"]
 
@@ -119,6 +176,17 @@ enum Legality {
         var problems: [String] = []
         for event in events where agentPrefixes.contains(where: event.subject.raw.hasPrefix) {
             if let problem = sequences[event.subject, default: SessionSequence()].apply(event.kind) {
+                problems.append("\(event.subject.raw): \(problem)")
+            }
+        }
+        return problems
+    }
+
+    static func contractProblems(in events: [Event]) -> [String] {
+        var sequences: [NodeID: ContractSequence] = [:]
+        var problems: [String] = []
+        for event in events where agentPrefixes.contains(where: event.subject.raw.hasPrefix) {
+            if let problem = sequences[event.subject, default: ContractSequence()].apply(event.kind) {
                 problems.append("\(event.subject.raw): \(problem)")
             }
         }
