@@ -56,6 +56,7 @@ public final class InspectorController {
     @ObservationIgnored let fileSize: (String) -> Int?
     @ObservationIgnored let surface = SurfaceID("window")
     @ObservationIgnored private var work: [Task<Void, Never>] = []
+    @ObservationIgnored private var lastSend: Task<Void, Never>?
     @ObservationIgnored private var loading: Set<String> = []
     @ObservationIgnored private var stale: Set<String> = []
 
@@ -239,15 +240,19 @@ public final class InspectorController {
         }
     }
 
-    /// Sends an intent to the hub. A refusal shows as the notice.
+    /// Sends an intent to the hub, after the ones sent before it. A refusal shows as the notice.
     public func send(_ intent: Intent) {
         let hub = hub
         let surface = surface
-        track(Task { [weak self] in
+        let previous = lastSend
+        let task = Task { [weak self] in
+            await previous?.value
             let result = await hub.send(intent, from: surface)
             guard case .refused(let reason) = result else { return }
             self?.notice = reason
-        })
+        }
+        lastSend = task
+        track(task)
     }
 
     /// Waits for every hub call the controller started. Tests use it in place of a clock.
