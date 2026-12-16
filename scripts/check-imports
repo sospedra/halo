@@ -1,0 +1,89 @@
+#!/bin/bash
+# The import rule. Each module of Sources/ may import only the modules of its row.
+# Foundation is allowed in every module. HaloApp may import anything.
+# Usage: scripts/check-imports [--self-test]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="Foundation"
+IMPORT_RE='^[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*import[[:space:]]'
+
+allowed() {
+  case "$1" in
+    HaloKit) echo "Foundation" ;;
+    HaloClaudeCode) echo "HaloKit FlyingFox Network Darwin CoreServices" ;;
+    HaloSystem) echo "HaloKit GRDB Darwin Network UserNotifications" ;;
+    HaloRuntime) echo "HaloKit" ;;
+    HaloFixtures) echo "HaloKit" ;;
+    HaloUI) echo "HaloKit SwiftUI AppKit SpriteKit QuickLookUI Charts ForceSimulation Textual KeyboardShortcuts" ;;
+    halo) echo "HaloKit Foundation" ;;
+    HaloApp) echo "*" ;;
+    *) echo "?" ;;
+  esac
+}
+
+# The module an import line names: "@preconcurrency import struct GRDB.Database" gives GRDB.
+module_of() {
+  sed -E 's/^[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*import[[:space:]]+((typealias|struct|class|enum|protocol|let|var|func)[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*).*/\5/' <<<"$1"
+}
+
+check_module() { # $1: root, $2: module folder. Prints each violation. Returns 1 when there is one.
+  local root="$1" dir="$2" module rule hit file rest line name bad=0
+  module="$(basename "$dir")"
+  rule="$(allowed "$module")"
+  if [ "$rule" = "?" ]; then
+    echo "Sources/$module: the module has no row in scripts/check-imports"
+    return 1
+  fi
+  [ "$rule" = "*" ] && return 0
+  while IFS= read -r hit; do
+    file="${hit%%:*}"; rest="${hit#*:}"; line="${rest%%:*}"
+    name="$(module_of "${rest#*:}")"
+    case " $rule $BASE " in
+      *" $name "*) ;;
+      *) echo "${file#"$root"/}:$line: $module may not import $name"; bad=1 ;;
+    esac
+  done < <(grep -rnE --include='*.swift' "$IMPORT_RE" "$dir" || true)
+  return $bad
+}
+
+check() { # $1: root
+  local root="$1" dir bad=0 count=0
+  for dir in "$root"/Sources/*/; do
+    count=$((count + 1))
+    check_module "$root" "${dir%/}" || bad=1
+  done
+  [ $bad -eq 0 ] && echo "IMPORTS_OK $count modules"
+  return $bad
+}
+
+plant() { # $1: module, $2: line. Fails when the check passes a copy that holds the line.
+  local copy
+  copy="$(mktemp -d)"
+  cp -R "$ROOT/Sources" "$copy/Sources"
+  printf '%s\n' "$2" >"$copy/Sources/$1/Planted.swift"
+  if check "$copy" >/dev/null; then
+    rm -rf "$copy"
+    echo "self-test: the check passed '$2' in $1"
+    return 1
+  fi
+  rm -rf "$copy"
+}
+
+self_test() {
+  local copy
+  copy="$(mktemp -d)"
+  cp -R "$ROOT/Sources" "$copy/Sources"
+  check "$copy" >/dev/null || { rm -rf "$copy"; echo "self-test: the clean copy fails"; return 1; }
+  rm -rf "$copy"
+  plant HaloKit 'import AppKit'
+  plant HaloRuntime '@preconcurrency import SwiftUI'
+  plant HaloUI 'import struct GRDB.Database'
+  echo "SELF_TEST_OK"
+}
+
+case "${1:-}" in
+  --self-test) self_test ;;
+  "") check "$ROOT" ;;
+  *) echo "usage: scripts/check-imports [--self-test]" >&2; exit 2 ;;
+esac

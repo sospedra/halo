@@ -1,0 +1,59 @@
+#!/bin/bash
+# No file outside Sources/HaloKit/Charts and Sources/HaloUI/UIChart compares a StatePath.
+# A view or an adapter that needs to branch on state reads a fact that a chart publishes.
+# Usage: scripts/lint-state [--self-test]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ALLOWED='/Sources/HaloKit/Charts/|/Sources/HaloUI/UIChart/'
+STATE='[A-Za-z0-9_.?!]*\.state([^A-Za-z0-9_(]|$)'
+PATTERNS=(
+  -e '\.state[[:space:]]*(==|!=|~=)'
+  -e "(==|!=|~=)[[:space:]]*$STATE"
+  -e '\.state\??\.(hasPrefix|hasSuffix|starts|contains|elementsEqual)\('
+  -e "switch[[:space:]].*$STATE"
+  -e "case[[:space:]].*=[[:space:]]*$STATE"
+  -e '(providers|notices)\[[^]]*\]\??[[:space:]]*(==|!=)'
+  -e '(providers|notices)\[[^]]*\]\??\.(hasPrefix|hasSuffix|starts|contains)\('
+)
+
+check() { # $1: root. Prints each comparison. Returns 1 when there is one.
+  local root="$1" hits
+  hits="$(grep -rnE --include='*.swift' "${PATTERNS[@]}" "$root/Sources" \
+    | grep -vE "$ALLOWED" \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true)"
+  if [ -n "$hits" ]; then
+    sed -e "s#^$root/##" -e 's#$#  <- compares a StatePath outside a chart#' <<<"$hits"
+    return 1
+  fi
+  echo "STATE_LINT_OK"
+}
+
+plant() { # $1: relative file, $2: line, $3: expect "fail" or "pass"
+  local copy result=pass
+  copy="$(mktemp -d)"
+  cp -R "$ROOT/Sources" "$copy/Sources"
+  mkdir -p "$(dirname "$copy/$1")"
+  printf '%s\n' "$2" >"$copy/$1"
+  check "$copy" >/dev/null || result=fail
+  rm -rf "$copy"
+  [ "$result" = "$3" ] && return 0
+  echo "self-test: expected $3 for '$2' in $1, got $result"
+  return 1
+}
+
+self_test() {
+  plant Sources/HaloKit/Planted.swift '// node.state == "live.idle" is fine in a comment' pass
+  plant Sources/HaloUI/Planted.swift 'if node.state == "live.idle" { show() }' fail
+  plant Sources/HaloRuntime/Planted.swift 'let waiting = edge.state.hasPrefix("travel")' fail
+  plant Sources/HaloApp/Planted.swift 'switch node.state {' fail
+  plant Sources/HaloSystem/Planted.swift 'if world.providers[id] == "hooked" { run() }' fail
+  plant Sources/HaloKit/Charts/Planted.swift 'if node.state == "live.idle" { show() }' pass
+  echo "SELF_TEST_OK"
+}
+
+case "${1:-}" in
+  --self-test) self_test ;;
+  "") check "$ROOT" ;;
+  *) echo "usage: scripts/lint-state [--self-test]" >&2; exit 2 ;;
+esac
