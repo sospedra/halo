@@ -50,6 +50,7 @@ import Observation
         quickLook = QuickLook(hub: core.hub, panel: quickLookPanel)
         camera = CameraDirector(scene: scene)
         services = AppServices(options: options, config: core.place.config)
+        settings.commandLink = HelperCommand.offer(options)
         router = KeyRouter(model: model, inspector: inspector, board: board)
         requestPanel = RequestPanel(board: menuBoard)
         history = HistoryController(hub: core.hub, model: model, options: .app(options, model: model))

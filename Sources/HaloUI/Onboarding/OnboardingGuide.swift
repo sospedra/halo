@@ -132,6 +132,11 @@ import SwiftUI
         asking.remove(ask)
     }
 
+    // MARK: - The halo command
+
+    /// Step 7's offer to link the halo command into ~/.local/bin. Settings › Advanced shows the same one.
+    public var commandLink: CommandLinkOffer? { system.commandLink }
+
     // MARK: - The World
 
     public var sky: SkyCount { SkyCount(model.world, looks: model.looks, beforeHooks: beforeHooks) }

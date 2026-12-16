@@ -18,6 +18,7 @@ struct ReadyStep: View {
                 CountTile(count: sky.readOnly.count, label: "read-only until they restart", warns: !sky.readOnly.isEmpty)
             }
             if !sky.readOnly.isEmpty { ReadOnlyCallout(count: sky.readOnly.count) { guide.showReadOnly() } }
+            if let offer = guide.commandLink { CommandLinkCallout(offer: offer) }
             Text("Open this guide again from Help › Welcome to Halo.")
                 .haloFont(.ui(TypeScale.body, .regular))
                 .foregroundStyle(Tokens.Text.secondary.ink)
@@ -71,6 +72,30 @@ struct CountTile: View {
         .background(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).fill(Tokens.Onboarding.group.color))
         .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).strokeBorder(Tokens.hairline.color, lineWidth: Metrics.hairlineWidth))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The offer to link the halo command into ~/.local/bin, with its button until the link is in place.
+struct CommandLinkCallout: View {
+    let offer: CommandLinkOffer
+
+    var body: some View {
+        HStack(spacing: Metrics.Onboarding.rowGap) {
+            VStack(alignment: .leading, spacing: Metrics.Onboarding.lineGap) {
+                Text("Use halo in Terminal")
+                    .haloFont(.ui(TypeScale.body, .semibold))
+                    .foregroundStyle(Tokens.Text.primary.ink)
+                Text(offer.line)
+                    .haloFont(.ui(TypeScale.body, .regular))
+                    .foregroundStyle(Tokens.Text.secondary.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Metrics.Onboarding.rowGap)
+            if offer.canLink { SheetButton(title: offer.buttonTitle) { offer.press() } }
+        }
+        .padding(Metrics.Onboarding.rowPadding)
+        .background(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).fill(Tokens.Onboarding.group.color))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).strokeBorder(Tokens.hairline.color, lineWidth: Metrics.hairlineWidth))
     }
 }
 

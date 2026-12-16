@@ -80,10 +80,20 @@ struct SettingsPaneView: View {
                     ForEach(section.rows) { SettingRowView(store: store, row: $0) }
                 }
             }
+            if pane == .advanced, let offer = store.commandLink, Self.showsCommandLink(store.query) {
+                Section("Command line") { CommandLinkRow(offer: offer) }
+            }
         }
         .formStyle(.grouped)
         .controlSize(.large)
         .navigationTitle(pane.title)
+    }
+
+    /// The command line section holds no setting of the table, so the search matches its own words.
+    static func showsCommandLink(_ query: String) -> Bool {
+        let wanted = query.trimmingCharacters(in: .whitespaces)
+        return wanted.isEmpty || ["Advanced", "Command line", "halo command", "Link", "Terminal", "PATH"]
+            .contains { $0.localizedCaseInsensitiveContains(wanted) }
     }
 
     /// Rows in runs of the same section, in table order.

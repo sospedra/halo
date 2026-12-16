@@ -9,11 +9,12 @@ import SwiftUI
 /// and from Help › Welcome to Halo. A replay opens it only with `--onboarding <step>`, so a replay shows the graph.
 extension Shell {
     func makeOnboarding() -> OnboardingGuide {
-        let system = OnboardingSystem(
+        var system = OnboardingSystem(
             ask: { [weak self] ask in await self?.grant(ask) ?? .unavailable },
             steps: { [weak self] in await self?.core.setup.steps() ?? [:] },
             showReadOnly: { [weak self] sessions in self?.frame(sessions) }
         )
+        system.commandLink = settings.commandLink
         let window = OnboardingWindow(
             handle: { [weak self] event in self?.handle(event) },
             send: { [weak self] intent in self?.send(intent) }

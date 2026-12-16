@@ -49,7 +49,8 @@ extension SQLiteStore: Journal {}
     /// A replay runs on FixtureProvider alone. Every other run reads Claude Code, hookless until a setup step is approved.
     private static func providers(_ options: LaunchOptions, _ place: DataPlace) throws -> [any AgentProvider] {
         if let log = options.replay { return [FixtureProvider(log: log, speed: options.speed)] }
-        let config = try AppConfig.load(from: place.config)
+        let config = try AppConfig.load(from: place.config, dev: options.dev)
+        TapPlace.current = TapPlace(helper: HelperCommand.url(), dataFolder: place.folder)
         var paths = ClaudePaths.standard(home: .homeDirectory)
         paths.offsetsFile = place.offsets
         let port = options.dev ? AppConfig.devPort : config.port

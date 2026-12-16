@@ -34,21 +34,31 @@ struct AppConfig: Codable, Equatable {
     var retired: [String]?
 
     /// The saved config. Without one, a new config with a fresh 256-bit token, saved first.
-    static func load(from file: URL) throws -> AppConfig {
-        if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(AppConfig.self, from: data) {
-            return saved
+    /// A dev run always listens on the dev port, and its config says so, so `halo --dev` and the tap reach it.
+    static func load(from file: URL, dev: Bool = false) throws -> AppConfig {
+        let wanted = dev ? devPort : nil
+        guard let data = try? Data(contentsOf: file), var saved = try? JSONDecoder().decode(AppConfig.self, from: data) else {
+            let fresh = AppConfig(port: wanted ?? port, token: newToken())
+            try fresh.save(to: file)
+            return fresh
         }
-        let fresh = AppConfig(port: port, token: newToken())
-        try fresh.save(to: file)
-        return fresh
+        guard let wanted, saved.port != wanted else { return saved }
+        saved.port = wanted
+        try saved.save(to: file)
+        return saved
     }
 
+    /// Writes the port, the token and the retired tokens. The provider's keys in the same file stay:
+    /// the saved status line command and the saved notification keys.
     func save(to file: URL) throws {
         let folder = file.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let written = FileManager.default.createFile(atPath: file.path, contents: try encoder.encode(self), attributes: [.posixPermissions: 0o600])
+        var fields = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
+        fields["port"] = Int(port)
+        fields["token"] = token
+        fields["retired"] = retired
+        let data = try JSONSerialization.data(withJSONObject: fields, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        let written = FileManager.default.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600])
         guard written else { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: file.path]) }
     }
 

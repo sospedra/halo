@@ -72,6 +72,8 @@ public struct OnboardingSystem {
     public var steps: @MainActor () async -> [String: SetupStep]
     /// Shows the sessions that stay read-only until they restart.
     public var showReadOnly: @MainActor ([NodeID]) -> Void
+    /// Step 7 offers to link the halo command into ~/.local/bin. Nil leaves the offer out.
+    public var commandLink: CommandLinkOffer?
 
     public init(
         ask: @escaping @MainActor (OnboardingAsk) async -> OnboardingGrant,

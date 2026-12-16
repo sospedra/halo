@@ -21,6 +21,8 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
     @ObservationIgnored public var send: @MainActor (Intent) -> Void
     /// The buttons the app runs itself, such as Open the data folder.
     @ObservationIgnored public var perform: @MainActor (SettingButton) -> Void = { _ in }
+    /// Advanced › Command line: the link of the halo command into ~/.local/bin. Nil hides the row.
+    @ObservationIgnored public var commandLink: CommandLinkOffer?
     /// The moment a button is pressed. Tests pass a fixed one.
     @ObservationIgnored public var clock: @MainActor () -> Date = { Date() }
 
