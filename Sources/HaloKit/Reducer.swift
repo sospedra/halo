@@ -39,6 +39,13 @@ enum Patch {
         patch.colors = updates(old.colors, new.colors)
         patch.providers = updates(old.providers, new.providers)
         patch.notices = updates(old.notices, new.notices)
+        patch.core = old.core == new.core ? nil : new.core
+        patch.setup = updates(old.setup, new.setup)
+        patch.setupReasons = updates(old.setupReasons, new.setupReasons)
+        patch.sends = changed(old.sends, new.sends).sorted { $0.id.raw < $1.id.raw }
+        patch.removedSends = gone(old.sends, new.sends).sorted { $0.raw < $1.raw }
+        patch.settings = updates(old.settings, new.settings)
+        patch.muted = old.muted == new.muted ? nil : new.muted
         return patch
     }
 
@@ -77,6 +84,12 @@ enum Patch {
         result.colors = world.colors
         result.providers = world.providers
         result.notices = world.notices
+        result.core = world.core
+        result.setup = world.setup
+        result.setupReasons = world.setupReasons
+        result.sends = world.sends.values.sorted { $0.id.raw < $1.id.raw }
+        result.settings = world.settings
+        result.muted = world.muted
         return result
     }
 }

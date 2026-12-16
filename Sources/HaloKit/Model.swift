@@ -63,6 +63,7 @@ public struct Facts: Codable, Sendable, Equatable {
     public var exit: Int32?            // processes
     public var path: String?           // artifacts
     public var calls: Int = 0          // connections
+    public var terminal: TerminalRef?  // the terminal tab the session runs in. focusTerminal brings it to the front
 
     public init() {}
 }
@@ -79,6 +80,7 @@ public struct Edge: Identifiable, Codable, Sendable, Equatable {
     public var state: StatePath        // talks edges run the Message chart. Others stay "steady"
     public var note: String?           // last message summary, or "resumed", "fork", "cleared"
     public var hash: String?           // the message in flight. Chart 6 delivers it on a messageReceived with this hash
+    public var beats: [Date] = []      // the times of the newest 64 events within the hour. volume is their count
 
     public init(from: NodeID, to: NodeID, kind: EdgeKind, last: Date, state: StatePath = "steady") {
         self.id = EdgeID(from: from, to: to, kind: kind)
@@ -103,6 +105,7 @@ public struct World: Codable, Sendable, Equatable {
     public var notices: [ProviderID: StatePath] = [:] // who owns notifications, per provider
     public var core: StatePath = ""                  // chart 10
     public var setup: [String: StatePath] = [:]      // chart 13, keyed "<provider>/<step id>"
+    public var setupReasons: [String: String] = [:]  // why a setup step failed, by the same key
     public var sends: [EventID: ChatSend] = [:]      // chart 11, one per composer message
     public var settings: [String: SettingValue] = [:] // the values of the settings table that charts read
     public var muted: Set<MuteTarget> = []           // nodes and projects with no notice
@@ -325,6 +328,7 @@ extension Facts {
         exit = try keys.optional(.exit)
         path = try keys.optional(.path)
         calls = try keys.value(.calls, or: 0)
+        terminal = try keys.optional(.terminal)
     }
 }
 
@@ -340,6 +344,7 @@ extension Edge {
         state = try keys.value(.state, or: "steady")
         note = try keys.optional(.note)
         hash = try keys.optional(.hash)
+        beats = try keys.value(.beats, or: [])
     }
 }
 
@@ -356,6 +361,7 @@ extension World {
         notices = try keys.value(.notices, or: [:])
         core = try keys.value(.core, or: "")
         setup = try keys.value(.setup, or: [:])
+        setupReasons = try keys.value(.setupReasons, or: [:])
         sends = try keys.value(.sends, or: [:])
         settings = try keys.value(.settings, or: [:])
         muted = try keys.value(.muted, or: [])

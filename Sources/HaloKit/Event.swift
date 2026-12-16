@@ -45,7 +45,7 @@ public enum EventKind: Codable, Sendable, Equatable {
     case intent(Intent, from: SurfaceID)
     case timer(TimerID)
     case commandEnded(Command, CommandResult)  // what a provider answered to a command
-    case lifecycle(Lifecycle)                // launched, setupApplied, setupFailed, loaded, caughtUp, quitRequested, drained
+    case lifecycle(Lifecycle)                // launched, setupApplied, setupFailed, setupListed, loaded, caughtUp, quitRequested, drained
     // Forward compatibility: stored, shown in the debug view, ignored by every chart
     case unknown(name: String, payload: Data)
 }
@@ -58,10 +58,11 @@ public struct ToolCall: Codable, Sendable, Equatable {
     public var server: String?         // set when the call goes through a connection
     public var paths: [String] = []    // files read or written
     public var by: NodeID?             // the subagent that made it
+    public var lines: LineChange?      // the lines a write call adds and removes, from the tool input. Chart 5 reads it
 
     public init(
         id: ToolCallID, tool: String, verb: ToolVerb, summary: String,
-        server: String? = nil, paths: [String] = [], by: NodeID? = nil
+        server: String? = nil, paths: [String] = [], by: NodeID? = nil, lines: LineChange? = nil
     ) {
         self.id = id
         self.tool = tool
@@ -70,11 +71,16 @@ public struct ToolCall: Codable, Sendable, Equatable {
         self.server = server
         self.paths = paths
         self.by = by
+        self.lines = lines
     }
 }
 
 public enum Reading: Codable, Sendable, Equatable {
-    case name(String), model(String), folder(String), branch(String?), review(Review?)
+    case name(String)                  // the name the person set
+    case agentName(String)             // the agent's current name for the session
+    case title(String)                 // the title the agent generated
+    case pid(Int32)
+    case model(String), folder(String), branch(String?), review(Review?)
     case tokens(TokenCount), context(Double), cost(Decimal)
     case tasks(TaskProgress), lines(LineChange)
     case ports([UInt16]), compacting(Bool), terminal(TerminalRef)
@@ -103,12 +109,14 @@ public struct NodeSeed: Codable, Sendable, Equatable {
 /// What the Namer picks a name from. It takes the first that exists, in this order.
 public struct NameHints: Codable, Sendable, Hashable {
     public var chosen: String?         // the name the person set
-    public var title: String?          // the agent's own title for the session
+    public var agent: String?          // the agent's current name for the session
+    public var title: String?          // the title the agent generated for the session
     public var prompt: String?         // the first prompt, as one line
     public var folder: String?         // the folder name
 
-    public init(chosen: String? = nil, title: String? = nil, prompt: String? = nil, folder: String? = nil) {
+    public init(chosen: String? = nil, agent: String? = nil, title: String? = nil, prompt: String? = nil, folder: String? = nil) {
         self.chosen = chosen
+        self.agent = agent
         self.title = title
         self.prompt = prompt
         self.folder = folder
@@ -179,6 +187,7 @@ public enum Lifecycle: Codable, Sendable, Equatable {
     case launched
     case setupApplied(step: String)    // SetupStep.id
     case setupFailed(step: String, reason: String)
+    case setupListed(step: String)     // a provider still lists this step in setupSteps(). Chart 13 starts or resets it
     case loaded
     case caughtUp
     case quitRequested

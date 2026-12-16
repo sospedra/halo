@@ -5,7 +5,8 @@ import XCTest
 final class NamerTests: XCTestCase {
     func test_namerTakesTheFirstHintThatExists() {
         let rows: [(NameHints, String)] = [
-            (NameHints(chosen: "auth", title: "auth-statechart", prompt: "model the flow", folder: "lantern"), "auth"),
+            (NameHints(chosen: "auth", agent: "auth-flow", title: "auth-statechart", prompt: "model the flow", folder: "lantern"), "auth"),
+            (NameHints(agent: "auth-flow", title: "auth-statechart", prompt: "model the flow"), "auth-flow"),
             (NameHints(title: "halo-core", prompt: "build the gauge", folder: "halo"), "halo-core"),
             (NameHints(prompt: "build the gauge for the usage capsule", folder: "halo"), "build-gauge-usage"),
             (NameHints(prompt: "Fix it!", folder: "halo"), "fix"),

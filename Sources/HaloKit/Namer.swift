@@ -2,8 +2,9 @@ import Foundation
 
 /// Names an agent node from its hints. A pure function.
 public enum Namer {
-    /// The first hint that exists: the name the person set, the agent's own name or title, a slug of the first
-    /// prompt, the folder name. A name already taken in the project gets the first free suffix, such as "web-perf-2".
+    /// The first hint that exists (decision 9.9): the name the person set, the agent's current name, the title the
+    /// agent generated, a slug of the first prompt, the folder name.
+    /// A name already taken in the project gets the first free suffix, such as "web-perf-2".
     public static func name(_ hints: NameHints, taken: Set<String> = []) -> String {
         unique(pick(hints) ?? "session", taken)
     }
@@ -18,7 +19,7 @@ public enum Namer {
     }
 
     static func pick(_ hints: NameHints) -> String? {
-        let candidates = [hints.chosen, hints.title, hints.prompt.flatMap(slug), hints.folder.map(lastComponent)]
+        let candidates = [hints.chosen, hints.agent, hints.title, hints.prompt.flatMap(slug), hints.folder.map(lastComponent)]
         return candidates.lazy.compactMap { $0.map(tidy) }.first { !$0.isEmpty }
     }
 

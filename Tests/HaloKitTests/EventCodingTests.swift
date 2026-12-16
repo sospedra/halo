@@ -45,3 +45,33 @@ final class EventCodingTests: XCTestCase {
         XCTAssertNil(node.owner)
     }
 }
+
+extension EventCodingTests {
+    /// Contract C-1 adds fields with defaults. JSON written before them still decodes.
+    func test_contractAdditionsDecodeFromOlderJSON() throws {
+        let decoder = HaloJSON.decoder()
+        let edge = try decoder.decode(Edge.self, from: Data(#"{"from": "a", "to": "b", "kind": "talks", "volume": 2}"#.utf8))
+        XCTAssertEqual(edge.beats, [])
+        let patch = try decoder.decode(WorldPatch.self, from: Data(#"{"at": "2026-12-15T14:00:00.000Z"}"#.utf8))
+        XCTAssertNil(patch.core)
+        XCTAssertEqual(patch.sends, [])
+        let world = try decoder.decode(World.self, from: Data(#"{"at": "2026-12-15T14:00:00.000Z"}"#.utf8))
+        XCTAssertEqual(world.setupReasons, [:])
+        let call = try decoder.decode(ToolCall.self, from: Data(#"{"id": "t", "tool": "Bash", "verb": "run", "summary": "ls", "paths": []}"#.utf8))
+        XCTAssertNil(call.lines)
+        let hints = try decoder.decode(NameHints.self, from: Data(#"{"title": "x"}"#.utf8))
+        XCTAssertNil(hints.agent)
+        XCTAssertNil(try decoder.decode(Facts.self, from: Data("{}".utf8)).terminal)
+    }
+
+    func test_patchRoundTripsWithTheNewHomes() throws {
+        var patch = WorldPatch(at: moment)
+        patch.core = "live"
+        patch.setup = ["claude-code/hooks": "applied"]
+        patch.removedSends = [EventID("i1")]
+        patch.settings = ["notifications.owner": .text("halo")]
+        patch.muted = [.project(ProjectID("/Users/dev/code/halo"))]
+        let data = try HaloJSON.encoder().encode(patch)
+        XCTAssertEqual(try HaloJSON.decoder().decode(WorldPatch.self, from: data), patch)
+    }
+}

@@ -34,8 +34,8 @@ enum Kit {
     }
 
     static func call(_ id: String, _ tool: String = "Bash", _ verb: ToolVerb = .run, _ summary: String = "swift build",
-                     server: String? = nil, paths: [String] = [], by: NodeID? = nil) -> ToolCall {
-        ToolCall(id: ToolCallID(id), tool: tool, verb: verb, summary: summary, server: server, paths: paths, by: by)
+                     server: String? = nil, paths: [String] = [], by: NodeID? = nil, lines: LineChange? = nil) -> ToolCall {
+        ToolCall(id: ToolCallID(id), tool: tool, verb: verb, summary: summary, server: server, paths: paths, by: by, lines: lines)
     }
 
     static func intent(_ intent: Intent, at seconds: TimeInterval = 0, id: String = "i1", subject: NodeID = s1) -> Event {

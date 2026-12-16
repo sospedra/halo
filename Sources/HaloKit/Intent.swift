@@ -128,6 +128,39 @@ public struct WorldPatch: Codable, Sendable, Equatable {
     public var providers: [ProviderID: StatePath] = [:]
     public var notices: [ProviderID: StatePath] = [:]
     public var hints: [PermissionID: String] = [:]      // a passing hint, such as: this command needs a click
+    public var core: StatePath? = nil                   // chart 10, when it changed
+    public var setup: [String: StatePath] = [:]         // chart 13 states that changed
+    public var setupReasons: [String: String] = [:]     // setup failure reasons that changed
+    public var sends: [ChatSend] = []                   // chart 11 messages added or changed
+    public var removedSends: [EventID] = []
+    public var settings: [String: SettingValue] = [:]   // settings that changed
+    public var muted: Set<MuteTarget>? = nil            // every muted node and project, when the set changed
 
     public init(at: Date) { self.at = at }
+}
+
+extension WorldPatch {
+    /// A missing key takes its default, so a patch from an older build still decodes.
+    public init(from decoder: any Decoder) throws {
+        let keys = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(at: try keys.decode(Date.self, forKey: .at))
+        nodes = try keys.value(.nodes, or: [])
+        edges = try keys.value(.edges, or: [])
+        permissions = try keys.value(.permissions, or: [])
+        removedNodes = try keys.value(.removedNodes, or: [])
+        removedEdges = try keys.value(.removedEdges, or: [])
+        removedPermissions = try keys.value(.removedPermissions, or: [])
+        usage = try keys.optional(.usage)
+        colors = try keys.value(.colors, or: [:])
+        providers = try keys.value(.providers, or: [:])
+        notices = try keys.value(.notices, or: [:])
+        hints = try keys.value(.hints, or: [:])
+        core = try keys.optional(.core)
+        setup = try keys.value(.setup, or: [:])
+        setupReasons = try keys.value(.setupReasons, or: [:])
+        sends = try keys.value(.sends, or: [])
+        removedSends = try keys.value(.removedSends, or: [])
+        settings = try keys.value(.settings, or: [:])
+        muted = try keys.optional(.muted)
+    }
 }

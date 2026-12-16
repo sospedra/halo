@@ -101,7 +101,7 @@ enum Derive {
         guard var node = scope.world.nodes[event.subject] else { return [] }
         Facts.apply(reading, to: &node)
         scope.world.nodes[event.subject] = node
-        if case .name = reading { Names.rename(event.subject, &scope.world) }
+        if reading.names { Names.rename(event.subject, &scope.world) }
         return Router.run(Target.node(event.subject, in: scope.world), event, &scope)
     }
 
@@ -142,7 +142,7 @@ enum Intents {
             return provider(of: project, scope.world).map { [.command($0, .start(project, prompt: prompt, name: name))] } ?? []
         case .resume(let node, let prompt): return command(node, .resume(node, prompt: prompt), scope.world)
         case .interrupt(let node): return command(node, .interrupt(node), scope.world)
-        case .focusTerminal: return []
+        case .focusTerminal(let node): return scope.world.nodes[node]?.facts.terminal.map { [.focus($0)] } ?? []
         case .rename(let node, let name):
             scope.world.nodes[node]?.hints.chosen = name
             Names.rename(node, &scope.world)
@@ -212,6 +212,7 @@ extension NameHints {
     /// Later hints win, except the first prompt, which stays.
     mutating func merge(_ newer: NameHints) {
         chosen = newer.chosen ?? chosen
+        agent = newer.agent ?? agent
         title = newer.title ?? title
         prompt = prompt ?? newer.prompt
         folder = newer.folder ?? folder
@@ -219,10 +220,13 @@ extension NameHints {
 }
 
 extension Facts {
-    /// Where each reading lands. A terminal reading has no field in `Facts` yet, so it lands nowhere.
+    /// Where each reading lands. The three names are hints: the Namer picks among them.
     static func apply(_ reading: Reading, to node: inout Node) {
         switch reading {
-        case .name(let name): node.hints.title = name
+        case .name(let name): node.hints.chosen = name
+        case .agentName(let name): node.hints.agent = name
+        case .title(let title): node.hints.title = title
+        case .pid(let pid): node.facts.pid = pid
         case .model(let model): node.facts.model = model
         case .folder(let folder): node.facts.folder = folder
         case .branch(let branch): node.facts.branch = branch
@@ -234,7 +238,16 @@ extension Facts {
         case .lines(let lines): node.facts.lines = lines
         case .ports(let ports): node.facts.ports = ports
         case .compacting(let on): if on { node.flags.insert(.compacting) } else { node.flags.remove(.compacting) }
-        case .terminal: break
+        case .terminal(let terminal): node.facts.terminal = terminal
+        }
+    }
+}
+
+extension Reading {
+    var names: Bool {
+        switch self {
+        case .name, .agentName, .title: true
+        default: false
         }
     }
 }
