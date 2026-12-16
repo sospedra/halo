@@ -49,15 +49,17 @@ final class FallbackTests: XCTestCase {
         }
         await harness.stop()
 
+        // The provider's own events, without any estimate it made itself.
+        let provided = harness.events.filter { !$0.id.raw.contains("/estimate.") }
         var fallbacks = ReadingFallbacks()
-        let passed = fallbacks.pass(harness.events)
+        let passed = fallbacks.pass(provided)
 
         // Context: input and cache tokens of the last message over Haiku 5.5's window of 1,000,000.
         XCTAssertEqual(last(passed, "context", on: Self.node), .context(Double(2 + 35_870 + 391) / 1_000_000))
         // Cost: two messages at 0.1, 0.5, 0.01 and 0.125 dollars per million tokens.
         let message = Decimal(string: "0.000497275")!
         XCTAssertEqual(last(passed, "cost", on: Self.node), .cost(message * 2))
-        XCTAssertEqual(Array(passed.filter { !$0.id.raw.contains("/estimate.") }.map(\.id)), harness.events.map(\.id))
+        XCTAssertEqual(passed.filter { !$0.id.raw.contains("/estimate.") }.map(\.id), provided.map(\.id))
     }
 
     func test_C8_tapReadingsStopTheEstimates() throws {
