@@ -62,6 +62,13 @@ enum When {
         return step != nil
     }
 
+    static func newSession(_ open: Bool) -> UIGuard {
+        { _, event in
+            guard case .newSession(let opens) = event else { return false }
+            return opens == open
+        }
+    }
+
     static let removesInspected: UIGuard = { context, event in context.inspected.map(event.removedNodes.contains) ?? false }
     static let removesFocused: UIGuard = { context, event in context.focused.map(event.removedNodes.contains) ?? false }
 }

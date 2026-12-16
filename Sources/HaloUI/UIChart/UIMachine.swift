@@ -12,7 +12,7 @@ public enum UIFocus: Sendable, Equatable {
 }
 
 public enum UIOverlay: Sendable, Equatable {
-    case none, search, filter, shortcuts, quickLook
+    case none, search, filter, shortcuts, quickLook, newSession
     case onboarding(Int)
 }
 
@@ -96,6 +96,7 @@ public struct UIMachine: Sendable, Equatable {
         case "filter": .filter
         case "shortcuts": .shortcuts
         case "quickLook": .quickLook
+        case "newSession": .newSession
         case "onboarding": .onboarding(context.step ?? 1)
         default: .none
         }

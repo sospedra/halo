@@ -13,6 +13,7 @@ public enum UIEvent: ChartEvent, Sendable {
     case composer(Bool)          // the composer took the keyboard, or gave it back
     case card(PermissionID)      // a click on a permission card
     case onboarding(Int?)        // the onboarding opened at a step, or ended
+    case newSession(Bool)        // New session… opened the sheet, or a start closed it
 
     public var trigger: Trigger {
         switch self {
@@ -26,6 +27,7 @@ public enum UIEvent: ChartEvent, Sendable {
         case .composer: "composer"
         case .card: "card"
         case .onboarding: "onboarding"
+        case .newSession: "newSession"
         }
     }
 
@@ -164,7 +166,7 @@ public enum UICharts {
     ])
 
     public static let overlay = Chart<UIContext, UIEvent>(id: "ui.overlay", initial: "none", states: [
-        "none": UINode(on: ["key": Rows.overlayOpens, "onboarding": Rows.onboardingOpens]),
+        "none": UINode(on: ["key": Rows.overlayOpens, "onboarding": Rows.onboardingOpens, "newSession": Rows.newSessionOpens]),
         "search": Rows.overlay(closedBy: UIKeys.search),
         "filter": Rows.overlay(closedBy: UIKeys.filter),
         "shortcuts": Rows.overlay(closedBy: UIKeys.shortcuts),
@@ -173,6 +175,7 @@ public enum UICharts {
             UIRow(to: "onboarding", when: When.onboardingStep, run: [Act.keepStep]),
             UIRow(to: "none", run: [Act.endStep]),
         ]]),
+        "newSession": Rows.newSession,
     ])
 
     public static var regions: [Chart<UIContext, UIEvent>] { [view, time, camera, inspector, focus, overlay] }
@@ -202,20 +205,34 @@ enum Rows {
     static let focusCard = [UIRow(to: "card", run: [Act.focusCard])]
     static let focusComposer = [UIRow(to: "composer", when: When.takesComposer)]
 
-    static let overlayOpens = [
+    /// The overlays a ⌘ key opens.
+    static let commandOverlayOpens = [
         UIRow(to: "search", when: When.key(UIKeys.search)),
         UIRow(to: "filter", when: When.key(UIKeys.filter)),
         UIRow(to: "shortcuts", when: When.key(UIKeys.shortcuts)),
+    ]
+
+    static let overlayOpens = commandOverlayOpens + [
         UIRow(to: "quickLook", when: When.all(When.key(UIKeys.space), When.inGraph, When.hasFocusedNode)),
     ]
 
     static let onboardingOpens = [UIRow(to: "onboarding", when: When.onboardingStep, run: [Act.keepStep])]
+    static let newSessionOpens = [UIRow(to: "newSession", when: When.newSession(true))]
+
+    /// The new session sheet has no key of its own. Esc closes it, and so does a start the agent took.
+    /// A ⌘ key of another overlay replaces it. Space types in its fields, so it never opens Quick Look.
+    static let newSession = UINode(on: [
+        "key": [UIRow(to: "none", when: When.key(UIKeys.escape))] + commandOverlayOpens,
+        "newSession": [UIRow(to: "none", when: When.newSession(false))],
+        "onboarding": onboardingOpens,
+    ])
 
     /// An open overlay closes on esc or on its own key. Another overlay's key replaces it: one is open at a time.
     static func overlay(closedBy key: String) -> UINode {
         UINode(on: [
             "key": [UIRow(to: "none", when: When.keys([UIKeys.escape, key]))] + overlayOpens,
             "onboarding": onboardingOpens,
+            "newSession": newSessionOpens,
         ])
     }
 }

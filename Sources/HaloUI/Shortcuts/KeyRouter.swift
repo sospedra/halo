@@ -59,11 +59,14 @@ public enum KeyOutcome: Sendable, Equatable {
         return run(command)
     }
 
-    /// A command, from a key, a menu item or a toolbar button.
+    /// A command, from a key, a menu item or a toolbar button. While the new session sheet is open, K9 to K11
+    /// answer no request behind it: ⌘⌫ and ⌘↩ go to its text fields.
     @discardableResult
     public func run(_ command: KeyCommand) -> KeyOutcome {
         switch command.spec.target {
-        case .permission: return board.press(command.name, on: focus) ? .done : .unused
+        case .permission:
+            guard model.ui.overlay != .newSession else { return .unused }
+            return board.press(command.name, on: focus) ? .done : .unused
         case .copy: return copy()
         case .settings:
             actions.settings()
