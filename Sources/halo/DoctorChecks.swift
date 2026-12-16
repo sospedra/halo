@@ -125,9 +125,12 @@ enum DoctorChecks {
         return .ok("socket folders", present.map { facts.paths.display($0.url) }.joined(separator: ", ") + " readable")
     }
 
-    /// Only the provider knows when its last hook arrived, and hub.sock serves no provider health yet.
+    /// Only the provider knows when its last hook arrived. It reports it over hub.sock (decision 9.22).
     static func recentHook(_ facts: DoctorFacts) -> Finding {
-        .skip("recent hook", "needs the provider's health over hub.sock")
+        guard let check = reported("recent hook", facts) else {
+            return .skip("recent hook", unreported(facts, "no provider reports its last hook"))
+        }
+        return finding(check, named: "recent hook")
     }
 
     static func statusLine(_ facts: DoctorFacts) -> Finding {
@@ -146,9 +149,39 @@ enum DoctorChecks {
         return .ok("status line", "the tap is in place and the saved command runs")
     }
 
-    /// The app holds the permission, and hub.sock does not report it yet.
+    /// The app holds the permission. It reports it over hub.sock under "halo" (decision 9.22).
     static func notificationPermission(_ facts: DoctorFacts) -> Finding {
-        .skip("notification permission", "needs the app's own check over hub.sock")
+        guard let check = reported("notification permission", facts) else {
+            return .skip("notification permission", unreported(facts, "the app does not report it"))
+        }
+        return finding(check, named: "notification permission")
+    }
+
+    // MARK: - Reported checks
+
+    /// The checks that have their own line above. Every other reported check gets a line named after its provider.
+    static let ownLines: Set<String> = ["recent hook", "notification permission"]
+
+    /// The first check of this name, in the order of the provider ids.
+    static func reported(_ name: String, _ facts: DoctorFacts) -> Check? {
+        let lists = (facts.health ?? [:]).sorted { $0.key.raw < $1.key.raw }.map(\.value)
+        return lists.lazy.flatMap { $0 }.first { $0.name == name }
+    }
+
+    static func unreported(_ facts: DoctorFacts, _ reason: String) -> String {
+        facts.health == nil ? "Halo does not answer on hub.sock" : reason
+    }
+
+    static func finding(_ check: Check, named name: String) -> Finding {
+        check.passed ? .ok(name, check.detail) : .fail(name, check.detail, fix: check.fix ?? "halo")
+    }
+
+    /// The provider checks: each one the app and its providers report, after the checks of the doctor itself.
+    static func providers(_ facts: DoctorFacts) -> [Finding] {
+        let lists = (facts.health ?? [:]).sorted { $0.key.raw < $1.key.raw }
+        return lists.flatMap { provider, checks in
+            checks.filter { !ownLines.contains($0.name) }.map { finding($0, named: "\(provider.raw) \($0.name)") }
+        }
     }
 
     /// The auth line's token proves a message comes from the session's own side. crossSessionInbound may override it.

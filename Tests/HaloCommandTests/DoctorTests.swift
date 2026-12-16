@@ -7,14 +7,19 @@ import XCTest
 final class DoctorTests: XCTestCase {
     /// A sandbox where all three setup steps are applied and Halo runs.
     private func healthy(_ world: World? = nil) throws -> Rig {
+        try served(world).rig
+    }
+
+    /// The healthy sandbox, with the hub it serves.
+    private func served(_ world: World? = nil) throws -> (rig: Rig, hub: StubHub) {
         let rig = try Rig()
         let paths = rig.sandbox.paths
         try rig.sandbox.copy("2f/settings-applied.json", to: paths.claudeSettings)
         try rig.sandbox.copy("2f/config.json", to: paths.config)
         try rig.sandbox.installClaude()
         try FileManager.default.createDirectory(at: paths.socketFolders[0], withIntermediateDirectories: true)
-        try rig.serve(try world ?? Fixture.world("busy"))
-        return rig
+        let hub = try rig.serve(try world ?? Fixture.world("busy"))
+        return (rig, hub)
     }
 
     private func failures(_ rig: Rig) -> [String] {
@@ -27,6 +32,28 @@ final class DoctorTests: XCTestCase {
         XCTAssertEqual(rig.run("doctor"), 0)
         XCTAssertEqual(failures(rig), [])
         XCTAssertEqual(rig.captured.out.last, "8 passed, 0 failed, 2 skipped.")
+    }
+
+    /// Decision 9.22: the recent hook, the notification permission and every provider check come over hub.sock.
+    func test_doctorReportsTheFailingChecksOfTheHub() throws {
+        let (rig, hub) = try served()
+        hub.report([
+            ProviderID("claude-code"): [
+                Check(name: "hook server", passed: false, detail: "127.0.0.1:47811 is not bound", fix: "quit Halo, then run: halo"),
+                Check(name: "recent hook", passed: false, detail: "no hook came within a minute", fix: "halo setup hooks"),
+                Check(name: "hooks", passed: true, detail: "all entries in place"),
+            ],
+            ProviderID("halo"): [Check(name: "notification permission", passed: true, detail: "notifications are allowed")],
+        ])
+
+        XCTAssertEqual(rig.run("doctor"), 1)
+        XCTAssertEqual(failures(rig), [
+            "fail  recent hook: no hook came within a minute. Fix: halo setup hooks",
+            "fail  claude-code hook server: 127.0.0.1:47811 is not bound. Fix: quit Halo, then run: halo",
+        ])
+        XCTAssertTrue(rig.captured.out.contains("ok    notification permission: notifications are allowed"))
+        XCTAssertTrue(rig.captured.out.contains("ok    claude-code hooks: all entries in place"))
+        XCTAssertEqual(rig.captured.out.last, "10 passed, 2 failed, 0 skipped.")
     }
 
     func test_doctorFailsWhenAHookEntryIsRemoved() throws {

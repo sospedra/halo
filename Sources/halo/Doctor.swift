@@ -46,13 +46,14 @@ struct DoctorFacts: Sendable {
     var probe: Probe?                        // the hook server's health route
     var folders: [Folder]
     var savedCommand: RunResult?             // the saved status line command, run when the tap is in place
+    var health: [ProviderID: [Check]]?       // the checks the app and its providers report. nil when Halo does not answer
 }
 
 /// `halo doctor`: runs every check of § Doctor checks, changes nothing, exits 1 on a failure.
 enum Doctor {
     static func run(_ env: Environment) -> Int32 {
         let facts = gather(env)
-        let findings = DoctorChecks.all.map { $0(facts) }
+        let findings = DoctorChecks.all.map { $0(facts) } + DoctorChecks.providers(facts)
         findings.map(\.line).forEach(env.console.out)
         let count = { (mark: Finding.Mark) in findings.filter { $0.mark == mark }.count }
         env.console.out("\(count(.ok)) passed, \(count(.fail)) failed, \(count(.skip)) skipped.")
@@ -72,7 +73,8 @@ enum Doctor {
             version: claudeVersion(paths, env.system),
             probe: config.address.flatMap(env.system.probe),
             folders: paths.socketFolders.map(folder),
-            savedCommand: savedCommand(settings, config, env.system)
+            savedCommand: savedCommand(settings, config, env.system),
+            health: try? env.hub.health()
         )
     }
 

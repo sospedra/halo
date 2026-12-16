@@ -134,12 +134,20 @@ final class StubHub: Hub, @unchecked Sendable {
     private let lock = NSLock()
     private var sent: [Intent] = []
     private var surfaces: [SurfaceID] = []
+    private var reports: [ProviderID: [Check]] = [:]
 
     init(world: World) {
         fixed = world
     }
 
     var intents: [Intent] { lock.withLock { sent } }
+
+    /// The checks `health()` reports from now on.
+    func report(_ checks: [ProviderID: [Check]]) {
+        lock.withLock { reports = checks }
+    }
+
+    func health() async -> [ProviderID: [Check]] { lock.withLock { reports } }
     var from: [SurfaceID] { lock.withLock { surfaces } }
 
     func world() async -> World { fixed }
