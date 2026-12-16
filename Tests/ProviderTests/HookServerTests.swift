@@ -5,6 +5,9 @@ import XCTest
 
 final class HookServerTests: XCTestCase {
     func test_C1_hookAnswersWithinOneMillisecond() async throws {
+        #if DEBUG
+        throw XCTSkip("The 1 ms budget is measured in release builds only.")
+        #endif
         let harness = try ProviderHarness()
         try await harness.start()
         let http = harness.http
