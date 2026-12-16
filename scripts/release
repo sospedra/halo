@@ -1,0 +1,258 @@
+#!/bin/bash
+# Builds a Halo release in .build/release: a universal Halo.app signed with the Developer ID, notarized and stapled,
+# Halo.zip, a notarized Halo.dmg, appcast.xml for Sparkle, install.sh and checksums.txt.
+# Usage: scripts/release --local  signs with the login keychain and the files in ~/.config/halo-signing
+#        scripts/release --ci     signs with the secrets in the environment, through a temporary keychain
+# HALO_VERSION sets the version. Default: the tag in GITHUB_REF_NAME without its v, else 0.1.0.
+# HALO_SIGNING_DIR moves the local signing folder.
+# The release script prints no secret. Never run it with set -x.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="sospedra/halo"
+TEAM_ID="LL826YGHVV"
+SIGN_UPDATE="$ROOT/.build/artifacts/sparkle/Sparkle/bin/sign_update"
+SIGNING_DIR="${HALO_SIGNING_DIR:-$HOME/.config/halo-signing}"
+ARTIFACTS=(Halo.app Halo.zip Halo.dmg appcast.xml install.sh checksums.txt)
+CI_SECRETS=(DEVELOPER_ID_P12_BASE64 DEVELOPER_ID_P12_PASSWORD APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_BASE64
+  SPARKLE_ED_PRIVATE_KEY)
+WORK="$(mktemp -d)"
+KEYCHAIN=""
+SAVED_KEYCHAINS=()
+MODE=""
+VERSION=""
+BUILD=""
+IDENTITY=""
+NOTARY=()
+OUT=""
+
+step() { printf '==> %s\n' "$*"; }
+fail() {
+  printf 'release: %s\n' "$*" >&2
+  exit 1
+}
+
+cleanup() {
+  if [ -n "$KEYCHAIN" ]; then
+    security list-keychains -d user -s "${SAVED_KEYCHAINS[@]}" || true
+    security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+  fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+read_mode() {
+  case "${1:-}" in
+    --local | --ci) MODE="${1#--}" ;;
+    *) fail "usage: scripts/release --local | --ci" ;;
+  esac
+}
+
+read_version() {
+  local tag="${GITHUB_REF_NAME:-}"
+  VERSION="${HALO_VERSION:-}"
+  if [ -z "$VERSION" ] && [[ "$tag" == v* ]]; then VERSION="${tag#v}"; fi
+  VERSION="${VERSION:-0.1.0}"
+  [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "version $VERSION is not three dotted numbers, such as 1.2.0"
+  [ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" = "false" ] || fail "the clone is shallow: fetch the whole history"
+  # Sparkle compares CFBundleVersion. The commit count grows with every commit on main.
+  BUILD="$(git -C "$ROOT" rev-list --count HEAD)"
+}
+
+identity_in() { # $1: a keychain, or nothing for the search list
+  security find-identity -v -p codesigning ${1:+"$1"} |
+    awk -v team="($TEAM_ID)\"" '/"Developer ID Application: / && index($0, team) { print $2; exit }'
+}
+
+load_local_material() {
+  local key_id
+  [ -d "$SIGNING_DIR" ] || fail "no signing folder at $SIGNING_DIR"
+  key_id="$(tr -d '[:space:]' <"$SIGNING_DIR/asc-key-id.txt")"
+  NOTARY=(--key "$SIGNING_DIR/AuthKey_$key_id.p8" --key-id "$key_id"
+    --issuer "$(tr -d '[:space:]' <"$SIGNING_DIR/asc-issuer-id.txt")")
+  [ -s "$SIGNING_DIR/sparkle-ed25519-private.key" ] || fail "no Sparkle key in $SIGNING_DIR"
+  IDENTITY="$(identity_in "")"
+}
+
+save_keychain_list() {
+  local line
+  while IFS= read -r line; do
+    line="${line#*\"}"
+    SAVED_KEYCHAINS+=("${line%\"}")
+  done < <(security list-keychains -d user)
+  [ "${#SAVED_KEYCHAINS[@]}" -gt 0 ] || fail "the keychain search list is empty"
+}
+
+open_ci_keychain() {
+  local password p12="$WORK/developer-id.p12"
+  password="$(uuidgen)"
+  save_keychain_list
+  KEYCHAIN="$WORK/halo-release.keychain-db"
+  security create-keychain -p "$password" "$KEYCHAIN"
+  security set-keychain-settings -lut 7200 "$KEYCHAIN"
+  security unlock-keychain -p "$password" "$KEYCHAIN"
+  printf '%s' "$DEVELOPER_ID_P12_BASE64" | base64 --decode >"$p12"
+  security import "$p12" -k "$KEYCHAIN" -f pkcs12 -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign >/dev/null
+  rm -f "$p12"
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$KEYCHAIN" >/dev/null
+  security list-keychains -d user -s "$KEYCHAIN" "${SAVED_KEYCHAINS[@]}"
+}
+
+load_ci_material() {
+  local name missing=()
+  for name in "${CI_SECRETS[@]}"; do
+    [ -n "${!name:-}" ] || missing+=("$name")
+  done
+  [ "${#missing[@]}" -eq 0 ] || fail "missing environment variables: ${missing[*]}"
+  [ "$APPLE_TEAM_ID" = "$TEAM_ID" ] || fail "APPLE_TEAM_ID is not $TEAM_ID, the team install.sh trusts"
+  printf '%s' "$ASC_KEY_P8_BASE64" | base64 --decode >"$WORK/AuthKey.p8"
+  NOTARY=(--key "$WORK/AuthKey.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
+  open_ci_keychain
+  IDENTITY="$(identity_in "$KEYCHAIN")"
+}
+
+sparkle_key() {
+  if [ "$MODE" = "ci" ]; then
+    printf '%s' "$SPARKLE_ED_PRIVATE_KEY"
+    return
+  fi
+  cat "$SIGNING_DIR/sparkle-ed25519-private.key"
+}
+
+load_material() {
+  step "load the $MODE signing material"
+  if [ "$MODE" = "ci" ]; then load_ci_material; else load_local_material; fi
+  [ -n "$IDENTITY" ] || fail "no Developer ID Application identity of team $TEAM_ID"
+}
+
+# SwiftPM owns .build/release and points it at its release products, so the artifacts sit beside them.
+clear_artifacts() {
+  local name
+  [ -d "$ROOT/.build/release" ] || return 0
+  for name in "${ARTIFACTS[@]}"; do rm -rf "${ROOT:?}/.build/release/$name"; done
+}
+
+assemble() {
+  step "build and sign Halo $VERSION ($BUILD) for arm64 and x86_64"
+  HALO_VERSION="$VERSION" HALO_BUILD="$BUILD" "$ROOT/scripts/bundle-app" --release --universal --sign "$IDENTITY"
+  OUT="$ROOT/.build/release"
+  [ -d "$OUT" ] || fail "SwiftPM made no .build/release folder"
+  mv "$ROOT/.build/Halo.app" "$OUT/Halo.app"
+}
+
+notarize() { # $1: a zip or a disk image
+  local result="$WORK/notary.json" status id
+  step "notarize $(basename "$1")"
+  xcrun notarytool submit "$1" "${NOTARY[@]}" --wait --timeout 1h --output-format json >"$result" || true
+  status="$(plutil -extract status raw -o - "$result" 2>/dev/null || echo "no answer")"
+  [ "$status" = "Accepted" ] && return 0
+  id="$(plutil -extract id raw -o - "$result" 2>/dev/null || true)"
+  if [ -n "$id" ]; then xcrun notarytool log "$id" "${NOTARY[@]}" >&2 || true; fi
+  fail "notarization of $(basename "$1") ended with: $status"
+}
+
+staple() { # $1: an app or a disk image
+  xcrun stapler staple "$1" >/dev/null
+  xcrun stapler validate "$1" >/dev/null
+}
+
+notarize_app() {
+  ditto -c -k --keepParent "$OUT/Halo.app" "$WORK/Halo-notarize.zip"
+  notarize "$WORK/Halo-notarize.zip"
+  staple "$OUT/Halo.app"
+}
+
+retry() { # $1: attempts, then the command
+  local attempts="$1" n
+  shift
+  for ((n = 1; n < attempts; n++)); do
+    "$@" && return 0
+    sleep 5
+  done
+  "$@"
+}
+
+make_archives() {
+  local stage="$WORK/dmg"
+  step "zip Halo.app and make Halo.dmg"
+  ditto -c -k --sequesterRsrc --keepParent "$OUT/Halo.app" "$OUT/Halo.zip"
+  mkdir -p "$stage"
+  ditto "$OUT/Halo.app" "$stage/Halo.app"
+  ln -s /Applications "$stage/Applications"
+  # hdiutil fails now and then with "Resource busy" on build machines.
+  retry 3 hdiutil create -quiet -volname Halo -srcfolder "$stage" -format UDZO -ov "$OUT/Halo.dmg"
+  codesign --force --timestamp --sign "$IDENTITY" "$OUT/Halo.dmg"
+  notarize "$OUT/Halo.dmg"
+  staple "$OUT/Halo.dmg"
+}
+
+sign_update_archive() {
+  local signature
+  step "sign Halo.zip for Sparkle"
+  [ -x "$SIGN_UPDATE" ] || fail "no sign_update at $SIGN_UPDATE"
+  signature="$(sparkle_key | "$SIGN_UPDATE" --ed-key-file - -p "$OUT/Halo.zip")"
+  xcrun swiftc -O -o "$WORK/verify-update" "$ROOT/scripts/verify-update.swift"
+  "$WORK/verify-update" "$OUT/Halo.app" "$OUT/Halo.zip" "$signature"
+  write_appcast "$signature" "$(stat -f %z "$OUT/Halo.zip")"
+}
+
+write_appcast() { # $1: the EdDSA signature, $2: the length of Halo.zip
+  local tag="v$VERSION"
+  cat >"$OUT/appcast.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Halo</title>
+    <link>https://github.com/$REPO</link>
+    <description>Updates of Halo</description>
+    <language>en</language>
+    <item>
+      <title>Halo $VERSION</title>
+      <link>https://github.com/$REPO/releases/tag/$tag</link>
+      <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+      <sparkle:version>$BUILD</sparkle:version>
+      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/$REPO/releases/download/$tag/Halo.zip" length="$2" type="application/octet-stream" sparkle:edSignature="$1"/>
+    </item>
+  </channel>
+</rss>
+XML
+  xmllint --noout "$OUT/appcast.xml"
+}
+
+write_checksums() {
+  step "write checksums.txt"
+  cp "$ROOT/install.sh" "$OUT/install.sh"
+  (cd "$OUT" && shasum -a 256 Halo.zip Halo.dmg appcast.xml install.sh) >"$OUT/checksums.txt"
+}
+
+check_release() {
+  local archs
+  step "check the release"
+  archs="$(lipo -archs "$OUT/Halo.app/Contents/MacOS/Halo")"
+  [[ "$archs" == *x86_64* && "$archs" == *arm64* ]] || fail "Halo is built for $archs, not for arm64 and x86_64"
+  codesign --verify --deep --strict "$OUT/Halo.app"
+  spctl --assess --type execute "$OUT/Halo.app"
+  spctl --assess --type open --context context:primary-signature "$OUT/Halo.dmg"
+  xcrun stapler validate "$OUT/Halo.app" >/dev/null
+  xcrun stapler validate "$OUT/Halo.dmg" >/dev/null
+  (cd "$OUT" && shasum -a 256 -c checksums.txt)
+}
+
+main() {
+  read_mode "$@"
+  read_version
+  load_material
+  clear_artifacts
+  assemble
+  notarize_app
+  make_archives
+  sign_update_archive
+  write_checksums
+  check_release
+  step "Halo $VERSION ($BUILD) is in .build/release"
+  echo "RELEASE_OK $VERSION"
+}
+
+main "$@"
