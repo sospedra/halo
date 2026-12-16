@@ -154,4 +154,10 @@ import SpriteKit
     public var pose: CameraPose { rig.pose }
     /// How many color fields draw.
     public var fieldCount: Int { fields.count }
+    /// The lines of a project's label: its name, and the branch all its sessions share.
+    public func projectLabel(_ project: ProjectID) -> [CaptionLine] {
+        projectLabels().first { $0.project == project }?.lines ?? []
+    }
+    /// The glow opacity of a node now, with its breath and a delivered message's rise.
+    public func glow(of id: NodeID) -> Double? { sprites[id].map(\.glowAlpha) }
 }

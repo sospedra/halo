@@ -76,6 +76,8 @@ import SpriteKit
         updateGlow(breath: 1)
     }
 
+    var glowAlpha: Double { glow.isHidden ? 0 : Double(glow.alpha) }
+
     /// Sets the glow opacity. `breath` scales it while the needs-you glow breathes.
     func updateGlow(breath: Double) {
         guard let drawing else { return }

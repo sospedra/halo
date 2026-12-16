@@ -48,7 +48,8 @@ public final class GraphSKView: SKView {
 
     required init?(coder: NSCoder) { nil }
 
-    func host(_ scene: GraphScene) {
+    /// Shows a scene and pauses whenever its gate closes.
+    public func host(_ scene: GraphScene) {
         scene.gate.onChange = { [weak self] open in self?.isPaused = !open }
         scene.scaleMode = .resizeFill
         presentScene(scene)
