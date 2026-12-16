@@ -14,7 +14,13 @@ import SpriteKit
     /// Patches applied, and frames drawn.
     public private(set) var patchCount = 0
     public internal(set) var frameCount = 0
-    public var focused: NodeID? { didSet { if focused != oldValue { redraw(changed: true) } } }
+    public var focused: NodeID? {
+        didSet {
+            guard focused != oldValue else { return }
+            redraw(changed: true)
+            accessibility.focusChanged(self)
+        }
+    }
     /// The project filter: every other project draws at 25%. Nil shows every project in full.
     public var projectFilter: ProjectID? { didSet { if projectFilter != oldValue { redraw(changed: true) } } }
     public internal(set) var hovered: NodeID?
@@ -23,6 +29,8 @@ import SpriteKit
     public var onHover: ((NodeID?) -> Void)?
     public var onReference: ((NodeID) -> Void)?
     public var onMenu: ((NodeID, NSEvent) -> Void)?
+    /// VoiceOver's elements and rotors, announcements, and the display settings the graph follows.
+    public let accessibility = GraphAccessibility()
 
     let store: TextureStore
     let footprints = FootprintMaker()
@@ -87,6 +95,7 @@ import SpriteKit
         let previous = world
         world = next
         receivedAt = wallClock()
+        accessibility.worldChanged(self, from: previous)
         redraw(changed: true, previous: previous)
     }
 

@@ -61,6 +61,7 @@ public final class GraphSKView: SKView {
         guard let window, let scene = scene as? GraphScene else { return }
         scene.textureScale = window.backingScaleFactor
         preferredFramesPerSecond = window.screen?.maximumFramesPerSecond ?? 60
+        scene.accessibility.hosted(scene)
     }
 
     public override func updateTrackingAreas() {

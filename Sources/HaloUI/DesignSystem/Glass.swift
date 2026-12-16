@@ -28,9 +28,9 @@ public struct HaloGlassGroup<Content: View>: View {
 public enum GlassDrawing: Sendable, Equatable {
     case liquid, blur, opaque
 
-    /// The drawing for this system and setting.
-    public static func current(reduceTransparency: Bool) -> GlassDrawing {
-        if reduceTransparency { return .opaque }
+    /// The drawing for this system and setting. Increase Contrast draws glass opaque too.
+    public static func current(reduceTransparency: Bool, increaseContrast: Bool = false) -> GlassDrawing {
+        if reduceTransparency || increaseContrast { return .opaque }
         if #available(macOS 26, *) { return .liquid }
         return .blur
     }
@@ -39,9 +39,10 @@ public enum GlassDrawing: Sendable, Equatable {
 struct HaloGlass<S: InsettableShape>: ViewModifier {
     let shape: S
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        switch GlassDrawing.current(reduceTransparency: reduceTransparency) {
+        switch GlassDrawing.current(reduceTransparency: reduceTransparency, increaseContrast: contrast == .increased) {
         case .opaque: content.background(opaque)
         case .blur: content.background(blur)
         case .liquid: liquid(content)

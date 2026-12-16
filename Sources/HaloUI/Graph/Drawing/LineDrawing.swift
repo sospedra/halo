@@ -32,6 +32,7 @@ public struct LineDrawing: Sendable, Hashable {
         var drawing = base(edge, context)
         if look == .refused || look == .undelivered { drawing.fail() }
         if context.dims(edge) { drawing.opacity *= Metrics.filteredOpacity }
+        AccessDrawing.decorate(&drawing, options: context.options)
         return drawing
     }
 

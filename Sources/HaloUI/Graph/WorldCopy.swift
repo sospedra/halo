@@ -16,6 +16,7 @@ extension World {
         next.colors.merge(patch.colors) { _, new in new }
         next.providers.merge(patch.providers) { _, new in new }
         next.notices.merge(patch.notices) { _, new in new }
+        next.settings.merge(patch.settings) { _, new in new }
         return next
     }
 }

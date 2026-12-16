@@ -52,7 +52,9 @@ import SpriteKit
         let members: [NodeID]
     }
 
-    private var labels: [ProjectID: (label: Label, node: SKNode)] = [:]
+    private(set) var labels: [ProjectID: (label: Label, node: SKNode)] = [:]
+    /// The space between the label and the top of its cluster.
+    static let lift: CGFloat = 14
 
     func show(_ next: [Label], store: TextureStore) {
         let keep = Set(next.map(\.project))

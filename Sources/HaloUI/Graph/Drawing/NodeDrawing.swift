@@ -72,6 +72,10 @@ public struct NodeDrawing: Sendable, Hashable {
     public var fresh = false
     /// The node moves on its own: the spectrum turns, the glow breathes, process bars run.
     public var animates = false
+    /// The focus ring's radius: 2 pt in accent at R + 6. nil when the node has no focus.
+    public var focusRing: Double?
+    /// The symbol on the state dot, with symbols on or Differentiate Without Color.
+    public var symbol: StateSymbol?
 
     public init(shape: Shape, radius: Double) {
         self.shape = shape
@@ -96,6 +100,7 @@ extension NodeDrawing {
         case .artifact: drawing = ShapeDrawing.artifact(node, look, context)
         }
         if look == .gone { drawing.bodyOpacity = ShapeMetrics.goneOpacity }
+        AccessDrawing.decorate(&drawing, focused: context.focused == node.id, options: context.options)
         return drawing
     }
 }

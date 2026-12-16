@@ -14,14 +14,19 @@ public struct GraphOptions: Sendable, Equatable {
     public var textSize: CGFloat = 1
     /// Names curve under the ring, or sit straight under the node.
     public var curvedNames = true
+    /// The Show state with symbols setting. Differentiate Without Color forces the symbols on.
+    public var stateSymbols = true
+    public var differentiateWithoutColor = false
+    /// Reduce Transparency: a flat sky with no color fields.
+    public var reduceTransparency = false
+    /// Increase Contrast: white text, lines 1.5 times their width, a flat sky in sky.base.
+    public var increaseContrast = false
 
     public init() {}
 
     /// The options of the system settings of this Mac.
     @MainActor public static var system: GraphOptions {
-        var options = GraphOptions()
-        options.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        return options
+        GraphOptions().following(SystemDisplay.current())
     }
 }
 

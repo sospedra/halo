@@ -23,7 +23,7 @@ struct Sized {
 
     init(scale: CGFloat) { self.scale = scale }
 
-    private func cached(_ key: AnyHashable, _ make: () -> Sized?) -> Sized? {
+    func cached(_ key: AnyHashable, _ make: () -> Sized?) -> Sized? {
         if let hit = cache[key] { return hit }
         guard let made = make() else { return nil }
         if cache.count >= Self.limit { cache.removeAll() }
@@ -31,14 +31,14 @@ struct Sized {
         return made
     }
 
-    private func sized(_ image: CGImage?, _ size: CGSize) -> Sized? {
+    func sized(_ image: CGImage?, _ size: CGSize) -> Sized? {
         guard let image else { return nil }
         let texture = SKTexture(cgImage: image)
         texture.filteringMode = .linear
         return Sized(texture: texture, size: size)
     }
 
-    private func sized(_ image: CGImage?, scale: CGFloat) -> Sized? {
+    func sized(_ image: CGImage?, scale: CGFloat) -> Sized? {
         guard let image else { return nil }
         return sized(image, CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale))
     }

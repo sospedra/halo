@@ -11,7 +11,7 @@ enum TextRaster {
         for run in line.runs {
             text.append(NSAttributedString(string: run.text, attributes: [
                 .font: line.style.nsFont,
-                .foregroundColor: run.tone.nsColor,
+                .foregroundColor: AccessDrawing.drawn(run.tone).nsColor,
                 .kern: line.tracking,
             ]))
         }

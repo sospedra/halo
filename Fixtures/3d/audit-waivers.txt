@@ -1,0 +1,28 @@
+# Findings of the accessibility audit (test_R17) in files outside WP-3D's Owns line.
+# Each line waives one finding until its owner fixes it. The test fails on a waiver that no longer matches.
+# screen | role | name | rule | file | fix
+graph | AXButton | 4 working, 3 idle | hit area | Toolbar/Toolbar.swift | StatusCapsule: combine into a 34 pt element, or .contain with the needs-you button at minHeight Metrics.hitArea
+requests | AXButton | 0 working, 0 idle | hit area | Toolbar/Toolbar.swift | StatusCapsule: same fix
+inspector | AXButton | 0 working, 0 idle | hit area | Toolbar/Toolbar.swift | StatusCapsule: same fix
+requests | AXButton | Wants to fetch a page | hit area | Permissions/NodeCard.swift | purpose button: .frame(minHeight: Metrics.hitArea)
+inspector | AXButton | Wants to fetch a page | hit area | Permissions/NodeCard.swift | purpose button: same fix
+inspector | AXButton | Deny and stop | hit area | Permissions/InspectorCard.swift | .frame(minHeight: Metrics.hitArea)
+inspector | AXButton | Pass to terminal | hit area | Permissions/InspectorCard.swift | .frame(minHeight: Metrics.hitArea)
+inspector | AXTextField |  | label | Permissions/InspectorCard.swift | deny message field: .accessibilityLabel(AskText.denyMessage)
+inspector | AXTextField |  | hit area | Permissions/InspectorCard.swift | deny message field: .frame(minHeight: Metrics.hitArea)
+inspector | AXButton | lantern | hit area | Inspector/InspectorPanel.swift | crumbs: .frame(minHeight: Metrics.hitArea) with .contentShape(Rectangle())
+inspector | AXButton | auth-statechart | hit area | Inspector/InspectorPanel.swift | crumbs and the rename button: .frame(minHeight: Metrics.hitArea)
+inspector | AXButton | Back | hit area | Inspector/InspectorMetrics.swift | button: 26 to 28
+inspector | AXButton | Forward | hit area | Inspector/InspectorMetrics.swift | button: 26 to 28
+inspector | AXButton | Close | hit area | Inspector/InspectorMetrics.swift | button: 26 to 28
+inspector | AXButton | Chat | hit area | Inspector/InspectorPanel.swift | TabBar: each tab .frame(minHeight: Metrics.hitArea)
+inspector | AXButton | Activity | hit area | Inspector/InspectorPanel.swift | TabBar: same fix
+inspector | AXButton | Files | hit area | Inspector/InspectorPanel.swift | TabBar: same fix
+inspector | AXButton | Processes | hit area | Inspector/InspectorPanel.swift | TabBar: same fix
+inspector | AXButton | Usage | hit area | Inspector/InspectorPanel.swift | TabBar: same fix
+menu bar | AXButton | auth-statechart, 2m | hit area | Shell/MenuBarContent.swift | SessionRow: .frame(minHeight: Metrics.hitArea)
+menu bar | AXButton | web-perf, 30s | hit area | Shell/MenuBarContent.swift | SessionRow: same fix
+menu bar | AXButton | Open Halo | hit area | Shell/MenuBarContent.swift | Open, Settings and Quit: .frame(minHeight: Metrics.hitArea)
+menu bar | AXButton | Settings… | hit area | Shell/MenuBarContent.swift | same fix
+menu bar | AXButton | Quit Halo | hit area | Shell/MenuBarContent.swift | same fix
+read-only | AXButton | Set up | hit area | Shell/EmptyStates.swift | ReadOnlyBanner: .frame(minHeight: Metrics.hitArea)

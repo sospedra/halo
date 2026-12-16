@@ -9,8 +9,8 @@ import SpriteKit
     private let softDot = SKSpriteNode()
     private let body = SKSpriteNode()
     private let dot = SKSpriteNode()
-    private let label = SKSpriteNode()
-    private let captions = SKNode()
+    let label = SKSpriteNode()
+    let captions = SKNode()
     private let badge = SKSpriteNode()
     private var bars: [SKSpriteNode] = []
     /// Extra glow while a delivered message arrives, 0...1.
@@ -46,6 +46,7 @@ import SpriteKit
         showCaptions(next, store)
         showBadge(next, store)
         showBars(next, store)
+        showAccessibility(next, store)
     }
 
     private func set(_ sprite: SKSpriteNode, _ sized: Sized?) {

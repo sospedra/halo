@@ -66,13 +66,14 @@ extension GraphScene {
 
     // MARK: - Pointer
 
-    /// The node under a point of the scene. Every node has a hit area of 28 pt or more.
+    /// The node under a point of the scene. Every node has a hit area of 28 pt or more on screen, at any zoom.
     public func node(at point: CGPoint) -> NodeID? {
         var best: (id: NodeID, distance: CGFloat)?
+        let least = Metrics.hitArea / 2 / rig.pose.zoom
         for (id, drawing) in drawings where !drawing.isGone {
             guard let center = positions[id] else { continue }
             let distance = hypot(point.x - center.x, point.y - center.y)
-            guard distance <= CGFloat(drawing.hitRadius), distance < (best?.distance ?? .infinity) else { continue }
+            guard distance <= max(CGFloat(drawing.hitRadius), least), distance < (best?.distance ?? .infinity) else { continue }
             best = (id, distance)
         }
         return best?.id

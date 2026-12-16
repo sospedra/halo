@@ -131,7 +131,8 @@ extension GraphScene {
             return (id, drawing.radius, tones.skyField)
         }
         fields.show(sessions, store: store)
-        labels.show(projectLabels(), store: store)
+        fields.isHidden = options.flatSky
+        labels.show(projectLabels().map { $0.drawn(options) }, store: store)
     }
 
     /// Sends the layout what changed: the nodes, links and footprints, or only the orbits.
