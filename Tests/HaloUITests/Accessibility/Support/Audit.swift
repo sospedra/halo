@@ -92,6 +92,16 @@ struct Backdrop {
 
     /// Node cards find their nodes on the first tick of their clock, after the graph view exists.
     static let settle: TimeInterval = 1.2
+    /// A busy machine may tick late. A screen waits this long at most for what it must show.
+    static let patience: TimeInterval = 8
+
+    /// Runs the main loop until the screen shows what it must, such as the cards of its requests.
+    func settle(until shows: ([AXItem]) -> Bool) {
+        let end = Date().addingTimeInterval(Self.patience)
+        while !shows(elements), Date() < end {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+    }
 
     /// SwiftUI builds its accessibility tree only once an assistive app asks. This asks as VoiceOver would.
     static func enableAccessibility() {

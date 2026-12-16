@@ -58,7 +58,14 @@ import XCTest
     /// The window: the graph, its node cards and the toolbar, as the shell composes them.
     static func graph(_ name: String, fixture: String) throws -> ScreenAudit {
         let stage = try stage(fixture)
-        return ScreenAudit(name, backdrop: Backdrop(size: Scenes.board, sky: stage.sky, texts: stage.texts), content: window(stage))
+        let audit = ScreenAudit(name, backdrop: Backdrop(size: Scenes.board, sky: stage.sky, texts: stage.texts), content: window(stage))
+        audit.settle(until: cards(stage.board.requests.count))
+        return audit
+    }
+
+    /// The screen shows one Allow button per pending request, on its node card.
+    static func cards(_ count: Int) -> ([AXItem]) -> Bool {
+        { items in items.filter { $0.role == "AXButton" && $0.name.hasPrefix("Allow") }.count >= count }
     }
 
     static func window(_ stage: Stage) -> some View {
@@ -82,7 +89,9 @@ import XCTest
             window(stage)
             panel.padding(InspectorMetrics.margin)
         }
-        return ScreenAudit("inspector", backdrop: stage.backdrop, content: content)
+        let audit = ScreenAudit("inspector", backdrop: stage.backdrop, content: content)
+        audit.settle(until: cards(stage.board.requests.count + 1))
+        return audit
     }
 
     /// The menu bar popover over the sky.
