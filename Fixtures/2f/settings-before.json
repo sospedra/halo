@@ -1,0 +1,11 @@
+{
+  "agentPushNotifEnabled": true,
+  "hooks": {
+    "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/Users/dev/bin/guard.sh"}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "afplay /System/Library/Sounds/Glass.aiff"}]}]
+  },
+  "inputNeededNotifEnabled": true,
+  "model": "opus",
+  "permissions": {"allow": ["Bash(git status)"]},
+  "statusLine": {"type": "command", "command": "/Users/dev/.claude/statusline.sh", "padding": 0}
+}
