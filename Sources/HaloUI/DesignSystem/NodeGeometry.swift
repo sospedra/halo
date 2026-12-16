@@ -183,3 +183,46 @@ public enum LayoutMetrics {
     /// A small change reheats the simulation to this alpha.
     public static let reheat = 0.3
 }
+
+/// The small measures inside the shapes: decoration the spec leaves to the drawing. Ratios are of the shape's size.
+public enum ShapeDetail {
+    /// Room around a small shape's bitmap for arcs, badges and the fresh glow.
+    public static let margin = 8.0
+    /// A squircle that listens is this much wider than its port text.
+    public static let portPadding = 8.0
+    public static let subagentFillOpacity = 0.7
+    /// The top of a squircle's gradient: mix(light, deep, 0.35).
+    public static let squircleTopMix = 0.35
+    /// Two broadcast arcs at the top right of a squircle that listens.
+    public static let broadcastRadii = [5.0, 8.5]
+    public static let broadcastInset = 3.0
+    public static let broadcastSpan = (from: 0.05 * Double.pi, to: 0.45 * Double.pi)
+    public static let broadcastWidth = 1.0
+    /// The light edge glow of a fresh artifact.
+    public static let freshBlur = 6.0
+    public static let freshOpacity = 0.8
+    /// The printed lines of the paper card: inset, top, spacing, thickness and the widths of full and last lines.
+    public static let paperLines = (inset: 4.0, top: 12.0, spacing: 4.0, thickness: 1.2, full: 0.6, last: 0.4, count: 4)
+    /// The clock face of a sleeping session: hand lengths and width, as shares of the disc radius.
+    public static let clock = (minute: 0.55, hour: 0.38, width: 0.09, minimumWidth: 1.2)
+    /// The dots of a sleeping ring: the head dot and the others, as multiples of the ring width.
+    public static let sleepingDots = (head: 1.1, other: 0.6, opacity: 0.85)
+    /// The soft copy behind the working dot draws at this opacity.
+    public static let softDotOpacity = 0.85
+    /// The glow of a working subagent reaches this many times its radius.
+    public static let subagentGlow = 1.2
+    /// The three bars inside a process: width share, height shares, step in widths, wave and speed in radians per second.
+    public static let processBars = (width: 0.1, heights: [0.45, 0.8, 0.6], step: 1.8, wave: 0.25, speed: 6.0)
+    /// A pull request symbol draws at this share of its text size.
+    public static let symbolScale = 0.85
+    /// The note of a becomes line sits this far above it.
+    public static let noteLift = 2.0
+    /// A double click frames the node and what it owns with this margin.
+    public static let zoomMargin = 60.0
+    /// Reduce Motion brightens a line by this much in place of the swell.
+    public static let reducedBrighten = 0.4
+    /// One step of a mouse wheel zooms by this share.
+    public static let wheelZoom = 0.05
+    /// The collide margin of a small shape around its hit area.
+    public static let ownedClearance = 8.0
+}

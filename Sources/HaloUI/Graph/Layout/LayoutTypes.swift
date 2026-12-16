@@ -15,12 +15,11 @@ public struct LayoutNode: Sendable, Hashable {
     /// The box of the text under a session, relative to its center. Other nodes keep out of it.
     public var captions: CGRect?
 
-    public init(id: NodeID, radius: Double, charge: Double, project: ProjectID? = nil, owner: NodeID? = nil) {
+    /// A node with no project and no owner. Set them after.
+    public init(id: NodeID, radius: Double, charge: Double) {
         self.id = id
         self.radius = radius
         self.charge = charge
-        self.project = project
-        self.owner = owner
     }
 }
 
@@ -29,13 +28,12 @@ public struct LayoutLink: Sendable, Hashable {
     public var from: NodeID
     public var to: NodeID
     public var length: Double
-    public var stiffness: Double
+    public var stiffness = 1.0
 
-    public init(from: NodeID, to: NodeID, length: Double, stiffness: Double = 1) {
+    public init(from: NodeID, to: NodeID, length: Double) {
         self.from = from
         self.to = to
         self.length = length
-        self.stiffness = stiffness
     }
 }
 

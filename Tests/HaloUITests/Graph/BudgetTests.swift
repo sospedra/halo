@@ -16,13 +16,13 @@ import XCTest
     func test_R1_eventToPixelWithinBudget() async throws {
         let world = try Scenes.world("busy")
         let stream = try ReplayHub.load(Checkout.fixtures.appending(path: "1d/busy-patches.jsonl"))
-        let scene = GraphScene(size: Scenes.board, looks: StateTableLooks(), scale: 2)
+        let scene = GraphScene(size: Scenes.board, looks: StateTableLooks())
         let headless = try XCTUnwrap(Headless(scene: scene, scale: 2))
         let hub = ReplayHub(start: world, stream: stream, gap: .milliseconds(16))
         let feed = GraphFeed(scene: scene, hub: hub)
         let feeding = Task { await feed.run() }
         defer { feeding.cancel() }
-        let latencies = try await measure(stream.count, scene: scene, headless: headless, hub: hub)
+        let latencies = try await measure(scene, headless, hub)
         let sorted = latencies.sorted()
         let p50 = sorted[sorted.count / 2]
         let p95 = sorted[Int(Double(sorted.count - 1) * 0.95)]
@@ -31,7 +31,8 @@ import XCTest
         XCTAssertLessThanOrEqual(p95, 0.050)
     }
 
-    private func measure(_ count: Int, scene: GraphScene, headless: Headless, hub: ReplayHub) async throws -> [Double] {
+    private func measure(_ scene: GraphScene, _ headless: Headless, _ hub: ReplayHub) async throws -> [Double] {
+        let count = hub.stream.count
         var latencies: [Double] = []
         let start = clock.now
         var tick = 0
@@ -94,7 +95,7 @@ import XCTest
         #else
         let world = Synthetic.world(sessions: 50, perSession: 19)
         XCTAssertEqual(world.nodes.count, 1_000)
-        let scene = GraphScene(size: Scenes.board, looks: StateTableLooks(), layout: ForceLayout(runsInBackground: false), scale: 2)
+        let scene = GraphScene(size: Scenes.board, looks: StateTableLooks(), layout: ForceLayout(runsInBackground: false))
         scene.show(world)
         scene.layout.settle()
         let headless = try XCTUnwrap(Headless(scene: scene, scale: 2))

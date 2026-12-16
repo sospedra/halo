@@ -11,8 +11,12 @@ enum SessionDrawing {
         drawing.context = node.facts.context
         drawing.bars = context.activity[node.id] ?? []
         drawing.wait = wait(node, look, context.now)
-        applyState(&drawing, node, look, context.options)
-        drawing.name = Captions.name(node, look, geometry, context.options)
+        let style = dotStyle(node, look)
+        drawing.dot = style
+        drawing.glow = style?.glowOpacity ?? 0
+        drawing.bodyOpacity = look == .idle ? ShapeMetrics.idleOpacity : 1
+        drawing.animates = !context.options.reduceMotion && (style == .working || style == .needsYou)
+        drawing.name = Captions.name(node, look, context.options)
         drawing.nameRadius = context.options.curvedNames ? geometry.nameRadius : nil
         drawing.captions = Captions.session(node, look, context)
         return drawing
@@ -32,15 +36,7 @@ enum SessionDrawing {
         }
     }
 
-    /// The dot, the glow and the opacity of each state. The error flag wins over the state.
-    static func applyState(_ drawing: inout NodeDrawing, _ node: Node, _ look: NodeLook, _ options: GraphOptions) {
-        let style = dotStyle(node, look)
-        drawing.dot = style
-        drawing.glow = style?.glowOpacity ?? 0
-        drawing.bodyOpacity = look == .idle ? ShapeMetrics.idleOpacity : 1
-        drawing.animates = !options.reduceMotion && (style == .working || style == .needsYou)
-    }
-
+    /// The dot of each state. The error flag wins over the state.
     static func dotStyle(_ node: Node, _ look: NodeLook) -> DotStyle? {
         guard look != .dormant, look != .gone else { return nil }
         if node.flags.contains(.error) { return .error }

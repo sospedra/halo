@@ -99,6 +99,11 @@ struct Sized {
         }
     }
 
+    func arrow(tone: Tone) -> Sized? {
+        let key = ["arrow", tone] as [AnyHashable]
+        return cached(key) { sized(ArrowRaster.image(tone: tone, scale: scale), scale: scale) }
+    }
+
     func badge() -> Sized? {
         cached("badge") { sized(BadgeRaster.image(scale: scale), scale: scale) }
     }

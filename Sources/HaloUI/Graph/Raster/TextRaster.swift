@@ -32,8 +32,8 @@ enum TextRaster {
     }
 
     /// Draws one line centered on the origin of the context.
-    static func draw(_ text: String, style: TextStyle, tone: Tone, in context: CGContext) {
-        let line = CTLineCreateWithAttributedString(attributed(CaptionLine([TextRun(text, tone)], style)))
+    static func draw(_ caption: CaptionLine, in context: CGContext) {
+        let line = CTLineCreateWithAttributedString(attributed(caption))
         var ascent: CGFloat = 0
         var descent: CGFloat = 0
         let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
@@ -60,7 +60,7 @@ enum TextRaster {
     }
 
     static func symbolImage(_ symbol: CaptionSymbol, _ line: CaptionLine) -> NSImage? {
-        let configuration = NSImage.SymbolConfiguration(pointSize: line.style.size * 0.85, weight: .semibold)
+        let configuration = NSImage.SymbolConfiguration(pointSize: line.style.size * ShapeDetail.symbolScale, weight: .semibold)
             .applying(NSImage.SymbolConfiguration(paletteColors: [(line.runs.last?.tone ?? Tokens.Text.secondary).nsColor]))
         return NSImage(systemSymbolName: symbol.rawValue, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
     }

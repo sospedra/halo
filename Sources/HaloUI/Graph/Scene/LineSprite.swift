@@ -86,7 +86,7 @@ import SpriteKit
 
     private func showNote(_ drawing: LineDrawing, _ store: TextureStore) {
         arrow.isHidden = !drawing.arrow
-        if drawing.arrow, let sized = store.dot(radius: LineMetrics.arrowLength / 2, tone: drawing.end.opacity(drawing.opacity)) {
+        if drawing.arrow, let sized = store.arrow(tone: drawing.end.opacity(drawing.opacity)) {
             arrow.texture = sized.texture
             arrow.size = sized.size
         }
@@ -148,8 +148,8 @@ import SpriteKit
 
     private func placeMarks() {
         badge.position = middle
-        note.position = CGPoint(x: middle.x, y: middle.y + note.size.height / 2 + 2)
-        note.zRotation = 0
+        note.position = CGPoint(x: middle.x, y: middle.y + note.size.height / 2 + ShapeDetail.noteLift)
+        note.zRotation = -zRotation
         arrow.position = CGPoint(x: length / 2 - CGFloat(LineMetrics.arrowLength), y: 0)
     }
 

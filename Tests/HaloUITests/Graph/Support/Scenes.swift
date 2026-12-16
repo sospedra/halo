@@ -21,7 +21,8 @@ import HaloUI
 
     /// A scene on a World, with a wall clock that stands still, so captions read World.at.
     static func scene(_ world: World, options: GraphOptions = GraphOptions(), background: Bool = false) -> GraphScene {
-        let scene = GraphScene(size: board, looks: StateTableLooks(), layout: ForceLayout(runsInBackground: background), scale: 1)
+        let scene = GraphScene(size: board, looks: StateTableLooks(), layout: ForceLayout(runsInBackground: background))
+        scene.textureScale = 1
         let frozen = Date(timeIntervalSinceReferenceDate: 0)
         scene.wallClock = { frozen }
         scene.options = options

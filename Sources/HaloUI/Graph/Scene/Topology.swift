@@ -23,16 +23,18 @@ enum Topology {
     static func node(for node: Node, _ drawing: NodeDrawing?) -> LayoutNode? {
         guard let drawing, !drawing.isGone else { return nil }
         guard isAgent(node) else {
-            return LayoutNode(id: node.id, radius: drawing.hitRadius + 8, charge: LayoutMetrics.ownedChargeShare, owner: node.owner)
+            var owned = LayoutNode(id: node.id, radius: drawing.hitRadius + ShapeDetail.ownedClearance, charge: LayoutMetrics.ownedChargeShare)
+            owned.owner = node.owner
+            return owned
         }
         let session = node.owner == nil
         var layout = LayoutNode(
             id: node.id,
-            radius: drawing.radius + (session ? LayoutMetrics.sessionClearance : 8),
-            charge: session ? 1 : LayoutMetrics.ownedChargeShare,
-            project: session ? node.project : nil,
-            owner: node.owner
+            radius: drawing.radius + (session ? LayoutMetrics.sessionClearance : ShapeDetail.ownedClearance),
+            charge: session ? 1 : LayoutMetrics.ownedChargeShare
         )
+        layout.project = session ? node.project : nil
+        layout.owner = node.owner
         if session { layout.captions = captionBox(drawing) }
         return layout
     }
@@ -57,7 +59,9 @@ enum Topology {
         guard let from = drawings[edge.from], let to = drawings[edge.to], !from.isGone, !to.isGone else { return nil }
         switch edge.kind {
         case .talks, .becomes:
-            return LayoutLink(from: edge.from, to: edge.to, length: LayoutMetrics.talkLink, stiffness: LayoutMetrics.talkStiffness)
+            var link = LayoutLink(from: edge.from, to: edge.to, length: LayoutMetrics.talkLink)
+            link.stiffness = LayoutMetrics.talkStiffness
+            return link
         case .owns, .uses:
             let extra = to.shape == .subagent ? LayoutMetrics.subagentLink : LayoutMetrics.ownedLink
             return LayoutLink(from: edge.from, to: edge.to, length: from.radius + extra)

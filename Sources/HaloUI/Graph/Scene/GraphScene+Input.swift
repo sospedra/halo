@@ -23,7 +23,7 @@ extension GraphScene {
         let boxes = boxes()
         let parts = ([id] + owned).compactMap { boxes[$0] }
         guard let first = parts.first else { return }
-        let box = parts.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -60, dy: -60)
+        let box = parts.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -ShapeDetail.zoomMargin, dy: -ShapeDetail.zoomMargin)
         var pose = CameraPose.fit(box, in: size)
         pose.zoom = CameraPose.clamp(min(box.width > 0 ? size.width / box.width : 1, Metrics.zoomRange.upperBound))
         move(to: pose, animated: animated)
@@ -44,11 +44,8 @@ extension GraphScene {
             return
         }
         let start = rig.pose
-        timeline.run(AnimationKey.camera, Motion.camera, apply: { [weak self] progress in
-            self?.rig.set(start.interpolated(to: target, progress))
-        }, done: { [weak self] in
-            self?.zoomChanged(from: before)
-        })
+        let ease = Tween(Motion.camera) { [weak self] progress in self?.rig.set(start.interpolated(to: target, progress)) }
+        timeline.run(AnimationKey.camera, ease.then { [weak self] in self?.zoomChanged(from: before) })
         open()
     }
 
@@ -158,7 +155,7 @@ extension GraphScene {
             rig.set(rig.pose.panned(by: CGVector(dx: event.scrollingDeltaX, dy: -event.scrollingDeltaY)))
             open()
         } else {
-            zoom(by: 1 + event.scrollingDeltaY * 0.05, at: event.location(in: self))
+            zoom(by: 1 + event.scrollingDeltaY * ShapeDetail.wheelZoom, at: event.location(in: self))
         }
     }
 

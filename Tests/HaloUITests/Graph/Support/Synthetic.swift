@@ -8,7 +8,8 @@ enum Synthetic {
     static func world(sessions: Int, perSession: Int) -> World {
         var world = World(at: at)
         for index in 0..<sessions {
-            let session = node("session/\(index)", .session, owner: nil, project: index % 8, state: "live.working.thinking")
+            var session = node("session/\(index)", .session, state: "live.working.thinking")
+            session.project = ProjectID("/Users/dev/code/project-\(index % 8)")
             world.nodes[session.id] = session
             world.colors[session.id] = Finish.allCases[index % Finish.allCases.count]
             for part in 0..<perSession { own(part, of: session, in: &world) }
@@ -19,7 +20,8 @@ enum Synthetic {
     private static func own(_ part: Int, of session: Node, in world: inout World) {
         let kinds: [(NodeKind, String)] = [(.subagent, "live.working.thinking"), (.process, "running"), (.process, "listening"), (.connection, "ready"), (.artifact, "settled")]
         let (kind, state) = kinds[part % kinds.count]
-        var owned = node("\(session.id.raw)/\(part)", kind, owner: session.id, project: 0, state: state)
+        var owned = node("\(session.id.raw)/\(part)", kind, state: state)
+        owned.owner = session.id
         owned.project = session.project
         if state == "listening" { owned.facts.ports = [UInt16(3_000 + part)] }
         world.nodes[owned.id] = owned
@@ -28,10 +30,10 @@ enum Synthetic {
         world.edges[edge.id] = edge
     }
 
-    private static func node(_ id: String, _ kind: NodeKind, owner: NodeID?, project: Int, state: String) -> Node {
+    private static func node(_ id: String, _ kind: NodeKind, state: String) -> Node {
         var node = Node(
-            id: NodeID(id), kind: kind, provider: ProviderID("fixture"), owner: owner,
-            project: ProjectID("/Users/dev/code/project-\(project)"), name: "n\(id.count)-\(id.suffix(3))",
+            id: NodeID(id), kind: kind, provider: ProviderID("fixture"),
+            project: ProjectID("/Users/dev/code/project-0"), name: "n\(id.count)-\(id.suffix(3))",
             state: state, since: at.addingTimeInterval(-90)
         )
         node.facts.tokens = TokenCount(input: 400_000, output: 60_000)

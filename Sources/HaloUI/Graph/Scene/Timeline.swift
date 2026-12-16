@@ -16,24 +16,37 @@ import SpriteKit
     }
 }
 
-/// Timed changes of the scene: appear, leave, swell, glow, size, camera. Each runs from its first frame.
-@MainActor final class Timeline {
-    private struct Tween {
-        var start: TimeInterval?
-        let timing: Timing
-        let apply: (Double) -> Void
-        let done: (() -> Void)?
+/// One timed change: a timing, what each frame applies, and what runs at the end.
+struct Tween {
+    let timing: Timing
+    let apply: (Double) -> Void
+    var done: (() -> Void)?
+    var start: TimeInterval?
+
+    init(_ timing: Timing, apply: @escaping (Double) -> Void) {
+        self.timing = timing
+        self.apply = apply
     }
 
+    /// The same change, with an action at its end.
+    func then(_ action: @escaping () -> Void) -> Tween {
+        var next = self
+        next.done = action
+        return next
+    }
+}
+
+/// Timed changes of the scene: appear, leave, swell, glow, size, camera. Each runs from its first frame.
+@MainActor final class Timeline {
     private var tweens: [AnyHashable: Tween] = [:]
     private(set) var now: TimeInterval = 0
 
     var isActive: Bool { !tweens.isEmpty }
 
-    /// Runs `apply` with the curve's progress on every frame for the timing's duration. A tween with the same key is replaced.
-    func run(_ key: AnyHashable, _ timing: Timing, apply: @escaping (Double) -> Void, done: (() -> Void)? = nil) {
-        tweens[key] = Tween(start: nil, timing: timing, apply: apply, done: done)
-        apply(0)
+    /// Runs the tween's `apply` with the curve's progress on every frame for its duration. A tween with the same key is replaced.
+    func run(_ key: AnyHashable, _ tween: Tween) {
+        tweens[key] = tween
+        tween.apply(0)
     }
 
     func isRunning(_ key: AnyHashable) -> Bool { tweens[key] != nil }

@@ -28,7 +28,7 @@ import SpriteKit
         captions.zPosition = 10
         addChild(captions)
         glow.colorBlendFactor = 1
-        softDot.alpha = 0.85
+        softDot.alpha = ShapeDetail.softDotOpacity
     }
 
     required init?(coder: NSCoder) { nil }
@@ -70,7 +70,7 @@ import SpriteKit
         }
         let isSession = drawing.shape == .session || drawing.shape == .sleeping
         let geometry = SessionGeometry(ringRadius: drawing.radius)
-        let radius = isSession ? geometry.glowRadius : drawing.radius * 1.2
+        let radius = isSession ? geometry.glowRadius : drawing.radius * ShapeDetail.subagentGlow
         set(glow, store.glow(radius: radius, blur: isSession ? geometry.glowBlur : SessionGeometry(ringRadius: 12).glowBlur))
         glow.color = tones.light.mix(tones.deep, ShapeMetrics.glowMix).nsColor
         updateGlow(breath: 1)
@@ -170,12 +170,12 @@ import SpriteKit
     private func placeBars(phase: Double) {
         guard let drawing else { return }
         let side = drawing.radius * 2
-        let width = max(1.3, side * 0.1)
-        let base = [0.45, 0.8, 0.6]
+        let shape = ShapeDetail.processBars
+        let width = side * shape.width
         for (index, bar) in bars.enumerated() {
-            let wave = drawing.animates ? 0.25 * sin(phase + Double(index) * 2.1) : 0
-            bar.size = CGSize(width: width, height: side * 0.5 * (base[index] + wave))
-            bar.position = CGPoint(x: (Double(index) - 1) * width * 1.8, y: -side * 0.25)
+            let wave = drawing.animates ? shape.wave * sin(phase + Double(index) * 2) : 0
+            bar.size = CGSize(width: width, height: side / 2 * (shape.heights[index] + wave))
+            bar.position = CGPoint(x: (Double(index) - 1) * width * shape.step, y: -side / 4)
         }
     }
 
@@ -186,7 +186,7 @@ import SpriteKit
         dot.zRotation = turn
         softDot.zRotation = turn
         if drawing.dot == .needsYou { updateGlow(breath: Self.breath(time) / DotStyle.needsYou.glowOpacity) }
-        if drawing.shape == .process { placeBars(phase: time * 6) }
+        if drawing.shape == .process { placeBars(phase: time * ShapeDetail.processBars.speed) }
     }
 
     /// The needs-you glow: between 0.24 and 0.40 every 2.4 s.

@@ -36,7 +36,7 @@ struct ShapeKey: Hashable {
 /// Draws the subagent, the squircles, the hexagon and the paper card.
 enum ShapeRaster {
     /// The canvas leaves room for broadcast arcs, badges and the fresh glow.
-    static let margin = 8.0
+    static let margin = ShapeDetail.margin
 
     static func image(_ key: ShapeKey) -> CGImage? {
         let canvas = Canvas(size: size(key), scale: key.scale)
@@ -58,19 +58,19 @@ enum ShapeRaster {
     /// A squircle that listens grows wide enough for its port in 11 pt bold mono.
     static func listeningWidth(_ port: String?) -> Double {
         let text = TextRaster.measure(port ?? "", style: .mono(TypeScale.caption, .bold))
-        return max(ShapeMetrics.listeningSide, Double(text.width) + 8)
+        return max(ShapeMetrics.listeningSide, Double(text.width) + ShapeDetail.portPadding)
     }
 
     static func subagent(_ context: CGContext, _ key: ShapeKey) {
         let radius = key.radius
-        NodeRaster.disc(context, radius: radius, tones: key.tones, opacity: 1)
+        NodeRaster.disc(context, radius: radius, tones: key.tones)
         let ring = radius + ShapeMetrics.subagentRingGap
         context.strokeCircle(ring, ShapeMetrics.subagentRingWidth, Tokens.Node.track)
         guard key.percent > 0 else { return }
         let start = Double.pi / 2
         let path = context.arcPath(radius: ring, from: start, to: start - 2 * .pi * Double(key.percent) / 100)
         context.addPath(path)
-        context.setStrokeColor(key.light.opacity(0.7).cgColor)
+        context.setStrokeColor(key.light.opacity(ShapeDetail.subagentFillOpacity).cgColor)
         context.setLineWidth(ShapeMetrics.subagentRingWidth)
         context.setLineCap(.round)
         context.strokePath()
@@ -82,23 +82,24 @@ enum ShapeRaster {
         let rect = CGRect(x: -width / 2, y: -height / 2, width: width, height: height)
         let corner = ShapeMetrics.squircleCorner * height
         let path = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
-        fill(context, path, key.tones, height)
+        fill(context, path, key.tones)
         context.addPath(path)
         context.setStrokeColor(Tokens.Node.innerEdge.cgColor)
         context.setLineWidth(ShapeMetrics.innerEdgeWidth)
         context.strokePath()
         guard key.shape == .listening else { return }
         broadcast(context, rect)
-        if let port = key.inside { TextRaster.draw(port, style: .mono(TypeScale.caption, .bold), tone: Tokens.Text.primary, in: context) }
+        if let port = key.inside { TextRaster.draw(CaptionLine([TextRun(port, Tokens.Text.primary)], .mono(TypeScale.caption, .bold)), in: context) }
         if key.portOpen { context.fillCircle(CGPoint(x: rect.minX + 1, y: rect.maxY - 1), ShapeMetrics.portDotRadius, Tokens.State.portOpen) }
     }
 
     /// A vertical gradient of the muted pair inside a path.
-    static func fill(_ context: CGContext, _ path: CGPath, _ tones: FinishTones, _ height: Double) {
+    static func fill(_ context: CGContext, _ path: CGPath, _ tones: FinishTones) {
+        let height = path.boundingBox.height
         context.saveGState()
         context.addPath(path)
         context.clip()
-        if let fill = gradient([tones.light.mix(tones.deep, 0.35), tones.deep], [0, 1]) {
+        if let fill = gradient([tones.light.mix(tones.deep, ShapeDetail.squircleTopMix), tones.deep], [0, 1]) {
             context.drawLinearGradient(fill, start: CGPoint(x: 0, y: height / 2), end: CGPoint(x: 0, y: -height / 2), options: [])
         }
         context.restoreGState()
@@ -106,12 +107,14 @@ enum ShapeRaster {
 
     /// Two broadcast arcs at the top right.
     static func broadcast(_ context: CGContext, _ rect: CGRect) {
-        let center = CGPoint(x: rect.maxX - 3, y: rect.maxY - 3)
+        let inset = ShapeDetail.broadcastInset
+        let center = CGPoint(x: rect.maxX - inset, y: rect.maxY - inset)
+        let span = ShapeDetail.broadcastSpan
         context.setStrokeColor(Tokens.Text.secondary.cgColor)
-        context.setLineWidth(1)
+        context.setLineWidth(ShapeDetail.broadcastWidth)
         context.setLineCap(.round)
-        for radius in [5.0, 8.5] {
-            context.addArc(center: center, radius: radius, startAngle: 0.05 * .pi, endAngle: 0.45 * .pi, clockwise: false)
+        for radius in ShapeDetail.broadcastRadii {
+            context.addArc(center: center, radius: radius, startAngle: span.from, endAngle: span.to, clockwise: false)
             context.strokePath()
         }
     }
@@ -128,7 +131,7 @@ enum ShapeRaster {
         context.setStrokeColor((key.edge ?? Tokens.Node.connectionEdge).cgColor)
         context.setLineWidth(ShapeMetrics.hexagonEdge)
         context.strokePath()
-        if let count = key.inside { TextRaster.draw(count, style: .mono(TypeScale.caption, .semibold), tone: Tokens.Text.primary, in: context) }
+        if let count = key.inside { TextRaster.draw(CaptionLine([TextRun(count, Tokens.Text.primary)], .mono(TypeScale.caption, .semibold)), in: context) }
     }
 
     /// A paper card with a folded corner and a few printed lines.
@@ -143,7 +146,9 @@ enum ShapeRaster {
             CGPoint(x: rect.minX, y: rect.maxY),
         ])
         sheet.closeSubpath()
-        if key.fresh { context.setShadow(offset: .zero, blur: 6, color: Tokens.Text.primary.opacity(0.8).cgColor) }
+        if key.fresh {
+            context.setShadow(offset: .zero, blur: ShapeDetail.freshBlur, color: Tokens.Text.primary.opacity(ShapeDetail.freshOpacity).cgColor)
+        }
         context.addPath(sheet)
         context.setFillColor(Tokens.Node.paper.cgColor)
         context.fillPath()
@@ -160,9 +165,26 @@ enum ShapeRaster {
         context.setFillColor(Tokens.Node.paperFold.cgColor)
         context.fillPath()
         context.setFillColor(Tokens.Node.paperInk.cgColor)
-        for row in 0..<4 {
-            let width = row == 3 ? rect.width * 0.4 : rect.width * 0.6
-            context.fill(CGRect(x: rect.minX + 4, y: rect.maxY - 12 - Double(row) * 4, width: width, height: 1.2))
+        let lines = ShapeDetail.paperLines
+        for row in 0..<lines.count {
+            let width = rect.width * (row == lines.count - 1 ? lines.last : lines.full)
+            let top = rect.maxY - lines.top - Double(row) * lines.spacing
+            context.fill(CGRect(x: rect.minX + lines.inset, y: top, width: width, height: lines.thickness))
+        }
+    }
+}
+
+/// The arrowhead of a becomes line, pointing along +x.
+enum ArrowRaster {
+    static func image(tone: Tone, scale: CGFloat) -> CGImage? {
+        let length = LineMetrics.arrowLength
+        return Canvas.square(radius: length / 2, margin: 1, scale: scale).image { context in
+            context.addLines(between: [
+                CGPoint(x: length / 2, y: 0), CGPoint(x: -length / 2, y: length / 3), CGPoint(x: -length / 2, y: -length / 3),
+            ])
+            context.closePath()
+            context.setFillColor(tone.cgColor)
+            context.fillPath()
         }
     }
 }

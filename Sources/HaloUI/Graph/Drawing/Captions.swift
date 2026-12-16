@@ -6,8 +6,8 @@ enum Captions {
     static let separator = " · "
     static let minus = "\u{2212}"
 
-    static func name(_ node: Node, _ look: NodeLook, _ geometry: SessionGeometry, _ options: GraphOptions) -> CaptionLine {
-        var size = CGFloat(geometry.nameSize)
+    static func name(_ node: Node, _ look: NodeLook, _ options: GraphOptions) -> CaptionLine {
+        var size = CGFloat(SessionGeometry(tokens: SessionDrawing.tokens(of: node)).nameSize)
         var tone = Tokens.Text.primary
         switch look {
         case .dormant:

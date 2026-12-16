@@ -45,11 +45,12 @@ import SpriteKit
     var gesture = Gesture.none
     var refreshTimer: Timer?
 
-    public init(size: CGSize, looks: any LookSource, layout: ForceLayout = ForceLayout(), scale: CGFloat = 2) {
+    /// A scene of a size. Its textures draw at 2 pixels per point until the view sets `textureScale`.
+    public init(size: CGSize, looks: any LookSource, layout: ForceLayout = ForceLayout()) {
         self.looks = looks
         self.layout = layout
         options = GraphOptions()
-        store = TextureStore(scale: scale)
+        store = TextureStore(scale: 2)
         super.init(size: size)
         backgroundColor = .clear
         scaleMode = .fill

@@ -37,21 +37,18 @@ extension GraphScene {
         let reduced = options.reduceMotion
         let timing = reduced ? Motion.nodeAppearsReduced : Motion.nodeAppears
         let from = reduced ? 1 : Motion.appearScale
-        timeline.run(AnimationKey.appear(sprite.id), timing) { [weak sprite] progress in
+        timeline.run(AnimationKey.appear(sprite.id), Tween(timing) { [weak sprite] progress in
             sprite?.alpha = CGFloat(min(1, progress))
             sprite?.setScale(CGFloat(from + (1 - from) * progress))
-        }
+        })
     }
 
     private func leave(_ id: NodeID, _ sprite: NodeSprite) {
         sprites[id] = nil
         let timing = options.reduceMotion ? Motion.nodeAppearsReduced : Motion.nodeAppears
         let start = sprite.alpha
-        timeline.run(AnimationKey.leave(id), timing, apply: { [weak sprite] progress in
-            sprite?.alpha = start * CGFloat(1 - progress)
-        }, done: { [weak sprite] in
-            sprite?.removeFromParent()
-        })
+        let fade = Tween(timing) { [weak sprite] progress in sprite?.alpha = start * CGFloat(1 - progress) }
+        timeline.run(AnimationKey.leave(id), fade.then { [weak sprite] in sprite?.removeFromParent() })
     }
 
     /// Adds, updates and removes lines, and starts a swell when a message leaves or a tool call runs.
@@ -99,23 +96,22 @@ extension GraphScene {
     /// The bulge runs from sender to receiver in 600 ms. With Reduce Motion the whole line brightens instead.
     func swell(_ id: EdgeID, gain: Double) {
         let reduced = options.reduceMotion
-        timeline.run(AnimationKey.swell(id), Motion.swell, apply: { [weak self] progress in
+        let bulge = Tween(Motion.swell) { [weak self] progress in
             guard let line = self?.lines[id] else { return }
             if reduced {
-                line.setSwell(position: 0, gain: 0, brighten: 0.4 * sin(.pi * progress))
+                line.setSwell(position: 0, gain: 0, brighten: ShapeDetail.reducedBrighten * sin(.pi * progress))
             } else {
                 line.setSwell(position: progress, gain: gain)
             }
-        }, done: { [weak self] in
-            self?.lines[id]?.setSwell(position: 0, gain: 0)
-        })
+        }
+        timeline.run(AnimationKey.swell(id), bulge.then { [weak self] in self?.lines[id]?.setSwell(position: 0, gain: 0) })
     }
 
     /// The receiver's glow rises once for 300 ms.
     func arrive(_ id: NodeID) {
-        timeline.run(AnimationKey.arrive(id), Motion.deliveredGlow) { [weak self] progress in
+        timeline.run(AnimationKey.arrive(id), Tween(Motion.deliveredGlow) { [weak self] progress in
             self?.sprites[id]?.arrival = sin(.pi * progress)
-        }
+        })
     }
 
     /// The color fields and the project labels.

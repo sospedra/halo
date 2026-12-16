@@ -48,12 +48,15 @@ import XCTest
     }
 
     func test_R1_ownedThingsOrbitAWorkingOwner() throws {
-        let world = try Scenes.world("busy")
         let layout = ForceLayout(runsInBackground: false)
         let owner = NodeID("owner")
         let owned = NodeID("owned")
         var topology = LayoutTopology()
-        topology.nodes = [LayoutNode(id: owner, radius: 40, charge: 1, project: ProjectID("p")), LayoutNode(id: owned, radius: 20, charge: 0.1, owner: owner)]
+        var center = LayoutNode(id: owner, radius: 40, charge: 1)
+        center.project = ProjectID("p")
+        var satellite = LayoutNode(id: owned, radius: 20, charge: 0.1)
+        satellite.owner = owner
+        topology.nodes = [center, satellite]
         topology.links = [LayoutLink(from: owner, to: owned, length: 60)]
         topology.projects = [ProjectID("p")]
         layout.load(topology)
@@ -67,7 +70,6 @@ import XCTest
         layout.orbit([:])
         layout.settle()
         XCTAssertTrue(layout.current().asleep, "with no working owner the simulation sleeps")
-        _ = world
     }
 
     func test_R1_aDroppedNodeStaysPinnedUntilFreed() throws {

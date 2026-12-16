@@ -86,7 +86,10 @@ enum SessionRaster {
     /// The disc: a gradient from top to bottom, leaning right, with an inner edge.
     static func disc(_ context: CGContext, _ key: SessionBodyKey, opacity: Double) {
         let radius = key.geometry.discRadius
-        NodeRaster.disc(context, radius: radius, tones: FinishTones.pair(key.light, key.deep), opacity: opacity)
+        context.saveGState()
+        context.setAlpha(key.opacity * opacity)
+        NodeRaster.disc(context, radius: radius, tones: FinishTones.pair(key.light, key.deep))
+        context.restoreGState()
     }
 
     /// Seven bars, newest on the right, scaled to the busiest bucket. A quiet bucket draws a dot.
@@ -109,11 +112,12 @@ enum SessionRaster {
     static func clock(_ context: CGContext, _ radius: Double) {
         context.setStrokeColor(Tokens.Node.mark.cgColor)
         context.setLineCap(.round)
-        context.setLineWidth(max(1.2, radius * 0.09))
+        let hands = ShapeDetail.clock
+        context.setLineWidth(max(hands.minimumWidth, radius * hands.width))
         context.move(to: .zero)
-        context.addLine(to: polar(radius * 0.55, .pi / 2))
+        context.addLine(to: polar(radius * hands.minute, .pi / 2))
         context.move(to: .zero)
-        context.addLine(to: polar(radius * 0.38, -.pi / 6))
+        context.addLine(to: polar(radius * hands.hour, -.pi / 6))
         context.strokePath()
     }
 
@@ -124,8 +128,9 @@ enum SessionRaster {
         for (index, angle) in angles.enumerated() {
             let left = index < key.dotsLeft
             let head = index == key.dotsLeft - 1
-            let radius = geometry.ringWidth * (head ? 1.1 : 0.6)
-            context.fillCircle(polar(geometry.ringRadius, angle), radius, left ? key.light.opacity(0.85) : Tokens.Node.track)
+            let dots = ShapeDetail.sleepingDots
+            let radius = geometry.ringWidth * (head ? dots.head : dots.other)
+            context.fillCircle(polar(geometry.ringRadius, angle), radius, left ? key.light.opacity(dots.opacity) : Tokens.Node.track)
         }
     }
 
@@ -192,13 +197,13 @@ enum NodeRaster {
     static let fallback = Finish.sierra.tones
 
     /// A disc: mix(light, deep, 0.4), mix(light, deep, 0.78), mix(deep, black, 0.2), top to bottom, leaning right.
-    static func disc(_ context: CGContext, radius: Double, tones: FinishTones, opacity: Double) {
+    static func disc(_ context: CGContext, radius: Double, tones: FinishTones) {
         let mixes = ShapeMetrics.discMixes
         let stops = [
             tones.light.mix(tones.deep, mixes.top),
             tones.light.mix(tones.deep, mixes.middle),
             tones.deep.mix(Tokens.Node.black, mixes.bottom),
-        ].map { $0.opacity(opacity) }
+        ]
         context.saveGState()
         context.addEllipse(in: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius))
         context.clip()
@@ -210,7 +215,7 @@ enum NodeRaster {
         }
         context.restoreGState()
         let edge = ShapeMetrics.innerEdgeWidth
-        context.strokeCircle(radius - edge / 2, edge, Tokens.Node.innerEdge.opacity(Tokens.Node.innerEdge.alpha * opacity))
+        context.strokeCircle(radius - edge / 2, edge, Tokens.Node.innerEdge)
     }
 }
 

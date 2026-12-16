@@ -71,7 +71,7 @@ public enum Tokens {
     }
 
     public enum Glass {
-        public static let tint = Tone(red: 38 / 255, green: 40 / 255, blue: 52 / 255, alpha: 0.5)
+        public static let tint = Tone(hex: 0x262834, alpha: 0.5)
         /// Reduce Transparency draws every glass surface in this opaque tone.
         public static let opaque = Tone(hex: 0x1C1E28)
     }
