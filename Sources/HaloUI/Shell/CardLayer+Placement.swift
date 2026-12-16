@@ -44,7 +44,7 @@ public enum CardPlacement {
 
     /// Every spot beside a node, nearest first: on each of the four sides, sliding along it in steps of an eighth
     /// of the card, then the same a step further out. At one distance, right comes first, then left, above and below.
-    static func spots(for request: Request) -> [CGRect] {
+    static func spots(for request: Request) -> [(rect: CGRect, rank: CGFloat)] {
         let reach = request.anchor.radius + Metrics.Card.nodeGap
         var spots: [(rect: CGRect, rank: CGFloat)] = []
         for ring in 0..<CardSpots.rings {
@@ -57,7 +57,7 @@ public enum CardPlacement {
                 }
             }
         }
-        return spots.sorted { $0.rank < $1.rank }.map(\.rect)
+        return spots.sorted { $0.rank < $1.rank }
     }
 }
 
@@ -70,6 +70,8 @@ enum CardSpots {
     static let slideCost: CGFloat = 96
     /// Cards keep this far from the sides of the view.
     static let margin: CGFloat = 12
+    /// When no spot is clear, each point a spot lies further from its node counts as covering this much area.
+    static let distanceCost: CGFloat = 20
     /// Overlapping another card costs this many times overlapping a node or its text.
     static let cardWeight: CGFloat = 10
 
@@ -96,14 +98,16 @@ struct Room {
     let cards: [CGRect]
     let bounds: CGRect
 
-    /// The first clear spot, the kept one first. Else the spot that covers least.
-    func best(_ spots: [CGRect], keeping kept: Int?) -> (frame: CGRect, spot: Int) {
-        if let kept, spots.indices.contains(kept), cost(spots[kept]) == 0 { return (spots[kept], kept) }
-        var best = (frame: spots.first ?? .zero, spot: 0, cost: CGFloat.infinity)
+    /// The first clear spot, the kept one first. Else the spot that covers least, counting distance as cover,
+    /// so a card that cannot be clear stays near its node.
+    func best(_ spots: [(rect: CGRect, rank: CGFloat)], keeping kept: Int?) -> (frame: CGRect, spot: Int) {
+        if let kept, spots.indices.contains(kept), cost(spots[kept].rect) == 0 { return (spots[kept].rect, kept) }
+        var best = (frame: spots.first?.rect ?? .zero, spot: 0, cost: CGFloat.infinity)
         for (index, spot) in spots.enumerated() {
-            let cost = cost(spot)
-            if cost == 0 { return (spot, index) }
-            if cost < best.cost { best = (spot, index, cost) }
+            let cost = cost(spot.rect)
+            if cost == 0 { return (spot.rect, index) }
+            let score = cost + spot.rank * CardSpots.distanceCost
+            if score < best.cost { best = (spot.rect, index, score) }
         }
         return (best.frame, best.spot)
     }
