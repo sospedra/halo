@@ -152,12 +152,11 @@ extension GraphScene {
     }
 
     /// The drawings the layout keeps room for. A hover shows more text for a moment, and the graph does not move for it.
-    /// While the camera heads for a zoom on the other side of a caption mark, the layout makes room for the captions
-    /// that zoom shows.
+    /// While the camera heads for a zoom that draws nodes differently, past a caption mark or at another name size,
+    /// the layout makes room for the text that zoom shows.
     func layoutDrawings() -> [NodeID: NodeDrawing] {
         let zoom = layoutZoom ?? rig.pose.zoom
-        let marks = [Metrics.captionZoom, Metrics.detailZoom]
-        let crossing = marks.contains { (zoom < $0) != (rig.pose.zoom < $0) }
+        let crossing = Self.drawsDifferently(zoom, rig.pose.zoom)
         guard hovered != nil || crossing else { return drawings }
         var context = context()
         context.hovered = nil

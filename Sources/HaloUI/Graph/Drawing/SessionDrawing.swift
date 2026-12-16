@@ -16,10 +16,25 @@ enum SessionDrawing {
         drawing.glow = style?.glowOpacity ?? 0
         drawing.bodyOpacity = look == .idle ? ShapeMetrics.idleOpacity : 1
         drawing.animates = !context.options.reduceMotion && (style == .working || style == .needsYou)
-        drawing.name = Captions.name(node, look, context.options)
-        drawing.nameRadius = context.options.curvedNames ? geometry.nameRadius : nil
+        name(&drawing, node, look, context)
         drawing.captions = Captions.session(node, look, context)
         return drawing
+    }
+
+    /// Below zoom 1 the name keeps its size on screen: its glyphs grow, and its baseline moves out by the same
+    /// amount, so it still hugs the ring. A curved name with no room on its arc hides until it has the pointer or the focus.
+    static func name(_ drawing: inout NodeDrawing, _ node: Node, _ look: NodeLook, _ context: DrawingContext) {
+        let geometry = SessionGeometry(ringRadius: drawing.radius)
+        let scale = NameRoom.scale(zoom: context.zoom)
+        let line = Captions.name(node, look, context.options, scale: scale)
+        guard context.options.curvedNames else {
+            drawing.name = line
+            return
+        }
+        let radius = geometry.nameRadius + geometry.nameSize * Double(scale - 1)
+        guard NameRoom.shows(line, radius: radius, scale: scale, attended: context.attends(node.id)) else { return }
+        drawing.name = line
+        drawing.nameRadius = radius
     }
 
     /// Input plus output over the session's life.

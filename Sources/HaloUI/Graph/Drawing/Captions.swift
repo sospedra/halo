@@ -6,7 +6,8 @@ enum Captions {
     static let separator = " · "
     static let minus = "\u{2212}"
 
-    static func name(_ node: Node, _ look: NodeLook, _ options: GraphOptions) -> CaptionLine {
+    /// The name at its size, times `scale` below zoom 1, so it keeps its size on screen.
+    static func name(_ node: Node, _ look: NodeLook, _ options: GraphOptions, scale: CGFloat = 1) -> CaptionLine {
         var size = CGFloat(SessionGeometry(tokens: SessionDrawing.tokens(of: node)).nameSize)
         var tone = Tokens.Text.primary
         switch look {
@@ -18,8 +19,8 @@ enum Captions {
         default:
             break
         }
-        var line = CaptionLine([TextRun(node.name, tone)], TextStyle.ui(size, .semibold).scaled(options.textSize))
-        line.tracking = TypeScale.nameTracking * size
+        var line = CaptionLine([TextRun(node.name, tone)], TextStyle.ui(size, .semibold).scaled(options.textSize * scale))
+        line.tracking = TypeScale.nameTracking * size * scale
         return line
     }
 

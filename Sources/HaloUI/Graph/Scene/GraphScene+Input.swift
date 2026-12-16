@@ -58,10 +58,15 @@ extension GraphScene {
         layoutZoom = nil
         for sprite in sprites.values { sprite.captionScale = captionScale }
         labels.place(boxes(), scale: captionScale)
-        let marks = [Metrics.captionZoom, Metrics.detailZoom]
-        if marks.contains(where: { (before < $0) != (after < $0) }) { redraw(changed: true) }
+        if Self.drawsDifferently(before, after) { redraw(changed: true) }
         syncLayout()
         open()
+    }
+
+    /// Two zooms draw different nodes when a caption mark lies between them, or names draw at another size.
+    static func drawsDifferently(_ a: CGFloat, _ b: CGFloat) -> Bool {
+        let marks = [Metrics.captionZoom, Metrics.detailZoom]
+        return marks.contains { (a < $0) != (b < $0) } || NameRoom.scale(zoom: a) != NameRoom.scale(zoom: b)
     }
 
     // MARK: - Pointer
