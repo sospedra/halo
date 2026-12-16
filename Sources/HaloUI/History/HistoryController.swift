@@ -1,6 +1,6 @@
 import Foundation
 import HaloKit
-import Observation
+import SwiftUI
 
 /// How the History screen reads time and draws its graph.
 public struct HistoryOptions: Sendable {
