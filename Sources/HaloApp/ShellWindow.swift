@@ -21,12 +21,13 @@ struct ShellWindow: View {
             if shell.inspector.isOpen, !shell.history.isReplay {
                 InspectorPanel(controller: shell.inspector) { node in PinnedCard(board: shell.board, node: node, shell: shell) }
                     .padding(InspectorMetrics.margin)
-                    .transition(.move(edge: .trailing))
+                    .transition(entrance.transition)
             }
         }
         .ignoresSafeArea()
-        .animation(reduceMotion ? Motion.inspectorReduced : Motion.inspector, value: shell.inspector.isOpen)
+        .animation(entrance.animation, value: shell.inspector.isOpen)
         .environment(\.keyMap, shell.settings.keyMap)
+        .environment(\.haloTextSize, AppearanceSettings.textScale(shell.model.world.settings))
         .frame(minWidth: Metrics.minimumWindow.width, minHeight: Metrics.minimumWindow.height)
         .background(WindowReader { window in attach(window) })
         .onAppear {
@@ -39,6 +40,8 @@ struct ShellWindow: View {
         }
         .onChange(of: shell.inspector.width) { _, width in savedWidth = Double(width) }
     }
+
+    private var entrance: PanelEntrance { PanelEntrance.current(reduceMotion: reduceMotion) }
 
     private func attach(_ window: NSWindow) {
         shell.quickLookPanel.attach(to: window)
@@ -56,10 +59,18 @@ struct ShellChrome: View {
             if shell.onboarding.step == nil {
                 if !shell.history.isReplay {
                     TimelineView(.animation(paused: shell.board.requests.isEmpty)) { _ in
-                        CardLayer(board: shell.board, actions: shell.cardActions) { GraphAnchors.anchor(of: $0, in: shell.shownScene) }
+                        CardLayer(
+                            board: shell.board, actions: shell.cardActions,
+                            anchor: { GraphAnchors.anchor(of: $0, in: shell.shownScene) },
+                            obstacles: { shell.shownScene.marksInView() }
+                        )
                     }
                 }
-                EmptyStates(facts: shell.model.facts) { shell.onboarding.open(at: SetupEntry.connectStep) }
+                EmptyStates(
+                    facts: shell.model.facts, removed: SetupRows.removed(shell.model.world),
+                    openSetup: { shell.onboarding.open(at: SetupEntry.connectStep) },
+                    choose: { row, on in shell.send(.set(Setting(key: row.setting, value: .bool(on)))) }
+                )
                 Toolbar(model: shell.model) { name in shell.perform(named: name) }
                 ShortcutOverlays(model: shell.model, actions: shell.overlayActions)
                 ScanCapsule(guide: shell.onboarding)

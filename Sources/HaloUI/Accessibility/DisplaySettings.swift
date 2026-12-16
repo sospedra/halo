@@ -34,6 +34,12 @@ public enum AppearanceSettings {
     public static let textSize = "appearance.textSize"
 
     static let lines: [String: GraphOptions.SecondLine] = ["always": .always, "hover": .hover, "never": .never]
+
+    /// The Text size setting of a World, as the factor panels scale their text by: 1.0, 1.15 or 1.3.
+    public static func textScale(_ settings: [String: SettingValue]) -> CGFloat {
+        guard case .number(let size)? = settings[textSize] else { return 1 }
+        return GraphOptions.textSize(size)
+    }
 }
 
 extension GraphOptions {

@@ -37,6 +37,9 @@ public struct SetupRow: Identifiable, Sendable, Equatable {
 
     public var isWorking: Bool { look == .applying }
 
+    /// Someone removed the change by hand: chart 13 took the applied step back to missing while its switch stays on.
+    public var wasRemoved: Bool { look == .missing && choice == true }
+
     /// The setting that holds the switch.
     public var setting: String { "setup.\(id)" }
 }
@@ -77,6 +80,21 @@ public enum SetupRows {
             change: step?.change, look: ChartLooks().look(ofSetup: world.setup[copy.key]),
             choice: choice, reason: world.setupReasons[copy.key]
         )
+    }
+
+    /// The steps someone removed by hand, in the order of § Setup steps, for the restore banner.
+    public static func removed(_ world: World) -> [SetupRow] {
+        let known = Set(claudeCode.map(\.key))
+        let others = world.setup.keys.filter { !known.contains($0) }.sorted().map { key in
+            Copy(key: key, title: title(of: key), blurb: "", symbol: "puzzlepiece.extension", tint: Tokens.Onboarding.menuBar)
+        }
+        return (claudeCode + others).map { row($0, world, nil) }.filter(\.wasRemoved)
+    }
+
+    /// A step no copy names reads by its id: "claude-code/notifications" is Notifications.
+    static func title(of key: String) -> String {
+        let id = key.split(separator: "/").last.map(String.init) ?? key
+        return id.prefix(1).uppercased() + id.dropFirst()
     }
 
     /// The look of the hooks step of any provider: the status line of step 3 names it.

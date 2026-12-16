@@ -1,5 +1,6 @@
 import HaloKit
 import HaloUI
+import SwiftUI
 import XCTest
 
 /// R19: the onboarding asks for each permission, teaches how to read the graph and covers the first scan.
@@ -116,5 +117,46 @@ import XCTest
         world.core = "live"
         let live = SkyCount(world, looks: looks, beforeHooks: [])
         XCTAssertEqual(OnboardingWork.line(7, live, hooks: .applied), WorkLine(text: "Setup complete", done: true))
+    }
+
+    /// Chart 13's last row: the provider lists an applied step again because someone removed it by hand.
+    /// The window shows a banner whose Restore turns the switch on again, which applies the step.
+    /// A step the person turned off shows no banner.
+    func test_removedSetupChangeShowsRestoreBanner() throws {
+        let claude = ProviderID("claude-code")
+        let hooks = Setting(key: Setup.key(claude, "hooks"), value: .bool(true))
+        var world = Worlds.fresh(try Scenes.world("busy"))
+        world = Self.feed(world, .intent(.set(hooks), from: SurfaceID("window")), from: ProviderID("halo"))
+        world = Self.feed(world, .lifecycle(.setupApplied(step: "hooks")), from: claude)
+        XCTAssertEqual(ChartLooks().look(ofSetup: world.setup[Worlds.hooks]), .applied)
+        XCTAssertTrue(SetupRows.removed(world).isEmpty)
+
+        world = Self.feed(world, .lifecycle(.setupListed(step: "hooks")), from: claude)
+        XCTAssertEqual(SetupRows.removed(world).map(\.id), [Worlds.hooks])
+
+        var chosen: [Intent] = []
+        let banner = EmptyStates(facts: WorldFacts(world, looks: ChartLooks()), removed: SetupRows.removed(world), openSetup: {}) { row, on in
+            chosen.append(.set(Setting(key: row.setting, value: .bool(on))))
+        }
+        let size = CGSize(width: 900, height: 200)
+        let sky = try XCTUnwrap(DisplayTests.render(Tokens.Sky.base.color, size: size))
+        let screen = ScreenAudit("restore", backdrop: Backdrop(size: size, sky: sky), content: banner)
+        XCTAssertTrue(screen.elements.contains { $0.role == "AXStaticText" && $0.name == "Someone removed the hooks change from Claude Code." })
+        let restore = try XCTUnwrap(screen.elements.first { $0.role == "AXButton" && $0.name == "Restore" })
+        XCTAssertTrue(restore.press())
+        XCTAssertEqual(chosen, [.set(hooks)])
+
+        let restored = Self.feed(world, .intent(chosen[0], from: SurfaceID("window")), from: ProviderID("halo"))
+        XCTAssertEqual(ChartLooks().look(ofSetup: restored.setup[Worlds.hooks]), .applying)
+        XCTAssertTrue(SetupRows.removed(restored).isEmpty)
+
+        let off = Setting(key: Setup.key(claude, "hooks"), value: .bool(false))
+        var declined = Self.feed(world, .intent(.set(off), from: SurfaceID("window")), from: ProviderID("halo"))
+        declined = Self.feed(declined, .lifecycle(.setupListed(step: "hooks")), from: claude)
+        XCTAssertTrue(SetupRows.removed(declined).isEmpty, "a step turned off asks nothing")
+    }
+
+    private static func feed(_ world: World, _ kind: EventKind, from provider: ProviderID) -> World {
+        reduce(world, Event(id: EventID(UUID().uuidString), at: world.at, provider: provider, subject: NodeID("halo/core"), kind: kind)).0
     }
 }

@@ -68,3 +68,24 @@ public enum Motion {
     public static let inspector = Animation.interpolatingSpring(stiffness: 300, damping: 30)
     public static let inspectorReduced = Animation.linear(duration: fadeReduced.seconds)
 }
+
+/// How the inspector comes and goes: it slides in from the trailing edge, and fades under Reduce Motion (A5).
+public enum PanelEntrance: Sendable, Equatable {
+    case slide, fade
+
+    public static func current(reduceMotion: Bool) -> PanelEntrance { reduceMotion ? .fade : .slide }
+
+    public var transition: AnyTransition {
+        switch self {
+        case .slide: .move(edge: .trailing)
+        case .fade: .opacity
+        }
+    }
+
+    public var animation: Animation {
+        switch self {
+        case .slide: Motion.inspector
+        case .fade: Motion.inspectorReduced
+        }
+    }
+}
