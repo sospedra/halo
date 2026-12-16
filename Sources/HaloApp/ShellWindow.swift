@@ -1,0 +1,111 @@
+import AppKit
+import HaloKit
+import HaloUI
+import SwiftUI
+
+/// The window: the graph under a transparent, full-height title bar, the chrome over it,
+/// and the inspector on the trailing edge.
+struct ShellWindow: View {
+    let shell: Shell
+    let keys: WindowKeys
+    @AppStorage(AppServices.inspectorWidthDefault) private var savedWidth = Double(InspectorMetrics.width)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            GraphView(scene: shell.scene)
+            ShellChrome(shell: shell)
+            if shell.inspector.isOpen {
+                InspectorPanel(controller: shell.inspector) { node in PinnedCard(board: shell.board, node: node, shell: shell) }
+                    .padding(InspectorMetrics.margin)
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .ignoresSafeArea()
+        .animation(reduceMotion ? Motion.inspectorReduced : Motion.inspector, value: shell.inspector.isOpen)
+        .permissionKeys(shell.board) { KeyFocus(card: shell.focusedCard, node: shell.scene.focused) }
+        .frame(minWidth: Metrics.minimumWindow.width, minHeight: Metrics.minimumWindow.height)
+        .background(WindowReader { window in attach(window) })
+        .onAppear {
+            shell.inspector.resize(to: CGFloat(savedWidth))
+            shell.openWindow = { openWindow(id: HaloMain.windowID) }
+        }
+        .onChange(of: shell.inspector.width) { _, width in savedWidth = Double(width) }
+    }
+
+    private func attach(_ window: NSWindow) {
+        shell.quickLookPanel.attach(to: window)
+        keys.install(shell)
+    }
+}
+
+/// The SwiftUI layer over the graph: node cards, the toolbar and the empty states.
+/// The snapshot renders the same view over the offscreen scene.
+struct ShellChrome: View {
+    let shell: Shell
+
+    var body: some View {
+        ZStack {
+            TimelineView(.animation(paused: shell.board.requests.isEmpty)) { _ in
+                CardLayer(board: shell.board, actions: shell.cardActions) { GraphAnchors.anchor(of: $0, in: shell.scene) }
+            }
+            EmptyStates(facts: shell.model.facts) { shell.handle(.onboarding(SetupEntry.connectStep)) }
+            Toolbar(model: shell.model) { key in _ = shell.press(key, typing: false) }
+        }
+    }
+}
+
+/// A pending request or a question pins under the inspector header.
+struct PinnedCard: View {
+    let board: AskBoard
+    let node: NodeID
+    let shell: Shell
+
+    var body: some View {
+        if let row = board.request(of: node) {
+            InspectorCard(row: row, actions: shell.cardActions)
+        } else if let wait = board.wait(of: node) {
+            WaitCard(row: wait, actions: shell.cardActions)
+        }
+    }
+}
+
+/// The onboarding step that connects Claude Code. The read-only banner opens it.
+enum SetupEntry {
+    static let connectStep = 2
+}
+
+/// Hands the hosting window to the app once the view is in it.
+struct WindowReader: NSViewRepresentable {
+    let found: @MainActor (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.found = found
+        return view
+    }
+
+    func updateNSView(_ view: ReaderView, context: Context) {}
+
+    final class ReaderView: NSView {
+        var found: (@MainActor (NSWindow) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            found?(window)
+        }
+    }
+}
+
+extension Shell {
+    var cardActions: AskActions {
+        AskActions(board: board) { [weak self] node in self?.handle(.click(node)) }
+    }
+
+    var focusedCard: PermissionID? {
+        guard case .card(let id) = model.ui.focus else { return nil }
+        return id
+    }
+}

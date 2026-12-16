@@ -1,29 +1,94 @@
 import AppKit
+import HaloKit
 import HaloUI
 import SwiftUI
 
-/// The app shell: the composition root, the window with the graph, and the quit that drains the core.
+/// The app shell: the window with the graph, the menu bar item, and the quit that drains the core.
 @main
 struct HaloMain: App {
+    static let windowID = "graph"
+
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    /// A copy of `general.menuBarIcon` that the scene can bind to without reading the World.
+    @AppStorage(AppServices.menuBarDefault) private var menuBarShown = true
+
+    /// AppKit reads a stray argument, such as the value after a bare `--replay-instant`, as a file to open,
+    /// and a launch that opens files shows no window.
+    init() {
+        UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
+    }
 
     var body: some Scene {
-        Window("Halo", id: "graph") {
-            GraphView(scene: delegate.shell.scene)
-                .frame(minWidth: Metrics.minimumWindow.width, minHeight: Metrics.minimumWindow.height)
+        Window("Halo", id: Self.windowID) {
+            if let shell = delegate.shell { ShellWindow(shell: shell, keys: delegate.keys) }
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(Metrics.window)
+        .defaultLaunchBehavior(.presented)
+        MenuBarExtra(isInserted: $menuBarShown) {
+            if let shell = delegate.shell { MenuBarWindow(shell: shell) }
+        } label: {
+            MenuBarIcon(model: delegate.shell?.model)
+        }
+        .menuBarExtraStyle(.window)
+        .onChange(of: menuBarShown) { _, shown in delegate.shell?.setMenuBarIcon(shown) }
     }
 }
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
-    let shell = Shell(options: LaunchOptions(arguments: CommandLine.arguments))
-    private var quitting = false
-    private var termination: (any DispatchSourceSignal)?
+/// The menu bar item reads the count in its own body, so it follows the World.
+struct MenuBarIcon: View {
+    let model: ShellModel?
+
+    var body: some View {
+        MenuBarLabel(waiting: model?.facts.waiting ?? 0)
+    }
+}
+
+/// The popover of the menu bar item.
+struct MenuBarWindow: View {
+    let shell: Shell
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        MenuBarContent(
+            model: shell.model,
+            requests: MenuBarRequests(board: shell.menuBoard, actions: AskActions(board: shell.menuBoard) { shell.show($0) }),
+            open: { node in
+                openWindow(id: HaloMain.windowID)
+                shell.show(node)
+            },
+            settings: { openSettings() },
+            quit: { Shell.quit() }
+        )
+        .onAppear { shell.openWindow = { openWindow(id: HaloMain.windowID) } }
+    }
+}
+
+@MainActor @Observable final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Made once AppKit runs, so nothing touches the app before it finishes launching.
+    private(set) var shell: Shell?
+    @ObservationIgnored let keys = WindowKeys()
+    @ObservationIgnored private var failure: (any Error)?
+    @ObservationIgnored private var quitting = false
+    @ObservationIgnored private var termination: (any DispatchSourceSignal)?
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        do {
+            shell = try Shell(options: LaunchOptions(arguments: CommandLine.arguments))
+        } catch {
+            failure = error
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         termination = Self.quitOnTerminate()
         Task { await start() }
+    }
+
+    /// Closing the window keeps the core and the menu bar item alive, unless Settings says otherwise.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !(shell?.model.flag(ShellSettings.keepRunning) ?? true)
     }
 
     /// launchd stops an agent with SIGTERM. Halo then quits the way chart 10 drains, as for ⌘Q.
@@ -37,6 +102,7 @@ struct HaloMain: App {
 
     private func start() async {
         do {
+            guard let shell else { throw failure ?? CocoaError(.featureUnsupported) }
             try await shell.start()
         } catch {
             Console.error("Halo could not start: \(error)")
@@ -44,8 +110,9 @@ struct HaloMain: App {
         }
     }
 
-    /// The core drains first: chart 10 flushes the store and saves a snapshot.
+    /// The core drains first: chart 10 gives notifications back, flushes the store and saves a snapshot.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let shell else { return .terminateNow }
         guard !quitting else { return .terminateLater }
         quitting = true
         Task {
