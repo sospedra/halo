@@ -39,6 +39,9 @@ jobs:
       - name: Test
         run: swift test
 
+      - name: Release test build
+        run: swift build -c release --build-tests
+
       - name: Import rule
         run: scripts/check-imports
 

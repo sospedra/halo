@@ -45,7 +45,12 @@ let package = Package(
                 .product(name: "Sparkle", package: "Sparkle"),
             ]
         ),
-        .executableTarget(name: "halo", dependencies: ["HaloKit"]),
+        .executableTarget(
+            name: "halo",
+            dependencies: ["HaloKit"],
+            // HaloCommandTests import halo with @testable, also in release test builds.
+            swiftSettings: [.unsafeFlags(["-enable-testing"], .when(configuration: .release))]
+        ),
         .testTarget(name: "HaloKitTests", dependencies: ["HaloKit"]),
         .testTarget(name: "ProviderTests", dependencies: ["HaloKit", "HaloFixtures", "HaloClaudeCode"]),
         .testTarget(name: "HaloUITests", dependencies: ["HaloKit", "HaloUI", "HaloFixtures"]),

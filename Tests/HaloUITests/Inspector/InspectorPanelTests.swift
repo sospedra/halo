@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import Foundation
 import HaloKit
@@ -169,3 +170,4 @@ final class InspectorPanelTests: XCTestCase {
         XCTAssertEqual(controller.composer(of: halo).text, "/Users/dev/code/halo/docs/tech-spec.md ")
     }
 }
+#endif

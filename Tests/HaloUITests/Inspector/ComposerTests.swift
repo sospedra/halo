@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import HaloKit
 import HaloUI
@@ -116,3 +117,4 @@ final class ComposerTests: XCTestCase {
         XCTAssertEqual(hub.intents, [intent, intent])
     }
 }
+#endif

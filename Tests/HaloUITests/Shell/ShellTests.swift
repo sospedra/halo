@@ -1,3 +1,4 @@
+#if DEBUG
 import HaloKit
 import HaloUI
 import XCTest
@@ -117,3 +118,4 @@ final class Recorder: Notifier, @unchecked Sendable {
     func retract(_ id: NoticeID) async {}
     func actions() -> AsyncStream<NoticeAction> { AsyncStream { $0.finish() } }
 }
+#endif

@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import HaloKit
 import HaloUI
@@ -69,3 +70,4 @@ extension World {
 func row(_ id: String, _ role: TranscriptItem.Role, _ text: String, minute: Int) -> TranscriptItem {
     TranscriptItem(id: id, at: Date(timeIntervalSince1970: 1_797_292_800 + Double(minute) * 60), role: role, text: text)
 }
+#endif

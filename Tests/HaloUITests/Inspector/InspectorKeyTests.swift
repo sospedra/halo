@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import HaloKit
 import HaloUI
@@ -71,3 +72,4 @@ final class InspectorKeyTests: XCTestCase {
         XCTAssertEqual(controller.current, webPerf)
     }
 }
+#endif
