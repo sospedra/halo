@@ -1,0 +1,159 @@
+import Foundation
+import HaloKit
+
+typealias Fields = [String: JSONValue]
+
+/// Where Halo's hook entries point: the hook server's port and the token in every URL.
+struct HookAddress: Sendable, Equatable {
+    var port: UInt16
+    var token: String
+}
+
+/// config.json in Halo's data folder: the hook address, and what setup saved before it changed settings.json.
+struct HaloConfig: Sendable, Equatable {
+    var address: HookAddress?
+    var savedStatusLine: JSONValue?          // the statusLine value before the tap. Absent or null: there was none
+    var savedNotifications: Fields?          // the notification keys before Halo took them. An absent key was absent
+
+    static func read(_ url: URL) -> HaloConfig {
+        let fields = JSONFile.read(url).fields
+        return HaloConfig(
+            address: address(fields),
+            savedStatusLine: fields["statusLine"],
+            savedNotifications: fields["notifications"]?.object
+        )
+    }
+
+    private static func address(_ fields: Fields) -> HookAddress? {
+        guard case .number(let port)? = fields["port"], let value = UInt16(exactly: port),
+              let token = fields["token"]?.string, !token.isEmpty else { return nil }
+        return HookAddress(port: value, token: token)
+    }
+}
+
+/// The three setup steps of Claude Code (§ Setup steps, with decisions 9.1 and 9.7), as they show in settings.json.
+/// The import rule gives the halo command HaloKit and Foundation only, so it keeps its own copy of what
+/// HaloClaudeCode writes. Fixtures/2f/settings-applied.json is the provider's own output.
+enum ClaudeSetup {
+    static let provider = ProviderID(raw: "claude-code")
+    static let steps = ["hooks", "statusLine", "notifications"]
+
+    /// The setting that holds the person's switch of a step (chart 13).
+    static func switchKey(_ step: String) -> String { Setup.key(provider, step) }
+
+    // MARK: - Hooks
+
+    /// Every event that gets the HTTP entry with a 2 s timeout. SessionStart gets only the command entry.
+    static let httpEvents = [
+        "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionDenied",
+        "Notification", "Stop", "StopFailure", "Interrupt", "SubagentStart", "SubagentStop", "TeammateIdle",
+        "TaskCreated", "TaskCompleted", "PreCompact", "PostCompact", "CwdChanged",
+    ]
+
+    /// The one entry Halo puts under each event.
+    static func entries(_ address: HookAddress) -> Fields {
+        let url = JSONValue.string("http://127.0.0.1:\(address.port)/h/\(address.token)")
+        let http = { (timeout: Double) in JSONValue.object(["type": .string("http"), "url": url, "timeout": .number(timeout)]) }
+        var entries = Dictionary(uniqueKeysWithValues: httpEvents.map { ($0, http(2)) })
+        entries["PermissionRequest"] = http(600)
+        entries["SessionStart"] = .object([
+            "type": .string("command"), "async": .bool(true), "command": .string(startCommand(address)),
+        ])
+        return entries
+    }
+
+    static func startCommand(_ address: HookAddress) -> String {
+        "curl -s -m 1 --data-binary @- \"http://127.0.0.1:\(address.port)/s/\(address.token)"
+            + "?pid=$PPID&sock=$CLAUDE_CODE_MESSAGING_SOCKET&tok=$CLAUDE_CODE_MESSAGING_TOKEN\" || true"
+    }
+
+    /// The events whose Halo entry is not in the settings, sorted.
+    static func missingEvents(in settings: Fields, _ address: HookAddress) -> [String] {
+        entries(address).filter { event, entry in !hooks(settings, event).contains(entry) }.keys.sorted()
+    }
+
+    /// Every entry under an event, across its matcher groups.
+    static func hooks(_ settings: Fields, _ event: String) -> [JSONValue] {
+        settings["hooks"]?[event]?.array?.flatMap { $0["hooks"]?.array ?? [] } ?? []
+    }
+
+    /// An entry is Halo's when its URL or command carries Halo's token.
+    static func isHalo(_ entry: JSONValue, token: String) -> Bool {
+        let target = entry["url"]?.string ?? entry["command"]?.string ?? ""
+        return target.contains("/h/\(token)") || target.contains("/s/\(token)")
+    }
+
+    /// The settings without Halo's entries. A group or an event left empty goes too. Nothing else changes.
+    static func removingHooks(from settings: Fields, token: String) -> Fields {
+        guard let hooks = settings["hooks"]?.object else { return settings }
+        var result = settings
+        let kept = hooks.compactMapValues { groups in strip(groups, token: token) }
+        result["hooks"] = kept.isEmpty ? nil : .object(kept)
+        return result
+    }
+
+    private static func strip(_ groups: JSONValue, token: String) -> JSONValue? {
+        guard let list = groups.array else { return groups }
+        let kept = list.compactMap { group -> JSONValue? in
+            guard var fields = group.object, let entries = fields["hooks"]?.array else { return group }
+            let others = entries.filter { !isHalo($0, token: token) }
+            guard !others.isEmpty else { return nil }
+            fields["hooks"] = .array(others)
+            return .object(fields)
+        }
+        return kept.isEmpty ? nil : .array(kept)
+    }
+
+    // MARK: - Status line tap
+
+    /// True when the statusLine command runs `halo statusline`, by any path to the halo command.
+    static func isTap(_ statusLine: JSONValue?) -> Bool {
+        guard let command = statusLine?["command"]?.string?.trimmingCharacters(in: .whitespaces),
+              command.hasSuffix(" statusline") else { return false }
+        let program = command.dropLast(" statusline".count).trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+        return URL(filePath: program).lastPathComponent == "halo"
+    }
+
+    /// The saved command line, from a saved statusLine object or a saved command string.
+    static func command(of saved: JSONValue?) -> String? {
+        let text = saved?.string ?? saved?["command"]?.string
+        return text?.isEmpty == false ? text : nil
+    }
+
+    /// The settings with the person's own statusLine back in place of the tap. With none saved, the key goes.
+    static func removingTap(from settings: Fields, saved: JSONValue?) -> Fields {
+        guard isTap(settings["statusLine"]) else { return settings }
+        var result = settings
+        result["statusLine"] = command(of: saved) == nil ? nil : restorable(saved)
+        return result
+    }
+
+    private static func restorable(_ saved: JSONValue?) -> JSONValue? {
+        guard let text = saved?.string else { return saved }
+        return .object(["type": .string("command"), "command": .string(text)])
+    }
+
+    // MARK: - Notifications
+
+    static let notificationKeys = ["preferredNotifChannel", "inputNeededNotifEnabled", "agentPushNotifEnabled"]
+
+    /// True while Claude Code's own notifications are off, as `ownNotifications(true)` leaves them.
+    static func notificationsOwned(_ settings: Fields) -> Bool {
+        settings["preferredNotifChannel"]?.string == "notifications_disabled"
+    }
+
+    /// The settings with the saved notification keys back. A key that was absent goes.
+    static func restoringNotifications(in settings: Fields, saved: Fields?) -> Fields {
+        guard let saved, notificationsOwned(settings) else { return settings }
+        var result = settings
+        for key in notificationKeys { result[key] = saved[key] }
+        return result
+    }
+
+    /// The settings with all three steps reverted.
+    static func reverted(_ settings: Fields, _ config: HaloConfig) -> Fields {
+        let unhooked = config.address.map { removingHooks(from: settings, token: $0.token) } ?? settings
+        let untapped = removingTap(from: unhooked, saved: config.savedStatusLine)
+        return restoringNotifications(in: untapped, saved: config.savedNotifications)
+    }
+}
