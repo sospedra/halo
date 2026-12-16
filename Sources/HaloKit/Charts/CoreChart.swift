@@ -16,6 +16,7 @@ extension Charts {
             "timer": [
                 Go(when: Core.fired("snapshot"), run: [Core.restart("snapshot")]),
                 Go(when: Core.fired("sweep"), run: [Core.restart("sweep"), Core.sweep]),
+                Go(when: Core.fired(DailySummary.timerName), run: [DailySummary.post]),
             ],
             "lifecycle": [Core.launched, Go(to: "draining", when: Core.on(.quitRequested))],
         ], entry: [Core.publishWorld, Core.restart("snapshot"), Core.restart("sweep")], exit: [Core.stopTimers]),
@@ -27,6 +28,7 @@ extension Charts {
 }
 
 /// The guards and actions of chart 10, and the facts about Core that the reducer reads.
+/// The runtime arms the daily summary timer, because the time of the setting is local time.
 enum Core {
     static let instance = "core"
     static let spans: [String: TimeInterval] = ["snapshot": 300, "sweep": 3600]

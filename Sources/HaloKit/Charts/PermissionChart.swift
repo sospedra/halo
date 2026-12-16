@@ -9,11 +9,12 @@ extension Charts {
                 Go(to: "answered", when: Ask.decided { $0 == .allow(confirmed: false) && !$1 }, run: [Ask.decide]),
                 Go(when: Ask.decided { $0 == .allow(confirmed: false) && $1 }, run: [Ask.hint]),
                 Go(to: "answered", when: Ask.decided { d, _ in d == .allow(confirmed: true) }, run: [Ask.decide]),
-                Go(to: "answered", when: Ask.decided { $0 == .allowAlways && !$1 }, run: [Ask.decide]),
-                Go(to: "answered", when: Ask.decided { $0 == .allowAlways && $1 }, run: [Ask.allowOnce]),
+                Go(to: "answered", when: Ask.alwaysAllowed(true), run: [Ask.decide]),
+                Go(to: "answered", when: Ask.alwaysAllowed(false), run: [Ask.allowOnce]),
                 Go(to: "answered", when: Ask.decided { d, _ in d.denies }, run: [Ask.decide]),
                 Go(to: "passed", when: Ask.decided { d, _ in d == .pass }, run: [Ask.decide]),
             ],
+            "blocked": [Go(to: "passed", when: Ask.handsOff, run: [Ask.pass])],
             "unblocked": [Go(to: "answeredElsewhere")],
             "toolEnded": [Go(to: "answeredElsewhere", when: Ask.sameCall)],
             "lifecycle": [Go(to: "dropped", when: Ask.coreDraining)],
@@ -32,6 +33,10 @@ extension Charts {
 /// The guards and actions of chart 2.
 enum Ask {
     static let needsClick = "This command needs a click or ⌥⌘↩"
+    /// Off: the agent shows its own dialog, and Halo passes every request it holds.
+    static let answerKey = "permissions.answerInHalo"
+    /// Off: Always allow allows once, as for a risky request.
+    static let alwaysKey = "permissions.offerAlways"
 
     static func permission(_ scope: Scope) -> Permission? { scope.world.permissions[PermissionID(scope.instance)] }
 
@@ -49,6 +54,17 @@ enum Ask {
         { scope, event in decision(scope, event).map { test($0, isHigh(scope)) } ?? false }
     }
 
+    /// Always allow keeps its standing rule only for a request that is not risky, while the setting offers it.
+    static func keepsRule(_ scope: Scope) -> Bool {
+        !isHigh(scope) && scope.isOn(alwaysKey, default: true)
+    }
+
+    static func alwaysAllowed(_ standing: Bool) -> Test {
+        { scope, event in decision(scope, event) == .allowAlways && keepsRule(scope) == standing }
+    }
+
+    static func answersInHalo(_ scope: Scope) -> Bool { scope.isOn(answerKey, default: true) }
+
     static func command(_ scope: Scope, _ decision: Decision) -> [Effect] {
         guard let asked = permission(scope), let node = scope.world.nodes[asked.node] else { return [] }
         return [.command(node.provider, .decide(asked.id, decision))]
@@ -62,6 +78,8 @@ enum Ask {
     }
 
     static let coreDraining: Test = { scope, _ in Core.isDraining(scope.world) }
+
+    static let handsOff: Test = { scope, _ in !answersInHalo(scope) }
 
     static let leavesHooked: Test = { _, event in
         guard case .providerChanged(let link) = event.kind else { return false }
@@ -82,15 +100,18 @@ enum Ask {
     /// A risky command never gets a standing rule: allow it once.
     static let allowOnce: Act = { scope, _ in command(scope, .allow(confirmed: true)) }
 
+    /// The agent shows its own dialog for the request.
+    static let pass: Act = { scope, _ in command(scope, .pass) }
+
     static let hint: Act = { scope, event in
         var patch = WorldPatch(at: event.at)
         patch.hints[PermissionID(scope.instance)] = needsClick
         return [.publish(patch)]
     }
 
-    /// The notice with actions. A risky request offers Show and Deny only.
+    /// The notice with actions. A risky request offers Show and Deny only. A request Halo passes posts nothing.
     static let post: Act = { scope, _ in
-        guard let asked = permission(scope) else { return [] }
+        guard answersInHalo(scope), let asked = permission(scope) else { return [] }
         let hidden = scope.isOn("notifications.hideCommands", default: false)
         let body = hidden ? asked.call.tool : asked.call.summary
         let title = scope.world.nodes[asked.node]?.name ?? ""

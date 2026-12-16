@@ -20,8 +20,14 @@ enum Notices {
         guard Core.isLive(world), isOn(notice.kind, in: world) else { return false }
         let root = notice.node.map { world.root(of: $0) }
         let provider = root.flatMap { world.nodes[$0]?.provider } ?? event.provider
-        guard world.notices[provider] == "haloOwns" else { return false }
+        guard owns(provider, in: world) else { return false }
         return !isMuted(notice.node, root, in: world)
+    }
+
+    /// Halo's own notices, such as the daily summary, need Halo to own the notices of one provider at least.
+    static func owns(_ provider: ProviderID, in world: World) -> Bool {
+        guard provider == ProviderID("halo") else { return world.notices[provider] == "haloOwns" }
+        return world.notices.values.contains("haloOwns")
     }
 
     static func isMuted(_ node: NodeID?, _ root: NodeID?, in world: World) -> Bool {

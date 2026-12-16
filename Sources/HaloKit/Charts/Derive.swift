@@ -84,6 +84,7 @@ enum Derive {
     }
 
     /// The session takes the event. A permission also starts its request, classified once.
+    /// The request takes the event that starts it too, so it can pass at once when Halo does not answer.
     static func blocked(_ blocker: Blocker, _ event: Event, _ scope: inout Scope) -> [Effect] {
         let effects = Router.run(Target.node(event.subject, in: scope.world), event, &scope)
         guard case .permission(let request) = blocker, let node = scope.world.nodes[event.subject] else { return effects }
@@ -93,7 +94,7 @@ enum Derive {
             scope.world.permissions[request.id] = Permission(id: request.id, node: event.subject, call: request.call,
                                                              risk: risk, state: "", since: event.at, input: request.input)
         }
-        return effects + Router.run(Target(chart: Charts.permission, slot: .permission(request.id)), event, &scope)
+        return effects + Router.run(Target(chart: Charts.permission, slot: .permission(request.id), lazy: true), event, &scope)
     }
 
     /// A reading changes facts and flags, never state. The chart still sees it: a port makes a process listen.
@@ -138,7 +139,8 @@ enum Intents {
         switch intent {
         case .decide(let id, _): return Router.run(Target(chart: Charts.permission, slot: .permission(id)), event, &scope)
         case .send: return send(event, &scope)
-        case .start(let project, let prompt, let name):
+        case .start(let asked, let prompt, let name):
+            guard let project = NewSessions.folder(asked, scope.world) else { return [] }
             return provider(of: project, scope.world).map { [.command($0, .start(project, prompt: prompt, name: name))] } ?? []
         case .resume(let node, let prompt): return command(node, .resume(node, prompt: prompt), scope.world)
         case .interrupt(let node): return command(node, .interrupt(node), scope.world)
@@ -186,6 +188,19 @@ enum Intents {
         guard setting.key.hasPrefix("setup.") else { return [] }
         let step = String(setting.key.dropFirst("setup.".count))
         return Router.run(Target(chart: Charts.setupStep, slot: .setup(step), lazy: true), event, &scope)
+    }
+}
+
+/// Where a new session starts. A start that names no folder takes the setting "sessions.folder",
+/// and with no folder there the project of the newest session: the folder used last.
+enum NewSessions {
+    static let key = "sessions.folder"
+
+    static func folder(_ asked: ProjectID, _ world: World) -> ProjectID? {
+        guard asked.raw.isEmpty else { return asked }
+        if case .text(let folder)? = world.settings[key], !folder.isEmpty { return ProjectID(folder) }
+        let sessions = world.nodes.values.filter { $0.kind == .session && $0.owner == nil }
+        return sessions.max { ($0.since, $0.id.raw) < ($1.since, $1.id.raw) }?.project
     }
 }
 
