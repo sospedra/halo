@@ -14,9 +14,11 @@ final class ProcessFeedTests: ProcessFeedTestCase {
         try await start(owner: SessionOwner(pids: [100: session]), tracker: tracker)
         await feed(Processes.agent(session, pid: 100))
         let script = "source ~/.snapshot.sh 2>/dev/null || true && eval 'npm run dev' < /dev/null && pwd -P >| /tmp/cwd"
+        var shell = Processes.new(200, parent: 100, ["/bin/zsh", "-c", script])
+        shell.folder = "/Users/dev/code/lantern"
         tracker.send(
             Processes.new(100, parent: 50, ["claude"]),
-            Processes.new(200, parent: 100, ["/bin/zsh", "-c", script], folder: "/Users/dev/code/lantern"),
+            shell,
             Processes.new(300, parent: 200, ["node", "/usr/local/bin/npm", "run", "dev"]),
             Processes.new(400, parent: 300, ["node", "/Users/dev/code/lantern/node_modules/.bin/next", "dev"]),
             Processes.change(400, .ports([3000]))
@@ -84,7 +86,7 @@ final class ProcessFeedTests: ProcessFeedTestCase {
     func test_R7_processOfASubagentBelongsToTheSubagent() async throws {
         let subagent = Processes.subagent
         try await start(owner: SessionOwner(pids: [100: session, 200: subagent]), tracker: tracker)
-        await feed(Processes.agent(session, pid: 100) + Processes.agent(subagent, .subagent, owner: session))
+        await feed(Processes.agent(session, pid: 100) + Processes.subagent(subagent, of: session))
         tracker.send(Processes.new(100, parent: 50, ["claude"]), Processes.new(200, parent: 100, ["/bin/zsh", "-c", "eval 'pnpm test'"]))
         let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(200)] != nil }
 

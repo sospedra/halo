@@ -12,11 +12,17 @@ final class OwnershipTests: XCTestCase {
     static let claude: Int32 = 94488
     static let terminal: Int32 = 4000
 
-    func sighting(_ pid: Int32, parent: Int32?, _ arguments: [String] = [], environment: [String: String] = [:]) -> ProcessSighting {
+    func sighting(_ pid: Int32, parent: Int32?, _ arguments: [String] = []) -> ProcessSighting {
         var sighting = ProcessSighting(pid: pid, command: arguments.first.map { URL(filePath: $0).lastPathComponent } ?? "", change: .new)
         sighting.parent = parent
         sighting.arguments = arguments
-        sighting.environment = environment
+        return sighting
+    }
+
+    /// The same process, with the inbox socket that Claude Code exports to a Bash command.
+    func exporting(_ socket: String, _ process: ProcessSighting) -> ProcessSighting {
+        var sighting = process
+        sighting.environment = ["CLAUDE_CODE_MESSAGING_SOCKET": socket]
         return sighting
     }
 
@@ -65,7 +71,7 @@ final class OwnershipTests: XCTestCase {
         let shell = sighting(5001, parent: Self.claude, ["/bin/zsh", "-c", "source ~/.zshrc; eval 'echo from-subagent'"])
         XCTAssertEqual(provider.owner(of: shell), Self.subagent)
         XCTAssertEqual(provider.owner(of: sighting(5002, parent: 5001, ["/bin/echo", "hello"])), Self.subagent)
-        let server = sighting(5003, parent: 5001, ["node", "server.js"], environment: ["CLAUDE_CODE_MESSAGING_SOCKET": socket])
+        let server = exporting(socket, sighting(5003, parent: 5001, ["node", "server.js"]))
         XCTAssertEqual(provider.owner(of: server), Self.subagent)
         let other = sighting(5004, parent: Self.claude, ["/bin/zsh", "-c", "eval 'swift build'"])
         XCTAssertEqual(provider.owner(of: other), Self.session)
@@ -87,8 +93,7 @@ final class OwnershipTests: XCTestCase {
         let orphan = try XCTUnwrap(Int32(line.trimmingCharacters(in: .whitespacesAndNewlines)))
         defer { kill(orphan, SIGKILL) }
 
-        let environment = ["CLAUDE_CODE_MESSAGING_SOCKET": socket]
-        XCTAssertEqual(provider.owner(of: sighting(shell.processIdentifier, parent: getpid(), ["/bin/sh"], environment: environment)), Self.session)
+        XCTAssertEqual(provider.owner(of: exporting(socket, sighting(shell.processIdentifier, parent: getpid(), ["/bin/sh"]))), Self.session)
         shell.waitUntilExit()
         XCTAssertEqual(provider.owner(of: sighting(orphan, parent: 1, ["sleep", "5"])), Self.session)
         XCTAssertNil(provider.owner(of: sighting(getpid(), parent: 1, ["xctest"])))
@@ -100,7 +105,7 @@ final class OwnershipTests: XCTestCase {
         let harness = try ProviderHarness()
         let socket = try live(harness)
         let provider = harness.provider
-        let server = sighting(5001, parent: 1, ["node", "server.js"], environment: ["CLAUDE_CODE_MESSAGING_SOCKET": socket])
+        let server = exporting(socket, sighting(5001, parent: 1, ["node", "server.js"]))
         XCTAssertEqual(provider.owner(of: server), Self.session)
         XCTAssertEqual(provider.owner(of: sighting(5002, parent: 5001, ["/bin/sh"])), Self.session)
         XCTAssertNil(provider.owner(of: sighting(5001, parent: 300, ["mdworker"])))

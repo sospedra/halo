@@ -49,11 +49,10 @@ enum Processes {
 
     static func node(_ pid: Int32, suffix: String = "") -> NodeID { NodeID("system/process/\(pid)\(suffix)") }
 
-    static func new(_ pid: Int32, parent: Int32?, _ arguments: [String], folder: String? = nil) -> ProcessSighting {
+    static func new(_ pid: Int32, parent: Int32?, _ arguments: [String]) -> ProcessSighting {
         var sighting = ProcessSighting(pid: pid, command: arguments.first.map { URL(filePath: $0).lastPathComponent } ?? "", change: .new)
         sighting.parent = parent
         sighting.arguments = arguments
-        sighting.folder = folder
         return sighting
     }
 
@@ -61,11 +60,20 @@ enum Processes {
         ProcessSighting(pid: pid, command: "", change: change)
     }
 
-    static func agent(_ id: NodeID, _ kind: NodeKind = .session, owner: NodeID? = nil, pid: Int32? = nil) -> [Event] {
-        let seed = NodeSeed(kind: kind, project: lantern, owner: owner, hints: NameHints(agent: id.raw.split(separator: "/").last.map(String.init)))
-        let appeared = Event(id: EventID("\(id.raw)/appeared"), at: day0, provider: claude, subject: id, kind: .appeared(seed))
-        let measured = pid.map { Event(id: EventID("\(id.raw)/pid/\($0)"), at: day0, provider: claude, subject: id, kind: .measured(.pid($0))) }
-        return [appeared] + (measured.map { [$0] } ?? [])
+    /// A session that appeared, and its PID when known.
+    static func agent(_ id: NodeID, pid: Int32? = nil) -> [Event] {
+        let measured = pid.map { event("\(id.raw)/pid/\($0)", about: id, .measured(.pid($0))) }
+        return [appeared(id, NodeSeed(kind: .session, project: lantern))] + (measured.map { [$0] } ?? [])
+    }
+
+    static func subagent(_ id: NodeID, of owner: NodeID) -> [Event] {
+        [appeared(id, NodeSeed(kind: .subagent, project: lantern, owner: owner))]
+    }
+
+    static func appeared(_ id: NodeID, _ seed: NodeSeed) -> Event {
+        var named = seed
+        named.hints.agent = id.raw.split(separator: "/").last.map(String.init)
+        return event("\(id.raw)/appeared", about: id, .appeared(named))
     }
 
     static func event(_ id: String, about subject: NodeID, _ kind: EventKind) -> Event {

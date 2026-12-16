@@ -58,18 +58,24 @@ struct FakeHub: Hub {
         )!
     }
 
-    func node(_ id: NodeID, _ kind: NodeKind, _ name: String, owner: NodeID? = nil) -> Node {
-        Node(id: id, kind: kind, provider: claude, owner: owner, project: lantern, name: name, state: "", since: at)
+    func node(_ id: NodeID, _ kind: NodeKind, _ name: String) -> Node {
+        Node(id: id, kind: kind, provider: claude, project: lantern, name: name, state: "", since: at)
+    }
+
+    func owned(_ node: Node) -> Node {
+        var owned = node
+        owned.owner = session
+        return owned
     }
 
     /// A session that wrote a markdown file, a subagent, a connection both call, and a process.
     func world(artifactAt path: String) -> (World, NodeID) {
         var world = World(at: at)
-        var artifact = node(NodeID("claude-code/artifact/\(path)"), .artifact, URL(filePath: path).lastPathComponent, owner: session)
+        var artifact = owned(node(NodeID("claude-code/artifact/\(path)"), .artifact, URL(filePath: path).lastPathComponent))
         artifact.facts.path = path
         let nodes = [
-            node(session, .session, "web-perf"), node(subagent, .subagent, "explore", owner: session),
-            node(connection, .connection, "linear"), node(process, .process, "next dev", owner: session), artifact,
+            node(session, .session, "web-perf"), owned(node(subagent, .subagent, "explore")),
+            node(connection, .connection, "linear"), owned(node(process, .process, "next dev")), artifact,
         ]
         for node in nodes { world.nodes[node.id] = node }
         for caller in [session, subagent] {
@@ -128,14 +134,16 @@ struct FakeHub: Hub {
 
     func test_K16_connectionShowsItsToolList() async throws {
         let (world, _) = world(artifactAt: "/Users/dev/code/lantern/missing.md")
-        let call = { (id: String, tool: String, server: String?, by: NodeID) in
+        let call = { (id: String, tool: String, by: NodeID) in
+            let parts = tool.components(separatedBy: "__")
+            let server = parts.count == 3 ? parts[1] : nil
             let made = ToolCall(id: ToolCallID(id), tool: tool, verb: server == nil ? .run : .call, summary: tool, server: server)
             return Event(id: EventID(id), at: self.at.addingTimeInterval(-60), provider: self.claude, subject: by, kind: .toolStarted(made))
         }
         let log = [
-            call("c1", "mcp__linear__list_issues", "linear", session), call("c2", "mcp__linear__get_issue", "linear", session),
-            call("c3", "mcp__linear__list_issues", "linear", subagent), call("c4", "mcp__linear__list_issues", "linear", subagent),
-            call("c5", "Bash", nil, session), call("c6", "mcp__github__get_pr", "github", subagent),
+            call("c1", "mcp__linear__list_issues", session), call("c2", "mcp__linear__get_issue", session),
+            call("c3", "mcp__linear__list_issues", subagent), call("c4", "mcp__linear__list_issues", subagent),
+            call("c5", "Bash", session), call("c6", "mcp__github__get_pr", subagent),
         ]
         let panel = FakePanel()
         await QuickLook(hub: FakeHub(fixed: world, log: log), panel: panel).toggle(connection)

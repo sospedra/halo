@@ -11,7 +11,7 @@ final class GraphKindsTests: ProcessFeedTestCase {
         try await start(owner: SessionOwner(pids: [100: session, 300: session]), tracker: tracker)
         let issues = ToolCall(id: ToolCallID("c1"), tool: "mcp__linear__list_issues", verb: .call, summary: "open issues", server: "linear")
         let notes = ToolCall(id: ToolCallID("c2"), tool: "Write", verb: .write, summary: "notes.md", paths: ["/Users/dev/code/lantern/notes.md"])
-        await feed(Processes.agent(session, pid: 100) + Processes.agent(Processes.subagent, .subagent, owner: session) + [
+        await feed(Processes.agent(session, pid: 100) + Processes.subagent(Processes.subagent, of: session) + [
             Processes.event("c1/started", about: session, .toolStarted(issues)),
             Processes.event("c1/ended", about: session, .toolEnded(issues.id, .ok("4 issues"))),
             Processes.event("c2/started", about: session, .toolStarted(notes)),
