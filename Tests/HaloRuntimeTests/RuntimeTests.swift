@@ -4,18 +4,19 @@ import HaloRuntime
 import XCTest
 
 final class RuntimeTests: RuntimeTestCase {
-    private let booted = ["halo/lifecycle/1", "halo/lifecycle/2"]
+    /// A runtime with no provider takes launched, loaded and caughtUp at start.
+    private let booted = ["halo/lifecycle/1", "halo/lifecycle/2", "halo/lifecycle/3"]
 
-    func test_startTakesLaunchedThenLoaded() async throws {
+    func test_startWithNoProviderTakesLaunchedLoadedThenCaughtUp() async throws {
         let journal = try journal()
         let runtime = try await started(parts(journal))
         await runtime.flush()
 
         let events = try await stored(journal)
-        XCTAssertEqual(events.map(\.kind), [.lifecycle(.launched), .lifecycle(.loaded)])
-        XCTAssertEqual(events.map(\.subject), [NodeID("halo/core"), NodeID("halo/core")])
-        XCTAssertEqual(events.map(\.provider), [ProviderID("halo"), ProviderID("halo")])
-        XCTAssertEqual(events.map(\.at), [day0, day0])
+        XCTAssertEqual(events.map(\.kind), [.lifecycle(.launched), .lifecycle(.loaded), .lifecycle(.caughtUp)])
+        XCTAssertEqual(Set(events.map(\.subject)), [NodeID("halo/core")])
+        XCTAssertEqual(Set(events.map(\.provider)), [ProviderID("halo")])
+        XCTAssertEqual(Set(events.map(\.at)), [day0])
     }
 
     func test_eventsReachReduceInArrivalOrderAndPublishTheirPatches() async throws {
@@ -130,7 +131,8 @@ final class RuntimeTests: RuntimeTestCase {
 
         await runtime.stop()
         let world = await runtime.world
-        XCTAssertEqual(Tally.ids(of: world), booted + ["halo/lifecycle/3", "halo/commandEnded/4", "halo/lifecycle/5"])
+        let lifecycle = ["halo/lifecycle/1", "halo/lifecycle/2", "halo/lifecycle/3", "halo/commandEnded/4", "halo/lifecycle/5"]
+        XCTAssertEqual(Tally.ids(of: world), lifecycle)
         let point = try await journal.restorePoint()
         XCTAssertEqual(point.world, world)
         XCTAssertEqual(point.events, [])
@@ -164,7 +166,7 @@ final class RuntimeTests: RuntimeTestCase {
         try await second.start()
         await second.flush()
         let restarted = await second.world
-        XCTAssertEqual(Tally.ids(of: restarted), Tally.ids(of: beforeCrash) + ["halo/lifecycle/second-1", "halo/lifecycle/second-2"])
+        XCTAssertEqual(Tally.ids(of: restarted), Tally.ids(of: beforeCrash) + ["halo/lifecycle/second-1", "halo/lifecycle/second-2", "halo/lifecycle/second-3"])
         let events = try await stored(journal)
         XCTAssertEqual(restarted, replay(events, onto: World(at: .distantPast), with: ledger))
     }

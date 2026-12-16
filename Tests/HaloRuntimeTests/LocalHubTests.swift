@@ -17,7 +17,7 @@ final class LocalHubTests: RuntimeTestCase {
         XCTAssertEqual(sent?.kind, .intent(.rename(node, "gauge"), from: SurfaceID("window")))
         XCTAssertEqual(sent?.subject, node)
         XCTAssertEqual(sent?.provider, ProviderID("halo"))
-        XCTAssertEqual(sent?.id.raw, "halo/intent/3")
+        XCTAssertEqual(sent?.id.raw, "halo/intent/4")
     }
 
     func test_aDecisionIsAboutTheAgentThatAsked() async throws {

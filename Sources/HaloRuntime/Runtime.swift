@@ -14,6 +14,12 @@ import HaloKit
 public actor Runtime {
     enum Phase { case idle, running, stopped }
 
+    /// The providers that have not reported their first scan yet, until all have.
+    enum CatchUp {
+        case waiting(Set<ProviderID>)
+        case done
+    }
+
     enum Work: Sendable {
         case apply(Source, Ack?)
         case flush(Ack?)
@@ -30,6 +36,7 @@ public actor Runtime {
     private let runner: EffectRunner
     private var queue = PersistQueue()
     private var phase = Phase.idle
+    private var catchUp: CatchUp
     private var loop: Task<Void, Never>?
     private var sources: [Task<Void, Never>] = []
 
@@ -43,6 +50,7 @@ public actor Runtime {
         self.broadcast = broadcast
         self.inFlight = inFlight
         world = parts.initial
+        catchUp = .waiting(Set(parts.providers.all.map(\.id)))
         runner = EffectRunner(parts: parts, patches: broadcast, inFlight: inFlight) { door.yield(.apply(.answer($0, $1), nil)) }
     }
 
@@ -50,6 +58,7 @@ public actor Runtime {
 
     /// Restores the World from the newest snapshot and the events stored after it, in silence.
     /// Then it takes lifecycle(.launched) and lifecycle(.loaded), and starts the timers and the providers.
+    /// With no provider, lifecycle(.caughtUp) follows at once.
     public func start() async throws {
         guard phase == .idle else { return }
         phase = .running
@@ -64,6 +73,7 @@ public actor Runtime {
         loop = Task { await drain() }
         await submit(.lifecycle(.launched))
         await submit(.lifecycle(.loaded))
+        if parts.providers.all.isEmpty { await submit(.lifecycle(.caughtUp)) }
         sources = [listen(to: timers) { .timer($0) }] + parts.providers.all.map { listen(to: $0.events()) { .event($0) } }
     }
 
@@ -140,12 +150,24 @@ public actor Runtime {
 
     private func apply(_ event: Event) async {
         guard await isNew(event.id) else { return }
+        guard !Absorbed.holds(event) else { return await absorb(event) }
         let (next, effects) = parts.reduce(world, event)
         world = next
         runner.run(effects, into: &queue)
         armFlush()
         guard let chore = Chore(after: event) else { return }
         await run(chore)
+    }
+
+    /// Stores a provider's first scan report. After the last provider's report, feeds one caughtUp.
+    private func absorb(_ event: Event) async {
+        queue.push(event)
+        armFlush()
+        guard case .waiting(let missing) = catchUp else { return }
+        let left = missing.subtracting([event.provider])
+        catchUp = left.isEmpty ? .done : .waiting(left)
+        guard left.isEmpty else { return }
+        await apply(made(.lifecycle(.caughtUp), about: .core))
     }
 
     private func isNew(_ id: EventID) async -> Bool {

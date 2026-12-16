@@ -17,6 +17,16 @@ public protocol Journal: Store {
 }
 
 /// The World after the events, applied in order. Effects are dropped, so a replay catches up in silence.
+/// The events the live loop absorbs are skipped here too, so a replay and the live World agree.
 public func replay(_ events: [Event], onto world: World, with reducer: Reduce) -> World {
-    events.reduce(world) { reducer($0, $1).0 }
+    events.reduce(world) { Absorbed.holds($1) ? $0 : reducer($0, $1).0 }
+}
+
+/// The events the runtime stores and never reduces (decision 9.17).
+public enum Absorbed {
+    /// A provider's report of its own first scan. The runtime turns the last of them into one
+    /// `lifecycle(.caughtUp)` from "halo".
+    public static func holds(_ event: Event) -> Bool {
+        event.kind == .lifecycle(.caughtUp) && event.provider != .halo
+    }
 }
