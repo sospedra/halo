@@ -58,9 +58,19 @@ public struct KeySpec: Sendable, Hashable {
     public let scope: KeyScope
     public let target: KeyTarget
 
-    init(_ row: String, _ title: String, _ chord: String, _ scope: KeyScope, _ target: KeyTarget = .chart) {
-        (self.row, self.title, self.chord, self.scope, self.target) = (row, title, chord, scope, target)
+    init(_ row: String, _ title: String, _ chord: String) {
+        (self.row, self.title, self.chord, scope, target) = (row, title, chord, .window, .chart)
     }
+
+    private init(_ spec: KeySpec, scope: KeyScope, target: KeyTarget) {
+        (row, title, chord, self.scope, self.target) = (spec.row, spec.title, spec.chord, scope, target)
+    }
+
+    /// The same command, acting only where the scope says.
+    func acting(in scope: KeyScope) -> KeySpec { KeySpec(self, scope: scope, target: target) }
+
+    /// The same command, driving another part of the window.
+    func driving(_ target: KeyTarget) -> KeySpec { KeySpec(self, scope: scope, target: target) }
 }
 
 /// Every action that has a key. A row of the Keyboard table with two or four keys holds one command per key.
@@ -75,55 +85,55 @@ public enum KeyCommand: String, CaseIterable, Sendable, Hashable, Identifiable {
 
     public var spec: KeySpec {
         switch self {
-        case .search: KeySpec("K1", "Search and commands", "⌘K", .window)
-        case .needsYou: KeySpec("K2", "Next session that needs you", "⌘J", .window)
-        case .left: KeySpec("K3", "Move left", "←", .graph)
-        case .right: KeySpec("K3", "Move right", "→", .graph)
-        case .up: KeySpec("K3", "Move up", "↑", .graph)
-        case .down: KeySpec("K3", "Move down", "↓", .graph)
-        case .next: KeySpec("K4", "Next by priority", "⇥", .graph)
-        case .previous: KeySpec("K4", "Previous by priority", "⇧⇥", .graph)
-        case .filter: KeySpec("K5", "Filter by project", "⌘F", .window)
-        case .fit: KeySpec("K6", "Fit everything", "⌘0", .window)
-        case .zoomIn: KeySpec("K7", "Zoom in", "⌘+", .window)
-        case .zoomOut: KeySpec("K7", "Zoom out", "⌘−", .window)
-        case .live: KeySpec("K8", "Follow live", "⌘L", .window)
-        case .allow: KeySpec("K9", "Allow", "⌘↩", .window, .permission)
-        case .allowAlways: KeySpec("K10", "Always allow", "⌥⌘↩", .window, .permission)
-        case .deny: KeySpec("K11", "Deny", "⌘⌫", .window, .permission)
-        case .reply: KeySpec("K12", "Reply in chat", "⌘R", .window, .inspector)
-        case .reference: KeySpec("K13", "Reference the focused node", "@", .graph, .inspector)
-        case .interrupt: KeySpec("K14", "Interrupt the session", "⌘.", .window, .inspector)
-        case .copy: KeySpec("K15", "Copy name or path", "⇧⌘C", .window, .copy)
+        case .search: KeySpec("K1", "Search and commands", "⌘K")
+        case .needsYou: KeySpec("K2", "Next session that needs you", "⌘J")
+        case .left: KeySpec("K3", "Move left", "←").acting(in: .graph)
+        case .right: KeySpec("K3", "Move right", "→").acting(in: .graph)
+        case .up: KeySpec("K3", "Move up", "↑").acting(in: .graph)
+        case .down: KeySpec("K3", "Move down", "↓").acting(in: .graph)
+        case .next: KeySpec("K4", "Next by priority", "⇥").acting(in: .graph)
+        case .previous: KeySpec("K4", "Previous by priority", "⇧⇥").acting(in: .graph)
+        case .filter: KeySpec("K5", "Filter by project", "⌘F")
+        case .fit: KeySpec("K6", "Fit everything", "⌘0")
+        case .zoomIn: KeySpec("K7", "Zoom in", "⌘+")
+        case .zoomOut: KeySpec("K7", "Zoom out", "⌘−")
+        case .live: KeySpec("K8", "Follow live", "⌘L")
+        case .allow: KeySpec("K9", "Allow", "⌘↩").driving(.permission)
+        case .allowAlways: KeySpec("K10", "Always allow", "⌥⌘↩").driving(.permission)
+        case .deny: KeySpec("K11", "Deny", "⌘⌫").driving(.permission)
+        case .reply: KeySpec("K12", "Reply in chat", "⌘R").driving(.inspector)
+        case .reference: KeySpec("K13", "Reference the focused node", "@").acting(in: .graph).driving(.inspector)
+        case .interrupt: KeySpec("K14", "Interrupt the session", "⌘.").driving(.inspector)
+        case .copy: KeySpec("K15", "Copy name or path", "⇧⌘C").driving(.copy)
         default: viewSpec
         }
     }
 
     private var viewSpec: KeySpec {
         switch self {
-        case .quickLook: KeySpec("K16", "Quick Look", "Space", .graph)
-        case .open: KeySpec("K17", "Open in inspector", "↩", .graph)
-        case .inspector: KeySpec("K18", "Show or hide inspector", "⌘I", .window)
-        case .close: KeySpec("K19", "Close", "esc", .window)
-        case .graph: KeySpec("K20", "Graph", "⌘1", .window)
-        case .history: KeySpec("K21", "History", "⌘2", .window)
-        case .shortcuts: KeySpec("K22", "Keyboard shortcuts", "⌘/", .window)
-        case .settings: KeySpec("K23", "Settings…", "⌘,", .window, .settings)
+        case .quickLook: KeySpec("K16", "Quick Look", "Space").acting(in: .graph)
+        case .open: KeySpec("K17", "Open in inspector", "↩").acting(in: .graph)
+        case .inspector: KeySpec("K18", "Show or hide inspector", "⌘I")
+        case .close: KeySpec("K19", "Close", "esc")
+        case .graph: KeySpec("K20", "Graph", "⌘1")
+        case .history: KeySpec("K21", "History", "⌘2")
+        case .shortcuts: KeySpec("K22", "Keyboard shortcuts", "⌘/")
+        case .settings: KeySpec("K23", "Settings…", "⌘,").driving(.settings)
         default: historySpec
         }
     }
 
     private var historySpec: KeySpec {
         switch self {
-        case .play: KeySpec("K24", "Play or pause", "Space", .history)
-        case .stepBack: KeySpec("K25", "Step back one event", "←", .history)
-        case .stepForward: KeySpec("K25", "Step forward one event", "→", .history)
-        case .previousMark: KeySpec("K26", "Previous wait or error", "⇧←", .history)
-        case .nextMark: KeySpec("K26", "Next wait or error", "⇧→", .history)
-        case .slower: KeySpec("K27", "Slower", "[", .history)
-        case .faster: KeySpec("K27", "Faster", "]", .history)
-        case .showHalo: KeySpec("K28", "Show Halo", "⌥⌘H", .anyApp, .anyApp)
-        default: KeySpec("K29", "Answer the newest request", "⌥⌘J", .anyApp, .anyApp)
+        case .play: KeySpec("K24", "Play or pause", "Space").acting(in: .history)
+        case .stepBack: KeySpec("K25", "Step back one event", "←").acting(in: .history)
+        case .stepForward: KeySpec("K25", "Step forward one event", "→").acting(in: .history)
+        case .previousMark: KeySpec("K26", "Previous wait or error", "⇧←").acting(in: .history)
+        case .nextMark: KeySpec("K26", "Next wait or error", "⇧→").acting(in: .history)
+        case .slower: KeySpec("K27", "Slower", "[").acting(in: .history)
+        case .faster: KeySpec("K27", "Faster", "]").acting(in: .history)
+        case .showHalo: KeySpec("K28", "Show Halo", "⌥⌘H").acting(in: .anyApp).driving(.anyApp)
+        default: KeySpec("K29", "Answer the newest request", "⌥⌘J").acting(in: .anyApp).driving(.anyApp)
         }
     }
 

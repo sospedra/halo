@@ -24,8 +24,14 @@ import Observation
     let quickLookPanel = SystemQuickLookPanel()
     let camera: CameraDirector
     let services: AppServices
+    let settings = SettingsStore()
+    let router: KeyRouter
+    let requestPanel: RequestPanel
+    var globalKeys: GlobalKeys?
     /// Opens the window from outside a view, such as a notification or the menu bar. The views set it.
     var openWindow: () -> Void = {}
+    /// Opens the Settings window. The views set it.
+    var openSettings: () -> Void = {}
     private let launchedAt = ContinuousClock.now
     private var tasks: [Task<Void, Never>] = []
 
@@ -41,9 +47,12 @@ import Observation
         quickLook = QuickLook(hub: core.hub, panel: quickLookPanel)
         camera = CameraDirector(scene: scene)
         services = AppServices(options: options)
+        router = KeyRouter(model: model, inspector: inspector, board: board)
+        requestPanel = RequestPanel(board: menuBoard)
         scene.onSelect = { [weak self] node in self?.handle(.click(node)) }
         scene.onReference = { [weak self] node in self?.inspector.reference(node) }
         scene.onMenu = { [weak self] node, event in self.map { NodeMenu.show(for: node, event: event, shell: $0) } }
+        wireKeys()
     }
 
     // MARK: - Life
@@ -54,6 +63,9 @@ import Observation
         feed.onPatch = { [weak self] patch in self?.react(to: patch) }
         try await core.start()
         await feed.load()
+        settings.show(model.world)
+        globalKeys?.start(settings.keyMap)
+        followKeys()
         reconcile(from: UIMachine())
         services.start(model: model, hub: core.hub)
         let hub = core.hub
@@ -73,6 +85,7 @@ import Observation
     }
 
     func stop() async {
+        globalKeys?.stop()
         for task in tasks { task.cancel() }
         tasks = []
         await core.stop()
@@ -87,18 +100,36 @@ import Observation
         reconcile(from: before)
     }
 
-    /// A key of the window. True when Halo used it.
-    func press(_ key: String, typing: Bool) -> Bool {
-        if typing, !UIKeys.isCommand(key) { return false }
+    /// A key of the window, through the KeyMap. True when Halo used it.
+    func press(_ chord: KeyChord, typing: Bool) -> Bool {
+        if typing, !chord.isCommand { return false }
         model.update(FocusMap.make(model.world, looks: model.looks, points: positions()))
-        if !UIKeys.chartOwned.contains(key), inspector.handle(key, focused: scene.focused) {
-            followInspectorNow()
-            return true
-        }
         let before = model.ui
-        model.handle(.key(key))
-        reconcile(from: before)
-        return model.ui != before
+        return follow(router.press(chord, typing: typing), from: before)
+    }
+
+    /// A command from a menu item or a toolbar button, as its key would run it.
+    func perform(_ command: KeyCommand) {
+        model.update(FocusMap.make(model.world, looks: model.looks, points: positions()))
+        let before = model.ui
+        _ = follow(router.run(command), from: before)
+    }
+
+    /// A toolbar button names its command by its key in the default table.
+    func perform(named name: String) {
+        guard let command = KeyCommand.named(name, in: router.view) else { return }
+        perform(command)
+    }
+
+    /// Brings the window in line with what a command did. True when Halo used the key.
+    private func follow(_ outcome: KeyOutcome, from before: UIMachine) -> Bool {
+        switch outcome {
+        case .unused: return false
+        case .chart: reconcile(from: before)
+        case .inspector: followInspectorNow()
+        case .done: break
+        }
+        return true
     }
 
     private func positions() -> [NodeID: CGPoint] {
@@ -155,7 +186,7 @@ import Observation
         }
     }
 
-    private func followInspectorNow() {
+    func followInspectorNow() {
         let shown = inspector.isOpen ? inspector.current : nil
         if shown != model.ui.inspected { handle(.panel(shown)) }
         if inspector.composing != (model.ui.focus == .composer) { handle(.composer(inspector.composing)) }
@@ -164,6 +195,7 @@ import Observation
     // MARK: - The World
 
     private func react(to patch: WorldPatch) {
+        settings.apply(patch, to: model.world)
         services.react(to: patch, model: model, hub: core.hub)
         camera.react(to: patch, ui: model.ui, inset: inspectorInset, newest: newestActive())
     }

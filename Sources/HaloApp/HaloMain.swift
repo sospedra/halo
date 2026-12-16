@@ -25,6 +25,10 @@ struct HaloMain: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(Metrics.window)
         .defaultLaunchBehavior(.presented)
+        .commands { HaloCommands(delegate: delegate) }
+        Settings {
+            if let shell = delegate.shell { SettingsView(store: shell.settings) }
+        }
         MenuBarExtra(isInserted: $menuBarShown) {
             if let shell = delegate.shell { MenuBarWindow(shell: shell) }
         } label: {

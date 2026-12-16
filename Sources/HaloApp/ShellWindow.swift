@@ -11,6 +11,7 @@ struct ShellWindow: View {
     @AppStorage(AppServices.inspectorWidthDefault) private var savedWidth = Double(InspectorMetrics.width)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -24,12 +25,13 @@ struct ShellWindow: View {
         }
         .ignoresSafeArea()
         .animation(reduceMotion ? Motion.inspectorReduced : Motion.inspector, value: shell.inspector.isOpen)
-        .permissionKeys(shell.board) { KeyFocus(card: shell.focusedCard, node: shell.scene.focused) }
+        .environment(\.keyMap, shell.settings.keyMap)
         .frame(minWidth: Metrics.minimumWindow.width, minHeight: Metrics.minimumWindow.height)
         .background(WindowReader { window in attach(window) })
         .onAppear {
             shell.inspector.resize(to: CGFloat(savedWidth))
             shell.openWindow = { openWindow(id: HaloMain.windowID) }
+            shell.openSettings = { openSettings() }
         }
         .onChange(of: shell.inspector.width) { _, width in savedWidth = Double(width) }
     }
@@ -51,7 +53,8 @@ struct ShellChrome: View {
                 CardLayer(board: shell.board, actions: shell.cardActions) { GraphAnchors.anchor(of: $0, in: shell.scene) }
             }
             EmptyStates(facts: shell.model.facts) { shell.handle(.onboarding(SetupEntry.connectStep)) }
-            Toolbar(model: shell.model) { key in _ = shell.press(key, typing: false) }
+            Toolbar(model: shell.model) { name in shell.perform(named: name) }
+            ShortcutOverlays(model: shell.model, actions: shell.overlayActions)
         }
     }
 }
