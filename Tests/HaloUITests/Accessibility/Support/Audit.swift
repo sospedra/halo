@@ -57,6 +57,15 @@ enum AuditRules {
     ]
 }
 
+/// What lies behind a screen: its size, the sky as the person sees it, and the texts the graph draws itself.
+struct Backdrop {
+    let size: CGSize
+    /// The sky at one pixel per point.
+    let sky: CGImage
+    /// Texts the scene draws, which SwiftUI does not list.
+    var texts: [GraphText] = []
+}
+
 /// A screen rendered offscreen in a window, with its accessibility tree walked and checked.
 /// It checks that every element has a role and a name, that every control has a hit area of 28 pt or more,
 /// that no text is under 11 pt, and that text keeps 4.5:1 against the sky behind it.
@@ -64,17 +73,16 @@ enum AuditRules {
     let name: String
     let window: NSWindow
     let host: NSView
-    /// The sky behind the screen, as the person sees it, at one pixel per point.
-    let sky: CGImage
-    /// Texts the scene draws itself, which SwiftUI does not list.
-    let graphTexts: [GraphText]
+    let backdrop: Backdrop
     private(set) var issues: [AuditIssue] = []
+    /// The frames of every text on the screen. The sky behind one text is read away from the others.
+    private var textFrames: [CGRect] = []
 
-    init<Content: View>(_ name: String, size: CGSize, sky: CGImage, graphTexts: [GraphText] = [], content: Content) {
+    init<Content: View>(_ name: String, backdrop: Backdrop, content: Content) {
         Self.enableAccessibility()
         self.name = name
-        self.sky = sky
-        self.graphTexts = graphTexts
+        self.backdrop = backdrop
+        let size = backdrop.size
         host = NSHostingView(rootView: content.frame(width: size.width, height: size.height).environment(\.colorScheme, .dark))
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
@@ -97,13 +105,13 @@ enum AuditRules {
     @discardableResult
     func run() -> [AuditIssue] {
         let all = elements
-        let texts = all.filter { $0.role == "AXStaticText" }.map { localFrame($0.frame) } + graphTexts.map(\.frame)
+        textFrames = all.filter { $0.role == "AXStaticText" }.map { localFrame($0.frame) } + backdrop.texts.map(\.frame)
         for item in all where !item.isHidden {
             checkDescription(item)
             checkHitArea(item)
-            checkText(item, others: texts)
+            checkText(item)
         }
-        for text in graphTexts { checkGraphText(text, others: texts) }
+        for text in backdrop.texts { checkGraphText(text) }
         return issues
     }
 
@@ -126,7 +134,7 @@ enum AuditRules {
         }
     }
 
-    private func checkText(_ item: AXItem, others: [CGRect]) {
+    private func checkText(_ item: AXItem) {
         guard item.role == "AXStaticText" || item.role == "AXTextField" else { return }
         let frame = localFrame(item.frame)
         for run in item.textRuns {
@@ -134,20 +142,20 @@ enum AuditRules {
                 report(item, "text size", "\(size) pt, under 11 pt")
             }
             guard let color = run.color.flatMap(Self.tone) else { continue }
-            checkContrast(Subject(role: item.role ?? "", name: item.name), tone: color, frame: frame, others: others)
+            checkContrast(Subject(role: item.role ?? "", name: item.name), tone: color, frame: frame)
         }
     }
 
-    private func checkGraphText(_ text: GraphText, others: [CGRect]) {
+    private func checkGraphText(_ text: GraphText) {
         let subject = Subject(role: "graph text", name: text.text)
         if text.size < AuditRules.minimumText - AuditRules.tolerance {
             report(subject, "text size", "\(text.size) pt, under 11 pt")
         }
-        for tone in text.tones { checkContrast(subject, tone: tone, frame: text.frame, others: others) }
+        for tone in text.tones { checkContrast(subject, tone: tone, frame: text.frame) }
     }
 
-    private func checkContrast(_ subject: Subject, tone: Tone, frame: CGRect, others: [CGRect]) {
-        guard let background = SkySample.brightest(in: sky, around: frame, ring: AuditRules.ring, skipping: others) else { return }
+    private func checkContrast(_ subject: Subject, tone: Tone, frame: CGRect) {
+        guard let background = SkySample.brightest(in: backdrop.sky, around: frame, skipping: textFrames) else { return }
         let ratio = Contrast.ratio(tone, on: background)
         if ratio < AuditRules.contrast {
             report(subject, "contrast", String(format: "%.2f:1 against #%06X, under 4.5:1", ratio, background.hex))
@@ -186,9 +194,9 @@ enum AuditRules {
 
 /// Reads the sky behind a text: the brightest pixel in a thin ring around its frame, away from other text.
 enum SkySample {
-    static func brightest(in image: CGImage, around frame: CGRect, ring: CGFloat, skipping others: [CGRect]) -> Tone? {
+    static func brightest(in image: CGImage, around frame: CGRect, skipping others: [CGRect]) -> Tone? {
         guard let pixels = Pixels(image) else { return nil }
-        let outer = frame.insetBy(dx: -ring, dy: -ring).integral
+        let outer = frame.insetBy(dx: -AuditRules.ring, dy: -AuditRules.ring).integral
         let points = Pixels.points(in: outer).filter { point in
             !frame.contains(point) && !others.contains { $0.contains(point) && $0 != frame }
         }

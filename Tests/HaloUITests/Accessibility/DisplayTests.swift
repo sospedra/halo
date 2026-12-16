@@ -84,7 +84,7 @@ import XCTest
         XCTAssertGreaterThan(stage.texts.count, 30)
         for text in stage.texts {
             let others = stage.texts.map(\.frame).filter { $0 != text.frame }
-            let sky = try XCTUnwrap(SkySample.brightest(in: stage.sky, around: text.frame, ring: AuditRules.ring, skipping: others), text.text)
+            let sky = try XCTUnwrap(SkySample.brightest(in: stage.sky, around: text.frame, skipping: others), text.text)
             for tone in text.tones {
                 XCTAssertGreaterThanOrEqual(Contrast.ratio(tone, on: sky), 4.5, "\(text.text) on #\(String(sky.hex, radix: 16))")
             }
@@ -128,7 +128,8 @@ import XCTest
         for text in ["Thinking · 4m", "3/7 · +128 −40 · $1.84", "web-perf", "LANTERN"] {
             XCTAssertEqual(try XCTUnwrap(large[text], text), try XCTUnwrap(small[text], text) * 1.3, accuracy: 0.05, text)
         }
-        let panel = ScreenAudit("panel", size: CGSize(width: 300, height: 100), sky: stage.sky, content: Text("Context").haloFont(.ui(TypeScale.body, .regular)).environment(\.haloTextSize, 1.3))
+        let text = Text("Context").haloFont(.ui(TypeScale.body, .regular)).environment(\.haloTextSize, 1.3)
+        let panel = ScreenAudit("panel", backdrop: Backdrop(size: CGSize(width: 300, height: 100), sky: stage.sky), content: text)
         let sizes = panel.elements.flatMap(\.textRuns).compactMap(\.size)
         XCTAssertEqual(sizes, [TypeScale.body * 1.3])
     }

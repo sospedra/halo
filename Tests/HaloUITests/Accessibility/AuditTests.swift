@@ -35,7 +35,7 @@ import XCTest
             Button("Go") {}.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white)
             Image(nsImage: NSImage(size: NSSize(width: 30, height: 30), flipped: false) { _ in true })
         }
-        let audit = ScreenAudit("broken", size: CGSize(width: 320, height: 240), sky: sky, content: broken)
+        let audit = ScreenAudit("broken", backdrop: Backdrop(size: CGSize(width: 320, height: 240), sky: sky), content: broken)
         let found = Set(audit.run().map { "\($0.name): \($0.rule)" })
         XCTAssertTrue(found.isSuperset(of: ["Tiny: text size", "Dim: contrast", "Go: hit area", ": label"]), "\(found)")
     }

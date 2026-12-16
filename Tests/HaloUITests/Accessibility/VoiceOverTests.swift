@@ -9,7 +9,7 @@ import XCTest
     /// The graph in an offscreen window, as VoiceOver finds it.
     private func graph(_ fixture: String) throws -> (scene: GraphScene, audit: ScreenAudit, root: AXItem) {
         let stage = try AuditScreens.stage(fixture)
-        let audit = ScreenAudit(fixture, size: Scenes.board, sky: stage.sky, content: GraphView(scene: stage.scene))
+        let audit = ScreenAudit(fixture, backdrop: stage.backdrop, content: GraphView(scene: stage.scene))
         let root = try XCTUnwrap(audit.elements.first { $0.label == "Graph" })
         return (stage.scene, audit, root)
     }
@@ -61,7 +61,7 @@ import XCTest
             search.currentItem = current
             search.searchDirection = backward ? .previous : .next
             guard let next = rotor.itemSearchDelegate?.rotor(rotor, resultFor: search) else { break }
-            stops.append(next.customLabel ?? (next.targetElement as? NodeElement)?.speech.label ?? "")
+            stops.append(next.customLabel ?? (next.targetElement as AnyObject as? NodeElement)?.speech.label ?? "")
             current = next
         }
         return stops
@@ -101,7 +101,7 @@ import XCTest
         let first = NSAccessibilityCustomRotor.SearchParameters()
         first.searchDirection = .next
         let found = try XCTUnwrap(rotor.itemSearchDelegate?.rotor(rotor, resultFor: first))
-        let element = try XCTUnwrap(found.targetElement as? NodeElement)
+        let element = try XCTUnwrap(found.targetElement as AnyObject as? NodeElement)
         XCTAssertEqual(element.id, NeedsYou.auth)
         let risky = try XCTUnwrap(element.accessibilityCustomActions())
         XCTAssertEqual(risky.map(\.name), ["Allow", "Deny"], "a risky request offers no Always allow")
@@ -119,8 +119,8 @@ import XCTest
         var sent: [Intent] = []
         board.send = { sent.append($0) }
         let row = try XCTUnwrap(board.request(of: NeedsYou.auth))
-        let card = ScreenAudit("card", size: CGSize(width: 440, height: 400), sky: try XCTUnwrap(AuditScreens.stage("needs-you").sky),
-                               content: InspectorCard(row: row, actions: AskActions(board: board) { _ in }))
+        let backdrop = Backdrop(size: CGSize(width: 440, height: 400), sky: try AuditScreens.stage("needs-you").sky)
+        let card = ScreenAudit("card", backdrop: backdrop, content: InspectorCard(row: row, actions: AskActions(board: board) { _ in }))
         let allow = try XCTUnwrap(card.elements.first { $0.role == "AXButton" && $0.name.hasPrefix("Allow") })
         XCTAssertTrue(allow.press())
         XCTAssertEqual(sent, [.decide(NeedsYou.risky, PermissionClicks.allow)])

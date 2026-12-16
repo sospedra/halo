@@ -32,6 +32,9 @@ import XCTest
         let texts: [GraphText]
         let board: AskBoard
         let model: ShellModel
+
+        /// The window's backdrop, without the graph's own texts.
+        @MainActor var backdrop: Backdrop { Backdrop(size: Scenes.board, sky: sky) }
     }
 
     static func stage(_ fixture: String) throws -> Stage {
@@ -55,7 +58,7 @@ import XCTest
     /// The window: the graph, its node cards and the toolbar, as the shell composes them.
     static func graph(_ name: String, fixture: String) throws -> ScreenAudit {
         let stage = try stage(fixture)
-        return ScreenAudit(name, size: Scenes.board, sky: stage.sky, graphTexts: stage.texts, content: window(stage))
+        return ScreenAudit(name, backdrop: Backdrop(size: Scenes.board, sky: stage.sky, texts: stage.texts), content: window(stage))
     }
 
     static func window(_ stage: Stage) -> some View {
@@ -79,7 +82,7 @@ import XCTest
             window(stage)
             panel.padding(InspectorMetrics.margin)
         }
-        return ScreenAudit("inspector", size: Scenes.board, sky: stage.sky, content: content)
+        return ScreenAudit("inspector", backdrop: stage.backdrop, content: content)
     }
 
     /// The menu bar popover over the sky.
@@ -90,7 +93,7 @@ import XCTest
             model: stage.model, requests: MenuBarRequests(board: stage.board, actions: actions),
             open: { _ in }, settings: {}, quit: {}
         )
-        return ScreenAudit("menu bar", size: Scenes.board, sky: stage.sky, content: ZStack(alignment: .topTrailing) {
+        return ScreenAudit("menu bar", backdrop: stage.backdrop, content: ZStack(alignment: .topTrailing) {
             SkyView()
             content.haloGlass(RoundedRectangle(cornerRadius: Metrics.panelRadius))
         })
@@ -103,7 +106,7 @@ import XCTest
         world.core = "live"
         if let link { world.providers = [ProviderID("claude-code"): link] }
         let facts = WorldFacts(world, looks: ShellLooks())
-        return ScreenAudit(name, size: Scenes.board, sky: stage.sky, content: ZStack {
+        return ScreenAudit(name, backdrop: stage.backdrop, content: ZStack {
             GraphView(scene: stage.scene)
             EmptyStates(facts: facts) {}
             Toolbar(model: stage.model) { _ in }
