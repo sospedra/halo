@@ -31,7 +31,7 @@ struct Finding: Sendable, Equatable {
 /// An inbox socket folder as the doctor found it.
 struct Folder: Sendable, Equatable {
     enum Access: Sendable { case absent, readable, unreadable }
-    var path: String
+    var url: URL
     var access: Access
 }
 
@@ -94,9 +94,9 @@ enum Doctor {
     static func folder(_ url: URL) -> Folder {
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue else {
-            return Folder(path: url.path, access: .absent)
+            return Folder(url: url, access: .absent)
         }
         let listed = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil
-        return Folder(path: url.path, access: listed ? .readable : .unreadable)
+        return Folder(url: url, access: listed ? .readable : .unreadable)
     }
 }

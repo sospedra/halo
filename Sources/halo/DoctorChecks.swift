@@ -118,10 +118,11 @@ enum DoctorChecks {
     static func socketFolders(_ facts: DoctorFacts) -> Finding {
         let present = facts.folders.filter { $0.access != .absent }
         if let blocked = present.first(where: { $0.access == .unreadable }) {
-            return .fail("socket folders", "\(blocked.path) is not readable", fix: "chmod u+rx \(blocked.path)")
+            let shown = facts.paths.display(blocked.url)
+            return .fail("socket folders", "\(shown) is not readable", fix: "chmod u+rx \(shown)")
         }
         guard !present.isEmpty else { return .ok("socket folders", "none yet, Claude Code makes one with its first session") }
-        return .ok("socket folders", present.map(\.path).joined(separator: ", ") + " readable")
+        return .ok("socket folders", present.map { facts.paths.display($0.url) }.joined(separator: ", ") + " readable")
     }
 
     /// Only the provider knows when its last hook arrived, and hub.sock serves no provider health yet.
