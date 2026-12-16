@@ -1,0 +1,30 @@
+{
+  "session_id": "3400e8c9-69cb-4d2a-92d9-a4fda9c4d8fc",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/3400e8c9-69cb-4d2a-92d9-a4fda9c4d8fc.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "scratchpad_dir": "/private/tmp/claude-501/s/470821609112/scratchpad",
+  "prompt_id": "f89bf7cb-8fe2-4353-bb7c-7c897ee7a6b8",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "SendMessage",
+  "tool_input": {
+    "to": "meridian-r",
+    "summary": "Greeting to meridian-r, no reply needed",
+    "message": "hello from lantern, no reply needed"
+  },
+  "tool_response": {
+    "success": true,
+    "message": "“Greeting to meridian-r, no reply needed” → meridian-r (another Claude session on this machine; in that session's inbox, not yet read by its Claude — a [Cross-session delivery notice] follows if that session holds it (usually a different permission mode) or refuses it)",
+    "display": "“Greeting to meridian-r, no reply needed” → sent to meridian-r — another Claude session on this machine",
+    "msg_id": "d0bf9da2-60cb-4fb8-83f0-f1330fcf6d4c"
+  },
+  "tool_use_id": "toolu_01SY3w5BtbjwiLnsSK366rLh",
+  "duration_ms": 169
+}

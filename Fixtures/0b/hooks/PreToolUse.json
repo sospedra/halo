@@ -1,0 +1,21 @@
+{
+  "session_id": "34ad9b6b-5874-4e57-9661-f3773dbdfe8e",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/34ad9b6b-5874-4e57-9661-f3773dbdfe8e.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "prompt_id": "0bbac8e7-7e9f-4f8e-a84b-ca22e663b847",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "mkdir -p sub && echo hello",
+    "description": "Create sub directory and echo hello"
+  },
+  "tool_use_id": "toolu_01K9xdvUF6eQv7r1x4vTcPmS"
+}

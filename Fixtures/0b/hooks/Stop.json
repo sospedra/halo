@@ -1,0 +1,20 @@
+{
+  "session_id": "10c8dd41-457f-4b53-a2e2-807b5836ef4d",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/10c8dd41-457f-4b53-a2e2-807b5836ef4d.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "scratchpad_dir": "/private/tmp/claude-501/s/899343091853/scratchpad",
+  "prompt_id": "36621bf9-958a-4a05-a451-f0489f90748e",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "ready",
+  "background_tasks": [],
+  "session_crons": []
+}

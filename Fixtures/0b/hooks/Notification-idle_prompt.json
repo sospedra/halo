@@ -1,0 +1,10 @@
+{
+  "session_id": "10c8dd41-457f-4b53-a2e2-807b5836ef4d",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/10c8dd41-457f-4b53-a2e2-807b5836ef4d.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "scratchpad_dir": "/private/tmp/claude-501/s/899343091853/scratchpad",
+  "prompt_id": "897d9801-cfeb-4ce6-a93b-949d1f8cd8ce",
+  "hook_event_name": "Notification",
+  "message": "Claude is waiting for your input",
+  "notification_type": "idle_prompt"
+}

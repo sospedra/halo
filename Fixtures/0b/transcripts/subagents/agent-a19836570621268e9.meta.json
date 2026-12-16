@@ -1,0 +1,14 @@
+{
+  "agentType": "general-purpose",
+  "isBuiltIn": true,
+  "launchedWithDefaults": true,
+  "description": "Run echo subagent probe",
+  "toolUseId": "toolu_01142tSmnHxYT4zfYTYQHnCg",
+  "spawnDepth": 1,
+  "requestShape": "background",
+  "requestNonInteractive": true,
+  "model": "claude-haiku-5-5",
+  "modelNotNamed": true,
+  "pickedEffortModel": "claude-haiku-5-5",
+  "finished": true
+}

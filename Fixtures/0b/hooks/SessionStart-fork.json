@@ -1,0 +1,13 @@
+{
+  "session_id": "7ec862f8-0da3-43b2-a350-4c136f0bfb66",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/7ec862f8-0da3-43b2-a350-4c136f0bfb66.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "scratchpad_dir": "/private/tmp/claude-501/-Users-dev-code-lantern/7ec862f8-0da3-43b2-a350-4c136f0bfb66/scratchpad",
+  "hook_event_name": "SessionStart",
+  "source": "fork",
+  "session_title": "lab-bg-lantern",
+  "seconds_since_last_response": 20,
+  "context_tokens": 37038,
+  "prompt_cache_likely_expired": false,
+  "estimated_cache_write_usd": 0.0074
+}

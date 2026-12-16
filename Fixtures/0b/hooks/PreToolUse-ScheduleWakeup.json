@@ -1,0 +1,23 @@
+{
+  "session_id": "875ba632-4a03-42ee-83b0-471d6027bf58",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/875ba632-4a03-42ee-83b0-471d6027bf58.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "prompt_id": "2b21cca9-6fc1-457a-be39-7da2df1d12a0",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "ScheduleWakeup",
+  "tool_input": {
+    "delaySeconds": 60,
+    "reason": "lab probe of the wake path",
+    "prompt": "Reply with the word woke.",
+    "noop": false
+  },
+  "tool_use_id": "toolu_016FHgFCTxu5Jnss8L5NaWjt"
+}

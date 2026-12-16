@@ -1,0 +1,9 @@
+{
+  "session_id": "10c8dd41-457f-4b53-a2e2-807b5836ef4d",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/10c8dd41-457f-4b53-a2e2-807b5836ef4d.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "scratchpad_dir": "/private/tmp/claude-501/s/899343091853/scratchpad",
+  "prompt_id": "0b6e617c-887c-42db-8483-9f759d675dba",
+  "hook_event_name": "SessionEnd",
+  "reason": "clear"
+}

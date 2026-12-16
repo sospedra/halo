@@ -1,0 +1,8 @@
+{
+  "session_id": "34ad9b6b-5874-4e57-9661-f3773dbdfe8e",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/34ad9b6b-5874-4e57-9661-f3773dbdfe8e.jsonl",
+  "cwd": "/Users/dev/code/lantern/sub",
+  "prompt_id": "0bbac8e7-7e9f-4f8e-a84b-ca22e663b847",
+  "hook_event_name": "SessionEnd",
+  "reason": "other"
+}

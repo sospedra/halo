@@ -1,0 +1,16 @@
+{
+  "session_id": "ae2a1089-8f03-4124-91c0-06ccacd7bfc4",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/ae2a1089-8f03-4124-91c0-06ccacd7bfc4.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "prompt_id": "11308fc9-7ac8-43fe-9591-2f34ec049a49",
+  "effort": {
+    "level": "high"
+  },
+  "model": "claude-haiku-0-0-lab",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "StopFailure",
+  "error": "authentication_failed",
+  "last_assistant_message": "API Error: 403 claude-haiku-0-0-lab is not available to you"
+}

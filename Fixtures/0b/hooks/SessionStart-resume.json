@@ -1,0 +1,11 @@
+{
+  "session_id": "34ad9b6b-5874-4e57-9661-f3773dbdfe8e",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/34ad9b6b-5874-4e57-9661-f3773dbdfe8e.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "hook_event_name": "SessionStart",
+  "source": "resume",
+  "seconds_since_last_response": 245,
+  "context_tokens": 27259,
+  "prompt_cache_likely_expired": false,
+  "estimated_cache_write_usd": 0.0055
+}

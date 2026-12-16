@@ -1,0 +1,9 @@
+{
+  "session_id": "34ad9b6b-5874-4e57-9661-f3773dbdfe8e",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/34ad9b6b-5874-4e57-9661-f3773dbdfe8e.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "prompt_id": "7f8a550a-759e-4cb5-a99f-be1c7f57a13f",
+  "hook_event_name": "SessionStart",
+  "source": "compact",
+  "model": "claude-haiku-5-5"
+}

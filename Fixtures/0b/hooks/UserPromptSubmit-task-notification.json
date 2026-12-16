@@ -1,0 +1,9 @@
+{
+  "session_id": "34ad9b6b-5874-4e57-9661-f3773dbdfe8e",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/34ad9b6b-5874-4e57-9661-f3773dbdfe8e.jsonl",
+  "cwd": "/Users/dev/code/lantern/sub",
+  "prompt_id": "0bbac8e7-7e9f-4f8e-a84b-ca22e663b847",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "<task-notification>\n<task-id>a19836570621268e9</task-id>\n<tool-use-id>toolu_01142tSmnHxYT4zfYTYQHnCg</tool-use-id>\n<output-file>/private/tmp/claude-501/-Users-dev-code-lantern/34ad9b6b-5874-4e57-9661-f3773dbdfe8e/tasks/a19836570621268e9.output</output-file>\n<status>completed</status>\n<summary>Agent \"Run echo subagent probe\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>ok</result>\n<usage><subagent_tokens>13590</subagent_tokens><tool_uses>1</tool_uses><duration_ms>1983</duration_ms></usage>\n</task-notification>"
+}

@@ -1,0 +1,9 @@
+{
+  "session_id": "875ba632-4a03-42ee-83b0-471d6027bf58",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/875ba632-4a03-42ee-83b0-471d6027bf58.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "prompt_id": "b262f46c-87dc-480b-93b4-24647dc6ab42",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Reply with the word woke."
+}

@@ -1,0 +1,19 @@
+{
+  "session_id": "3400e8c9-69cb-4d2a-92d9-a4fda9c4d8fc",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/3400e8c9-69cb-4d2a-92d9-a4fda9c4d8fc.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "scratchpad_dir": "/private/tmp/claude-501/s/470821609112/scratchpad",
+  "prompt_id": "a08cee19-8159-4997-8ce1-9fb42ac2c98f",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "Interrupt",
+  "source": "user",
+  "reason": "stop",
+  "via": "terminal"
+}

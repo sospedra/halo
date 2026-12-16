@@ -1,0 +1,10 @@
+{
+  "session_id": "24a061bd-6b2b-418d-a6c5-02d90c49bb6d",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-code-lantern/24a061bd-6b2b-418d-a6c5-02d90c49bb6d.jsonl",
+  "cwd": "/Users/dev/code/lantern",
+  "scratchpad_dir": "/private/tmp/claude-501/s/713463969301/scratchpad",
+  "prompt_id": "330cdf0c-9979-4cf9-aa8e-99ac5297ad9f",
+  "hook_event_name": "Notification",
+  "message": "Claude needs your permission",
+  "notification_type": "permission_prompt"
+}
