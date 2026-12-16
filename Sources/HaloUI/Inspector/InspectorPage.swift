@@ -102,6 +102,8 @@ public struct InspectorPage: Sendable, Hashable {
     public let usedBy: [UsedByChip]
     public let actions: [InspectorAction]
     public let primary: InspectorAction?
+    /// A short reading beside a tab title, such as the lines an artifact's writes changed beside Changes.
+    public let badges: [InspectorTab: String]
 
     /// Whether the node takes messages from the composer.
     public var hasComposer: Bool { tabs.contains(.chat) }
@@ -121,7 +123,8 @@ extension InspectorPage {
             status: PageText.status(node, look, world, fileSize: fileSize),
             summary: PageSummary.items(node, look, world, fileSize: fileSize),
             tabs: InspectorTab.tabs(for: node.kind), usedBy: usedBy(node, world),
-            actions: actions, primary: PageActions.primary(node, actions)
+            actions: actions, primary: PageActions.primary(node, actions),
+            badges: node.kind == .artifact ? node.facts.lines.map { [.changes: PageText.lines($0)] } ?? [:] : [:]
         )
     }
 

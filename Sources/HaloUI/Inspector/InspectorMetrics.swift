@@ -31,6 +31,8 @@ public enum InspectorMetrics {
     public static let minimumRowWidth: CGFloat = 200
     /// The composer grows to this many lines, then scrolls.
     public static let composerLines = 6
+    /// Chips the Used by row shows.
+    public static let usedByChips = 3
     /// Rows the @ typeahead shows.
     public static let typeaheadRows = 8
     /// Items of one transcript page.

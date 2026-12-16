@@ -20,7 +20,7 @@ public struct InspectorPanel<Cards: View>: View {
                     InspectorHeader(page: page, controller: controller)
                     cards(page.node)
                     SummaryStrip(items: page.summary)
-                    TabBar(tabs: page.tabs, selected: tab, select: controller.select)
+                    TabBar(tabs: page.tabs, badges: page.badges, selected: tab, select: controller.select)
                     Rectangle().fill(InspectorStyle.fill).frame(height: Metrics.hairlineWidth)
                     TabContent(page: page, tab: tab, controller: controller)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -194,6 +194,7 @@ struct Meter: View {
 /// The tabs of the kind. The chosen one sits on a filled capsule.
 struct TabBar: View {
     let tabs: [InspectorTab]
+    var badges: [InspectorTab: String] = [:]
     let selected: InspectorTab
     let select: (InspectorTab) -> Void
 
@@ -201,7 +202,10 @@ struct TabBar: View {
         HStack(spacing: InspectorMetrics.tightGap) {
             ForEach(tabs, id: \.self) { tab in
                 Button { select(tab) } label: {
-                    Text(tab.title)
+                    HStack(spacing: InspectorMetrics.tightGap) {
+                        Text(tab.title)
+                        if let badge = badges[tab] { Text(badge).font(InspectorStyle.mono).foregroundStyle(InspectorStyle.tertiary) }
+                    }
                         .font(tab == selected ? InspectorStyle.bodyStrong : InspectorStyle.body)
                         .foregroundStyle(tab == selected ? InspectorStyle.primary : InspectorStyle.secondary)
                         .padding(.horizontal, InspectorMetrics.gap + InspectorMetrics.tightGap)
@@ -237,14 +241,13 @@ struct InspectorFooter: View {
     private var usedBy: some View {
         HStack(spacing: InspectorMetrics.gap) {
             Text("Used by").font(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: InspectorMetrics.tightGap) {
-                    ForEach(page.usedBy, id: \.node) { chip in
+            HStack(spacing: InspectorMetrics.tightGap) {
+                    ForEach(page.usedBy.prefix(InspectorMetrics.usedByChips), id: \.node) { chip in
                         Button { controller.open(chip.node) } label: {
                             HStack(spacing: InspectorMetrics.tightGap) {
                                 Circle().fill(InspectorStyle.finish(chip.node, in: controller.world))
                                     .frame(width: InspectorMetrics.gap, height: InspectorMetrics.gap)
-                                Text(chip.title).font(InspectorStyle.caption).foregroundStyle(InspectorStyle.primary)
+                                Text(chip.title).font(InspectorStyle.caption).foregroundStyle(InspectorStyle.primary).lineLimit(1)
                             }
                             .padding(.horizontal, InspectorMetrics.gap)
                             .padding(.vertical, InspectorMetrics.tightGap)
@@ -252,7 +255,6 @@ struct InspectorFooter: View {
                         }
                         .buttonStyle(.plain)
                     }
-                }
             }
         }
     }
@@ -265,6 +267,8 @@ struct InspectorFooter: View {
                     Text(action.title)
                         .font(InspectorStyle.bodyStrong)
                         .foregroundStyle(InspectorStyle.primary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: !primary, vertical: false)
                         .frame(maxWidth: primary ? .infinity : nil)
                         .padding(.horizontal, InspectorMetrics.gap + InspectorMetrics.tightGap)
                         .padding(.vertical, InspectorMetrics.gap)
