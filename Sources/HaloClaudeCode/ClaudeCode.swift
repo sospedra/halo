@@ -5,6 +5,7 @@ import HaloKit
 public struct ClaudeCodeProvider: AgentProvider {
     public let options: ClaudeCodeOptions
     let shared = Shared()
+    let claims = ClaimBook()
 
     public init(options: ClaudeCodeOptions) {
         self.options = options
@@ -44,16 +45,9 @@ public struct ClaudeCodeProvider: AgentProvider {
         return TranscriptPages.page(source.url, page, filter: source.filter)
     }
 
-    /// § Process ownership: a process whose environment names an inbox socket belongs to that socket's session,
-    /// or to the subagent whose open Bash call started it. A process that sets CLAUDE_CONFIG_DIR adds that
-    /// folder's transcripts to the watch list.
+    /// § Process ownership with decision 9.18, in Ownership.swift.
     public func owner(of process: ProcessSighting) -> NodeID? {
-        if let config = process.environment["CLAUDE_CONFIG_DIR"], !config.isEmpty {
-            shared.sources.read { $0 }?.add(projects: URL(filePath: config).appending(path: "projects"))
-        }
-        guard let socket = process.environment["CLAUDE_CODE_MESSAGING_SOCKET"], !socket.isEmpty,
-              let session = session(ofSocket: socket) else { return nil }
-        return subagent(of: process, in: session) ?? Nodes.session(session)
+        claim(process)
     }
 
     // MARK: - Setup
@@ -99,31 +93,9 @@ public struct ClaudeCodeProvider: AgentProvider {
     }
 }
 
-// MARK: - Owners and transcripts
+// MARK: - Transcripts
 
 extension ClaudeCodeProvider {
-    /// The session of an inbox socket. A session that no source saw yet is read from its session file and announced.
-    func session(ofSocket socket: String) -> String? {
-        let pid = Int32(URL(filePath: socket).deletingPathExtension().lastPathComponent)
-        let known = shared.owners.read { index in index.sockets[socket] ?? pid.flatMap { index.pids[$0] } }
-        if let known { return known }
-        guard let pid, let file = SessionFile.read(options.paths.sessionsFolder, pid: pid) else { return nil }
-        shared.owners.write { index in
-            index.pids[pid] = file.sessionId
-            index.sockets[socket] = file.sessionId
-        }
-        let sighting = SocketSighting(pid: pid, path: socket, file: file)
-        shared.inbox.read { $0 }?.yield(.sockets(SocketChange(appeared: [sighting], at: options.now())))
-        return file.sessionId
-    }
-
-    /// § Process ownership 7: Claude Code starts one shell per Bash call, with the command in its arguments.
-    func subagent(of process: ProcessSighting, in session: String) -> NodeID? {
-        let commands = shared.owners.read { $0.agentCommands[session] ?? [:] }
-        let line = process.arguments.joined(separator: " ")
-        return commands.sorted { $0.key < $1.key }.first { !$0.value.isEmpty && line.contains($0.value) }.map { Nodes.subagent($0.key) }
-    }
-
     struct TranscriptSource {
         let url: URL
         let filter: LineFilter
