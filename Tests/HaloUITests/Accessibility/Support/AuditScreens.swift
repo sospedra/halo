@@ -7,11 +7,14 @@ import XCTest
 /// The screens of Halo as a person meets them, each over a fixture World, ready for the audit.
 /// A screen that another work package adds joins the list with one entry.
 @MainActor enum AuditScreens {
-    /// The screens this checkout builds. History and Onboarding join when their work packages land.
-    static let names = ["graph", "requests", "inspector", "menu bar", "empty sky", "read-only", "shortcuts", "search"]
+    /// The screens this checkout builds: the window's screens, History, each onboarding step and each Settings pane.
+    static let names = ["graph", "requests", "inspector", "menu bar", "empty sky", "read-only", "shortcuts", "search", "history"]
+        + OnboardingFlow.steps.map { onboardingPrefix + "\($0)" }
         + SettingsPane.allCases.map { "settings " + $0.title }
 
-    static func audit(_ name: String) throws -> ScreenAudit {
+    static let onboardingPrefix = "onboarding "
+
+    static func audit(_ name: String) async throws -> ScreenAudit {
         switch name {
         case "graph": return try graph(name, fixture: "busy")
         case "requests": return try graph(name, fixture: "needs-you")
@@ -21,6 +24,8 @@ import XCTest
         case "read-only": return try empty(name, link: "hookless")
         case "shortcuts": return try overlay(name, key: "⌘/")
         case "search": return try overlay(name, key: "⌘K")
+        case "history": return try await history()
+        case let step where step.hasPrefix(onboardingPrefix): return try await onboarding(Int(step.dropFirst(onboardingPrefix.count)) ?? 1)
         default: return try settings(name)
         }
     }
@@ -42,7 +47,10 @@ import XCTest
     }
 
     static func stage(_ fixture: String) throws -> Stage {
-        let world = try Scenes.world(fixture)
+        try stage(world: Scenes.world(fixture))
+    }
+
+    static func stage(world: World) throws -> Stage {
         let scene = Scenes.scene(world)
         scene.layout.settle()
         let headless = try XCTUnwrap(Headless(scene: scene))
@@ -133,6 +141,49 @@ import XCTest
         return ScreenAudit(name, backdrop: stage.backdrop, content: ZStack {
             window(stage)
             ShortcutOverlays(model: stage.model, actions: OverlayActions())
+        })
+    }
+
+    /// History at 14:32 of the busy day: the replayed graph, the toolbar, the caption, the event list and the timeline.
+    /// The audit reads the History chrome. The replayed graph fits the small space over the timeline, at a zoom
+    /// where its names draw under 11 pt, so its texts stay with the graph screen's audit until the graph decides
+    /// how names read below zoom 1.
+    static func history() async throws -> ScreenAudit {
+        let window = HistoryWindow(hub: try ArchiveHub.busyDay())
+        await window.open()
+        window.history.scrub(to: HistoryWindow.at("14:32:00"))
+        await window.history.settle()
+        let scene = window.history.scene
+        scene.layout.settle()
+        let headless = try XCTUnwrap(Headless(scene: scene))
+        headless.frame(at: 0)
+        window.history.fit(animated: false)
+        headless.frame(at: settled)
+        scene.showsSkyOnly(true)
+        headless.frame(at: settled + 0.1)
+        let sky = try XCTUnwrap(headless.snapshot())
+        scene.showsSkyOnly(false)
+        let content = ZStack {
+            GraphView(scene: scene)
+            Toolbar(model: window.model) { _ in }
+            HistoryChrome(history: window.history)
+        }
+        return ScreenAudit("history", backdrop: Backdrop(size: HistoryWindow.size, sky: sky), content: content)
+    }
+
+    /// One step of the onboarding sheet over the sky it fills, as the onboarding render test stages it.
+    static func onboarding(_ step: Int) async throws -> ScreenAudit {
+        let busy = try Scenes.world("busy")
+        let world = try OnboardingRenderTests.sky(step, busy)
+        let rig = GuideRig(OnboardingRenderTests.sheetWorld(step, world))
+        rig.listed = step == OnboardingFlow.connect ? OnboardingWorlds.listed : [:]
+        if step == OnboardingFlow.last { OnboardingRenderTests.noteReadOnly(rig, busy) }
+        rig.guide.open(at: step)
+        await rig.guide.refreshSteps()
+        let stage = try stage(world: world)
+        return ScreenAudit(onboardingPrefix + "\(step)", backdrop: stage.backdrop, content: ZStack {
+            GraphView(scene: stage.scene)
+            OnboardingLayer(guide: rig.guide)
         })
     }
 
