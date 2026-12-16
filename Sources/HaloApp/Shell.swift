@@ -30,6 +30,7 @@ import Observation
     var globalKeys: GlobalKeys?
     let history: HistoryController
     let costDay: CostDay
+    let newSession: NewSessionController
     /// Opens the window from outside a view, such as a notification or the menu bar. The views set it.
     var openWindow: () -> Void = {}
     /// Opens the Settings window. The views set it.
@@ -55,6 +56,7 @@ import Observation
         requestPanel = RequestPanel(board: menuBoard)
         history = HistoryController(hub: core.hub, model: model, options: .app(options, model: model))
         costDay = CostDay(hub: core.hub, follows: options.replay == nil)
+        newSession = NewSessionController(hub: core.hub)
         history.chart = { [weak self] event in self?.handle(event) }
         scene.onSelect = { [weak self] node in self?.handle(.click(node)) }
         scene.onReference = { [weak self] node in self?.inspector.reference(node) }
@@ -89,6 +91,7 @@ import Observation
             Task { await AskFeed(board: board, hub: hub, surface: Self.window).run() },
             Task { await AskFeed(board: menuBoard, hub: hub, surface: Self.menuBar).run() },
             Task { await self.answerNotices() },
+            Task { await self.hearStarts() },
             Task { await self.runScript() },
         ]
         followInspector()
@@ -167,6 +170,7 @@ import Observation
         if inspector.composing != (ui.focus == .composer) { inspector.setComposing(ui.focus == .composer) }
         camera.follow(ui, from: before, inset: inspectorInset, newest: newestActive())
         history.follow(ui, from: before)
+        newSession.follow(ui, from: before, in: model.world)
         let watched = NSApp.isActive ? ui.inspected : nil
         if let router = core.router { Task { await router.watch(watched) } }
     }
@@ -232,6 +236,11 @@ import Observation
             case .show(let node): show(node)
             }
         }
+    }
+
+    /// The new session sheet hears each provider's answer to a start.
+    private func hearStarts() async {
+        for await answer in core.startAnswers { newSession.answer(answer) }
     }
 
     /// A ⌘ drag out of the menu bar, or the Settings switch, writes `general.menuBarIcon`.

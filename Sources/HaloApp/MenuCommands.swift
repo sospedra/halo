@@ -11,6 +11,7 @@ struct HaloCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appSettings) { MenuSections(delegate: delegate, sections: AppMenus.app) }
         CommandGroup(replacing: .appVisibility) { VisibilityItems() }
+        CommandGroup(replacing: .newItem) { NewSessionItem(delegate: delegate) }
         CommandGroup(before: .toolbar) {
             MenuSections(delegate: delegate, sections: AppMenus.view)
             Divider()
@@ -55,6 +56,15 @@ struct MenuSections: View {
     }
 }
 
+/// File › New session…. The Keyboard table gives it no key, so the item shows none.
+struct NewSessionItem: View {
+    let delegate: AppDelegate
+
+    var body: some View {
+        Button(PaletteModel.newSessionTitle) { delegate.shell?.showNewSession() }
+    }
+}
+
 /// Hide, Hide others and Show all. ⌥⌘H belongs to K28, so Hide others has no key.
 struct VisibilityItems: View {
     var body: some View {
@@ -67,8 +77,10 @@ struct VisibilityItems: View {
 // MARK: - The shell's keys
 
 extension Shell {
-    /// Points the router, Settings, the request panel and the keys of any app at this window.
+    /// Points the router, Settings, the request panel, the new session sheet and the keys of any app at this window.
     func wireKeys() {
+        newSession.capabilities = { [core] in core.capabilities }
+        newSession.close = { [weak self] in self?.handle(.newSession(false)) }
         settings.send = { [weak self] intent in self?.send(intent) }
         settings.perform = { [weak self] button in self?.press(button) }
         router.keyMap = { [weak self] in self?.settings.keyMap ?? .standard }
@@ -135,7 +147,14 @@ extension Shell {
         case .command(let command): perform(command)
         case .project(let project, _): filter(project)
         case .allProjects: filter(nil)
+        case .newSession: handle(.newSession(true))
         }
+    }
+
+    /// File › New session…: the window comes to the front with the sheet open.
+    func showNewSession() {
+        show(nil)
+        handle(.newSession(true))
     }
 
     /// K5: the filter dims every other project to 25% on the live and the replayed graph, and the camera fits

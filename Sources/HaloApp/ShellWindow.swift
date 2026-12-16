@@ -76,6 +76,7 @@ struct ShellChrome: View {
                 )
                 Toolbar(model: shell.model) { name in shell.perform(named: name) }
                 ShortcutOverlays(model: shell.model, actions: shell.overlayActions)
+                NewSessionOverlay(model: shell.model, controller: shell.newSession) { shell.perform(.close) }
                 ScanCapsule(guide: shell.onboarding)
             }
             OnboardingLayer(guide: shell.onboarding)

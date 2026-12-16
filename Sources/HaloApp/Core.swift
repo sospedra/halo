@@ -21,13 +21,20 @@ extension SQLiteStore: Journal {}
     let setup: SetupWork
     let answers: AnsweringNotifier?
     let system: UserNotifier?
+    /// Each provider's answer to a start, for the new session sheet.
+    let startAnswers: AsyncStream<CommandResult>
+    private let registry: ProviderRegistry
     private let tracker: DarwinProcessTracker?
     private var socket: HubSocket?
     private var services: [Task<Void, Never>] = []
 
     init(_ options: LaunchOptions) throws {
         let place = DataPlace.of(options)
-        let registry = ProviderRegistry(try Self.providers(options, place))
+        let (startAnswers, heard) = AsyncStream<CommandResult>.makeStream()
+        let watched = try Self.providers(options, place).map { provider -> any AgentProvider in
+            StartWatch(base: provider) { heard.yield($0) }
+        }
+        let registry = ProviderRegistry(watched)
         let system = Self.systemNotifier(options)
         let answers = system.map { AnsweringNotifier($0) }
         let router = answers.map { NoticeRouter($0) }
@@ -43,6 +50,8 @@ extension SQLiteStore: Journal {}
         self.system = system
         self.answers = answers
         self.router = router
+        self.startAnswers = startAnswers
+        self.registry = registry
         tracker = options.replay == nil ? DarwinProcessTracker { registry.owner(of: $0) != nil } : nil
     }
 
@@ -57,6 +66,11 @@ extension SQLiteStore: Journal {}
         var claude = ClaudeCodeOptions(paths: paths, port: port, token: config.token)
         claude.retiredTokens = config.retired ?? []
         return [ClaudeCodeProvider(options: claude)]
+    }
+
+    /// What the providers can do now. The new session sheet offers Start only when one of them starts sessions.
+    var capabilities: Capabilities {
+        registry.all.reduce([]) { $0.union($1.capabilities) }
     }
 
     /// The notification center needs an app bundle. A replay posts nothing.

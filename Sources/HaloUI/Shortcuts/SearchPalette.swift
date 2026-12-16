@@ -8,6 +8,8 @@ public enum PaletteItem: Identifiable, Sendable, Hashable {
     case project(ProjectID, title: String)
     /// Clears the project filter, so every project shows again.
     case allProjects
+    /// Opens the new session sheet. It has no key of its own.
+    case newSession
 
     public var id: String {
         switch self {
@@ -15,12 +17,18 @@ public enum PaletteItem: Identifiable, Sendable, Hashable {
         case .command(let command): "command/\(command.rawValue)"
         case .project(let id, _): "project/\(id.raw)"
         case .allProjects: "projects"
+        case .newSession: "newSession"
         }
     }
 }
 
 /// What the palette lists for a query. Pure, so tests read the same list the palette draws.
 public enum PaletteModel {
+    /// The title of the command that opens the new session sheet, in the palette and the File menu.
+    public static let newSessionTitle = "New session…"
+    /// The palette also finds New session by these words.
+    static let newSessionWords = [newSessionTitle, "Start a session"]
+
     /// K1: nodes by name, project or folder, then the commands whose title matches.
     public static func search(_ query: String, in world: World) -> [PaletteItem] {
         let wanted = query.trimmingCharacters(in: .whitespaces)
@@ -28,7 +36,8 @@ public enum PaletteModel {
         let commands = wanted.isEmpty ? [] : KeyCommand.allCases
             .filter { $0 != .search && $0.title.localizedCaseInsensitiveContains(wanted) }
             .map(PaletteItem.command)
-        return Array((nodes + commands).prefix(ShortcutMetrics.paletteRows))
+        let starts = newSessionWords.contains { !wanted.isEmpty && $0.localizedCaseInsensitiveContains(wanted) }
+        return Array((nodes + (starts ? [.newSession] : []) + commands).prefix(ShortcutMetrics.paletteRows))
     }
 
     /// K5: the projects of the World by name. While a filter shows one project, All projects comes first.
@@ -61,6 +70,7 @@ public enum PaletteModel {
         case .node(_, let title, _), .project(_, let title): title
         case .command(let command): command.title
         case .allProjects: "All projects"
+        case .newSession: newSessionTitle
         }
     }
 }
@@ -167,6 +177,7 @@ struct PaletteRow: View {
         case .command: "command"
         case .project: "folder"
         case .allProjects: "square.stack.3d.up"
+        case .newSession: "plus.circle"
         }
     }
 }
