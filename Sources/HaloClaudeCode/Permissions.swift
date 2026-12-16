@@ -4,7 +4,9 @@ import HaloKit
 extension ClaudeCodeProvider {
     /// C6: answers the held PermissionRequest connection. Refused when nothing holds the request any more:
     /// the terminal answered first, the session moved on, the hold expired or the provider stopped.
+    /// Unsupported while the link is not hooked, as for any command without its capability.
     func performDecide(_ id: PermissionID, _ decision: Decision) async -> CommandResult {
+        guard capabilities.contains(.permissions) else { return .unsupported }
         let reply = PermissionReply.held(decision, suggestion: SuggestionBook.shared.take(id))
         return shared.holds.answer(id, reply) ? .done : .refused(PermissionReply.closed)
     }
