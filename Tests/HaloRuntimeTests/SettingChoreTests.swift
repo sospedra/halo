@@ -81,3 +81,27 @@ final class SettingChoreTests: RuntimeTestCase {
         await runtime.stop()
     }
 }
+
+/// Privacy › Export diagnostics: states and counts, with no command, path or message text.
+final class DiagnosticsTests: XCTestCase {
+    func test_diagnosticsLeaveOutCommandsPathsAndMessageText() {
+        let at = Date(timeIntervalSince1970: 1_797_292_800)
+        var world = World(at: at)
+        var node = Node(id: NodeID("claude-code/session/s1"), kind: .session, provider: ProviderID("claude-code"),
+                        project: ProjectID("/Users/dev/code/lantern"), name: "fix the login secret", state: "live.working.tool", since: at)
+        node.facts.folder = "/Users/dev/code/lantern"
+        node.facts.tool = ToolCall(id: ToolCallID("t1"), tool: "Bash", verb: .run, summary: "rm -rf build")
+        world.nodes[node.id] = node
+        world.settings = ["sessions.folder": .text("/Users/dev/code"), "permissions.riskRules": .text("curl .* | sh"),
+                          "appearance.background": .text("mesh"), "usage.dailySummary": .text("18:00")]
+        let checks = [ProviderID("claude-code"): [Check(name: "settings", passed: true, detail: "read /Users/dev/.claude/settings.json")]]
+        let report = Diagnostics.report(world, checks: checks, about: .init(version: "1.0", system: "macOS 26"))
+        for secret in ["/Users/dev", "rm -rf", "fix the login", "lantern", "curl"] {
+            XCTAssertFalse(report.contains(secret), secret)
+        }
+        XCTAssertTrue(report.contains("session 1: live.working.tool"))
+        XCTAssertTrue(report.contains("appearance.background = mesh"))
+        XCTAssertTrue(report.contains("usage.dailySummary = 18:00"))
+        XCTAssertTrue(report.contains("settings: passed"))
+    }
+}
