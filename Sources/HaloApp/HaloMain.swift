@@ -16,6 +16,9 @@ struct HaloMain: App {
     /// AppKit reads a stray argument, such as the value after a bare `--replay-instant`, as a file to open,
     /// and a launch that opens files shows no window.
     init() {
+        #if HALO_BENCH
+        BenchProbe.runIfAsked()
+        #endif
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
     }
 
