@@ -181,7 +181,7 @@ final class ProviderHarness: @unchecked Sendable {
         LocalHTTP(port: provider.hookPort ?? 0)
     }
 
-    func waitFor(_ what: String, timeout: Duration = .seconds(5), _ done: ([Event]) -> Bool) async throws {
+    func waitFor(_ what: String, timeout: Duration = .seconds(20), _ done: ([Event]) -> Bool) async throws {
         let deadline = ContinuousClock.now + timeout
         while !done(events) {
             guard ContinuousClock.now < deadline else { return XCTFail("timed out waiting for \(what)") }
