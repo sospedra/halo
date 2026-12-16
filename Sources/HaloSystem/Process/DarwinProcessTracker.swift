@@ -1,0 +1,187 @@
+import Darwin
+import Foundation
+import HaloKit
+
+/// The process tracker of § Process ownership.
+///
+/// 1. Every 500 ms, proc_listallpids lists every PID, and the tracker diffs the list.
+/// 2. For each new PID only, KERN_PROCARGS2 reads its arguments and environment.
+/// 3. A process is tracked when `claims` accepts it, or when its parent is tracked.
+/// 4. kqueue reports exit with its status, fork and exec for each tracked PID. A fork rescans at once.
+/// 5. Every 1 s, libproc lists the listening TCP and UDP ports of each tracked PID. A new PID is checked at once.
+///
+/// `.new` repeats after an exec, with the new command. The PID stays the key.
+public final class DarwinProcessTracker: ProcessTracker {
+    /// True for a process that a provider owns. The runtime wires it to each provider's `owner(of:)`.
+    public typealias Claim = @Sendable (ProcessSighting) -> Bool
+
+    private let engine: TrackerEngine
+
+    public init(claims: @escaping Claim) {
+        engine = TrackerEngine(claims: claims)
+    }
+
+    deinit { engine.stop() }
+
+    /// Starts the tracker on the first call. A later stream first receives every tracked process.
+    public func sightings() -> AsyncStream<ProcessSighting> {
+        engine.subscribe()
+    }
+
+    /// Stops the timers and finishes every stream.
+    public func stop() {
+        engine.stop()
+    }
+}
+
+/// The tracker's state. Every member runs on `queue`.
+private final class TrackerEngine: @unchecked Sendable {
+    private struct Tracked {
+        var sighting: ProcessSighting
+        var ports: [UInt16] = []
+        var since: Int
+    }
+
+    private static let listEvery = DispatchTimeInterval.milliseconds(500)
+    private static let portTicks = 2          // ports every second tick: 1 s
+    private static let freshTicks = 2         // a new PID gets its ports checked on each tick for 1 s
+
+    private let queue = DispatchQueue(label: "halo.process-tracker")
+    private let claims: DarwinProcessTracker.Claim
+    private let broadcast = Broadcast<ProcessSighting>()
+    private let watch = ProcessWatch()
+    private var buffer: [UInt8] = []
+    private var known: Set<Int32> = []
+    private var tracked: [Int32: Tracked] = [:]
+    private var tick = 0
+    private var sources: [any DispatchSourceProtocol] = []
+    private var stopped = false
+
+    init(claims: @escaping DarwinProcessTracker.Claim) {
+        self.claims = claims
+    }
+
+    func subscribe() -> AsyncStream<ProcessSighting> {
+        queue.sync {
+            startIfNeeded()
+            return broadcast.subscribe(replay: replay())
+        }
+    }
+
+    func stop() {
+        queue.sync {
+            stopped = true
+            sources.forEach { $0.cancel() }
+            sources = []
+            broadcast.finish()
+        }
+    }
+
+    private func startIfNeeded() {
+        guard sources.isEmpty, !stopped else { return }
+        buffer = [UInt8](repeating: 0, count: ProcArgs.bufferSize())
+        let exits = DispatchSource.makeReadSource(fileDescriptor: watch.descriptor, queue: queue)
+        exits.setEventHandler { [unowned self] in drainWatch() }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: Self.listEvery, leeway: .milliseconds(10))
+        timer.setEventHandler { [unowned self] in onTick() }
+        sources = [exits, timer]
+        exits.resume()
+        timer.resume()
+    }
+
+    private func replay() -> [ProcessSighting] {
+        tracked.values.flatMap { entry -> [ProcessSighting] in
+            var ports = entry.sighting
+            ports.change = .ports(entry.ports)
+            return entry.ports.isEmpty ? [entry.sighting] : [entry.sighting, ports]
+        }
+    }
+
+    private func onTick() {
+        tick += 1
+        drainWatch()
+        rescan()
+        checkPorts()
+    }
+
+    // MARK: - The PID list
+
+    private func rescan() {
+        let now = ProcessTable.allPIDs()
+        let fresh = now.subtracting(known)
+        known = now
+        guard !fresh.isEmpty else { return }
+        adopt(fresh)
+    }
+
+    private func adopt(_ pids: Set<Int32>) {
+        var unclaimed: [ProcessSighting] = []
+        for pid in pids {
+            guard let sighting = ProcessTable.sighting(of: pid, buffer: &buffer) else { continue }
+            if claims(sighting) { track(sighting) } else { unclaimed.append(sighting) }
+        }
+        adoptChildren(unclaimed)
+    }
+
+    /// Tracks each process whose parent chain reaches a tracked process. Parents come first, in any order of the list.
+    private func adoptChildren(_ candidates: [ProcessSighting]) {
+        var rest = candidates
+        while true {
+            let isChild = { [tracked] (sighting: ProcessSighting) in tracked[sighting.parent ?? 0] != nil }
+            let children = rest.filter(isChild)
+            guard !children.isEmpty else { return }
+            rest.removeAll(where: isChild)
+            children.forEach(track)
+        }
+    }
+
+    /// Reads the process again after kqueue watches it, so an exec between the first read and the watch is not lost.
+    private func track(_ sighting: ProcessSighting) {
+        guard tracked[sighting.pid] == nil, watch.add(sighting.pid) else { return }
+        let current = ProcessTable.sighting(of: sighting.pid, buffer: &buffer) ?? sighting
+        tracked[sighting.pid] = Tracked(sighting: current, since: tick)
+        broadcast.yield(current)
+    }
+
+    // MARK: - kqueue
+
+    private func drainWatch() {
+        var rescanNow = false
+        for change in watch.drain() {
+            switch change {
+            case let .exited(pid, status): exited(pid, status: status)
+            case .forked: rescanNow = true
+            case let .execed(pid): execed(pid)
+            }
+        }
+        if rescanNow { rescan() }
+    }
+
+    private func exited(_ pid: Int32, status: Int32) {
+        guard var entry = tracked.removeValue(forKey: pid) else { return }
+        known.remove(pid)
+        entry.sighting.change = .exited(status: status)
+        broadcast.yield(entry.sighting)
+    }
+
+    private func execed(_ pid: Int32) {
+        guard tracked[pid] != nil, let sighting = ProcessTable.sighting(of: pid, buffer: &buffer) else { return }
+        tracked[pid]?.sighting = sighting
+        broadcast.yield(sighting)
+    }
+
+    // MARK: - Ports
+
+    private func checkPorts() {
+        let everyone = tick % Self.portTicks == 0
+        for (pid, entry) in tracked where everyone || tick - entry.since < Self.freshTicks {
+            let ports = ProcessTable.listeningPorts(of: pid)
+            guard ports != entry.ports else { continue }
+            tracked[pid]?.ports = ports
+            var sighting = entry.sighting
+            sighting.change = .ports(ports)
+            broadcast.yield(sighting)
+        }
+    }
+}
