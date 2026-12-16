@@ -76,6 +76,7 @@ extension Shell {
         actions.settings = { [weak self] in self?.openSettings() }
         actions.zoom = { [weak self] factor in self?.zoom(by: factor) }
         actions.anyApp = { [weak self] command in self?.anyApp(command) }
+        actions.history = { [weak self] command in self?.history.perform(command) ?? false }
         router.actions = actions
         requestPanel.keyMap = { [weak self] in self?.settings.keyMap ?? .standard }
         requestPanel.inspect = { [weak self] node in self?.show(node) }
