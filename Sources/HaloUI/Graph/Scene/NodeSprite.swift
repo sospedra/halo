@@ -17,6 +17,9 @@ import SpriteKit
     var arrival = 0.0 { didSet { updateGlow(breath: 1) } }
     /// Captions keep their on-screen size below zoom 1.
     var captionScale: CGFloat = 1 { didSet { captions.setScale(captionScale) } }
+    /// How far the node has appeared, 0...1, and the project filter's share. The node draws at their product.
+    var presence: CGFloat = 1 { didSet { alpha = presence * dimming } }
+    var dimming: CGFloat = 1 { didSet { alpha = presence * dimming } }
 
     init(id: NodeID) {
         self.id = id

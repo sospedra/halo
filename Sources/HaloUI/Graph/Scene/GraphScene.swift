@@ -15,6 +15,8 @@ import SpriteKit
     public private(set) var patchCount = 0
     public internal(set) var frameCount = 0
     public var focused: NodeID? { didSet { if focused != oldValue { redraw(changed: true) } } }
+    /// The project filter: every other project draws at 25%. Nil shows every project in full.
+    public var projectFilter: ProjectID? { didSet { if projectFilter != oldValue { redraw(changed: true) } } }
     public internal(set) var hovered: NodeID?
     /// A click, a hover of 400 ms, an Option click and a secondary click on a node, for the window to act on.
     public var onSelect: ((NodeID?) -> Void)?
@@ -110,6 +112,7 @@ import SpriteKit
         context.zoom = rig.pose.zoom
         context.hovered = hovered
         context.focused = focused
+        context.filter = projectFilter
         context.labelledBranches = Set(projectLabels().filter { $0.lines.count > 1 }.map(\.project))
         activity.prune(before: context.now)
         for node in world.nodes.values where node.kind == .session || node.kind == .teammate {
@@ -135,6 +138,7 @@ import SpriteKit
         syncNodes(next)
         syncLines(context, previous: previous)
         syncLayers(context)
+        syncDimming(context)
         syncLayout()
         if changed || nodesChanged { open() }
     }
@@ -166,6 +170,8 @@ import SpriteKit
     public func projectLabel(_ project: ProjectID) -> [CaptionLine] {
         projectLabels().first { $0.project == project }?.lines ?? []
     }
+    /// The opacity the whole node draws at now: how far it has appeared, times the project filter's share.
+    public func opacity(of id: NodeID) -> Double? { sprites[id].map { Double($0.alpha) } }
     /// The glow opacity of a node now, with its breath and a delivered message's rise.
     public func glow(of id: NodeID) -> Double? { sprites[id].map(\.glowAlpha) }
 }

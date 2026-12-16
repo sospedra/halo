@@ -176,6 +176,25 @@ import XCTest
         XCTAssertGreaterThanOrEqual(scene.pose.zoom, 0.4, "the fit shows names at a readable size")
     }
 
+    /// The project filter draws every other project's nodes, lines and label at 25%, and nil shows all again.
+    func test_projectFilterDimsOtherProjects() throws {
+        let world = try Scenes.world("busy")
+        let (scene, headless) = try Scenes.fitted(world)
+        let lantern = try XCTUnwrap(world.nodes.values.first { $0.name == "web-perf" })
+        let halo = try XCTUnwrap(world.nodes.values.first { $0.name == "halo-core" })
+        let owned = try XCTUnwrap(world.edges.values.first { $0.from == halo.id && $0.kind == .owns })
+        let full = try XCTUnwrap(scene.line(of: owned.id)).opacity
+        scene.projectFilter = lantern.project
+        headless.frame(at: 100)
+        XCTAssertEqual(try XCTUnwrap(scene.opacity(of: lantern.id)), 1, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(scene.opacity(of: halo.id)), Metrics.filteredOpacity, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(scene.line(of: owned.id)).opacity, full * Metrics.filteredOpacity, accuracy: 0.001)
+        scene.projectFilter = nil
+        headless.frame(at: 101)
+        XCTAssertEqual(try XCTUnwrap(scene.opacity(of: halo.id)), 1, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(scene.line(of: owned.id)).opacity, full, accuracy: 0.001)
+    }
+
     /// Cards beside auth-statechart, which asks, and beside sessions in other parts of the sky. Each card keeps clear
     /// of every node and every piece of text, of the other cards, and of the toolbar and usage capsule.
     /// A card beside web-perf, in the busiest corner, finds no clear spot: it still covers neither its own node

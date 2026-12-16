@@ -37,6 +37,11 @@ import SpriteKit
     }
 
     var count: Int { fields.count }
+
+    /// The fields of dimmed sessions draw at the project filter's share.
+    func dim(_ dimmed: Set<NodeID>) {
+        for (id, sprite) in fields { sprite.alpha = dimmed.contains(id) ? Metrics.filteredOpacity : 1 }
+    }
 }
 
 /// The label above each project cluster: its name in capitals and, when all its sessions share one, the branch.
@@ -86,6 +91,11 @@ import SpriteKit
             entry.node.position = origin
             entry.node.setScale(scale)
         }
+    }
+
+    /// Every label but the filtered project's draws at the filter's share. Nil shows all in full.
+    func dim(except project: ProjectID?) {
+        for (id, entry) in labels { entry.node.alpha = project == nil || id == project ? 1 : Metrics.filteredOpacity }
     }
 
     /// The frame of each label that shows, in the scene.

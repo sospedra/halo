@@ -31,6 +31,7 @@ public struct LineDrawing: Sendable, Hashable {
     public static func make(_ edge: Edge, _ look: LineLook, in context: DrawingContext) -> LineDrawing {
         var drawing = base(edge, context)
         if look == .refused || look == .undelivered { drawing.fail() }
+        if context.dims(edge) { drawing.opacity *= Metrics.filteredOpacity }
         return drawing
     }
 

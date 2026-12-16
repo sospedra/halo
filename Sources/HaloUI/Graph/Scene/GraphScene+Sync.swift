@@ -38,7 +38,7 @@ extension GraphScene {
         let timing = reduced ? Motion.nodeAppearsReduced : Motion.nodeAppears
         let from = reduced ? 1 : Motion.appearScale
         timeline.run(AnimationKey.appear(sprite.id), Tween(timing) { [weak sprite] progress in
-            sprite?.alpha = CGFloat(min(1, progress))
+            sprite?.presence = CGFloat(min(1, progress))
             sprite?.setScale(CGFloat(from + (1 - from) * progress))
         })
     }
@@ -46,8 +46,8 @@ extension GraphScene {
     private func leave(_ id: NodeID, _ sprite: NodeSprite) {
         sprites[id] = nil
         let timing = options.reduceMotion ? Motion.nodeAppearsReduced : Motion.nodeAppears
-        let start = sprite.alpha
-        let fade = Tween(timing) { [weak sprite] progress in sprite?.alpha = start * CGFloat(1 - progress) }
+        let start = sprite.presence
+        let fade = Tween(timing) { [weak sprite] progress in sprite?.presence = start * CGFloat(1 - progress) }
         timeline.run(AnimationKey.leave(id), fade.then { [weak sprite] in sprite?.removeFromParent() })
     }
 
@@ -112,6 +112,15 @@ extension GraphScene {
         timeline.run(AnimationKey.arrive(id), Tween(Motion.deliveredGlow) { [weak self] progress in
             self?.sprites[id]?.arrival = sin(.pi * progress)
         })
+    }
+
+    /// The project filter: every node, field and label of another project draws at 25%.
+    func syncDimming(_ context: DrawingContext) {
+        var dimmed = Set<NodeID>()
+        for node in world.nodes.values where context.dims(node) { dimmed.insert(node.id) }
+        for (id, sprite) in sprites { sprite.dimming = dimmed.contains(id) ? Metrics.filteredOpacity : 1 }
+        fields.dim(dimmed)
+        labels.dim(except: context.filter)
     }
 
     /// The color fields and the project labels.
@@ -188,6 +197,7 @@ extension GraphScene {
         let context = context()
         syncLines(context, previous: nil)
         syncLayers(context)
+        syncDimming(context)
         open()
     }
 

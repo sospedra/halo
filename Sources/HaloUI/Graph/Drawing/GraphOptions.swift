@@ -34,6 +34,8 @@ public struct DrawingContext: Sendable {
     public var zoom: CGFloat = 1
     public var hovered: NodeID?
     public var focused: NodeID?
+    /// The project filter: nodes and lines of every other project dim.
+    public var filter: ProjectID?
     /// Projects whose label shows the one branch of all their sessions.
     public var labelledBranches: Set<ProjectID> = []
     /// Bars of activity per node, 0...1 each, oldest first.
@@ -45,6 +47,18 @@ public struct DrawingContext: Sendable {
     }
 
     func attends(_ id: NodeID) -> Bool { hovered == id || focused == id }
+
+    /// A node dims while the filter shows another project.
+    func dims(_ node: Node) -> Bool {
+        guard let filter else { return false }
+        return node.project != filter
+    }
+
+    /// A line dims when both its ends dim.
+    func dims(_ edge: Edge) -> Bool {
+        guard filter != nil, let from = world.nodes[edge.from], let to = world.nodes[edge.to] else { return false }
+        return dims(from) && dims(to)
+    }
 
     /// The finish of a session or teammate, or the muted pair of the session that owns the node.
     func tones(of node: Node) -> FinishTones? {
