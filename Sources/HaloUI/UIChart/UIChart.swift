@@ -41,6 +41,14 @@ public enum UIKeys {
     public static let inspector = "⌘I", open = "↩", escape = "esc", space = "Space"
     public static let search = "⌘K", filter = "⌘F", shortcuts = "⌘/", needsYou = "⌘J", reply = "⌘R"
     public static let next = "⇥", previous = "⇧⇥", left = "←", right = "→", up = "↑", down = "↓"
+
+    /// The inspector also knows ↩ and ⌘I, but they move the inspector region, so the chart takes them first.
+    public static let chartOwned: Set<String> = [open, inspector]
+
+    /// A key with ⌘ or ⌃, or esc. A text field takes every other key first.
+    public static func isCommand(_ key: String) -> Bool {
+        key.contains("⌘") || key.contains("⌃") || key == escape
+    }
 }
 
 /// What the guards and actions of the six regions read and write.
