@@ -43,6 +43,8 @@ extension Metrics {
         public static let buttonGap: CGFloat = 8
         /// The Halo mark of the Welcome step, as a session of this ring radius.
         public static let markRadius = 44.0
+        /// The mark takes this much height. Its glow spills past it, as on the Welcome board.
+        public static let markFrame: CGFloat = 112
         /// A glow fades out this many blur widths past its disc. A lesson picture leaves that much room.
         public static let glowSigmas = 3.0
         /// The session of the first lesson, and the canvas it draws on.

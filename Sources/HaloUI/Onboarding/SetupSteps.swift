@@ -7,6 +7,7 @@ struct WelcomeStep: View {
         VStack(spacing: Metrics.Onboarding.blockGap) {
             Spacer(minLength: 0)
             SpecimenImage(image: Specimens.mark())
+                .frame(height: Metrics.Onboarding.markFrame)
             StepHeader(
                 title: "Welcome to Halo",
                 line: Text("Every Claude Code session on this Mac, in one live sky. Setup takes about a minute, and Halo reads your sessions in the meantime."),
