@@ -48,9 +48,26 @@ extension GraphScene {
         return boxes
     }
 
-    /// The box of everything the graph draws: shapes, names, captions and project labels.
+    /// The box of everything the graph draws: shapes, names, captions and project labels. It reads the layout's
+    /// latest positions, not the sprites, so a fit holds the graph even before a frame has drawn them.
     public func contentBounds() -> CGRect? {
-        let frames = marks().map(\.frame)
+        let frame = layout.current()
+        var points = positions
+        for (index, id) in frame.ids.enumerated() where index < frame.points.count {
+            points[id] = CGPoint(x: CGFloat(frame.points[index].x), y: CGFloat(frame.points[index].y))
+        }
+        var bodies: [NodeID: CGRect] = [:]
+        var frames: [CGRect] = []
+        for (id, drawing) in drawings where !drawing.isGone {
+            guard let point = points[id] else { continue }
+            let footprint = footprints.footprint(drawing, captionScale: captionScale)
+            bodies[id] = footprint.body.offsetBy(dx: point.x, dy: point.y)
+            frames.append(footprint.bounds.offsetBy(dx: point.x, dy: point.y))
+        }
+        for label in projectLabels() {
+            let size = footprints.label(label.lines, scale: captionScale)
+            if let box = ClusterLabel.frame(size, over: label.members.compactMap { bodies[$0] }) { frames.append(box) }
+        }
         guard let first = frames.first else { return nil }
         return frames.dropFirst().reduce(first) { $0.union($1) }
     }
