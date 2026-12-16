@@ -15,9 +15,12 @@ enum ProcessTable {
     }
 
     /// A first sight of one process: parent, executable name, arguments and environment. No working folder.
-    static func sighting(of pid: Int32, buffer: inout [UInt8]) -> ProcessSighting? {
+    /// With `needsArguments`, nil for a process of this user whose arguments cannot be read yet, such as one in its spawn.
+    /// macOS shows no environment for its own binaries, such as /bin/sh, and no arguments for another user's processes.
+    static func sighting(of pid: Int32, buffer: inout [UInt8], needsArguments: Bool) -> ProcessSighting? {
         guard let info = shortInfo(of: pid) else { return nil }
         let args = ProcArgs.read(pid: pid, into: &buffer)
+        guard args != nil || !needsArguments || info.user != getuid() else { return nil }
         let path = args?.path ?? ""
         var sighting = ProcessSighting(pid: pid, command: path.isEmpty ? info.name : lastComponent(path), change: .new)
         sighting.parent = info.parent
@@ -32,11 +35,11 @@ enum ProcessTable {
         return Array(Set(ports)).sorted()
     }
 
-    private static func shortInfo(of pid: Int32) -> (parent: Int32, name: String)? {
+    private static func shortInfo(of pid: Int32) -> (parent: Int32, name: String, user: uid_t)? {
         var info = proc_bsdshortinfo()
         let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size) == size else { return nil }
-        return (Int32(bitPattern: info.pbsi_ppid), cString(info.pbsi_comm))
+        return (Int32(bitPattern: info.pbsi_ppid), cString(info.pbsi_comm), info.pbsi_uid)
     }
 
     static func folder(of pid: Int32) -> String? {
