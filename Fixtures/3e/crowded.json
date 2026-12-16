@@ -1,0 +1,2829 @@
+{
+  "at": "2026-12-15T14:32:00.000Z",
+  "colors": {
+    "claude-code/session/c001": "lavender",
+    "claude-code/session/c002": "glacier",
+    "claude-code/session/c003": "alpine",
+    "claude-code/session/c004": "blush",
+    "claude-code/session/c005": "sierra",
+    "claude-code/session/c006": "lavender",
+    "claude-code/session/c007": "glacier",
+    "claude-code/session/c008": "alpine",
+    "claude-code/session/c009": "blush",
+    "claude-code/session/c010": "sierra",
+    "claude-code/session/c011": "lavender",
+    "claude-code/session/c012": "glacier",
+    "claude-code/session/c013": "alpine",
+    "claude-code/session/c014": "blush",
+    "claude-code/session/c015": "sierra",
+    "claude-code/session/c016": "lavender",
+    "claude-code/session/c017": "sierra",
+    "claude-code/session/c018": "lavender",
+    "claude-code/session/c019": "glacier",
+    "claude-code/session/c020": "alpine",
+    "claude-code/session/c021": "blush",
+    "claude-code/session/c022": "sierra",
+    "claude-code/session/c023": "lavender",
+    "claude-code/session/c024": "glacier",
+    "claude-code/session/c025": "alpine",
+    "claude-code/session/c026": "blush",
+    "claude-code/session/c027": "sierra",
+    "claude-code/session/c028": "lavender",
+    "claude-code/session/c029": "sierra",
+    "claude-code/session/c030": "lavender",
+    "claude-code/session/c031": "glacier",
+    "claude-code/session/c032": "alpine",
+    "claude-code/session/c033": "blush",
+    "claude-code/session/c034": "sierra",
+    "claude-code/session/c035": "lavender",
+    "claude-code/session/c036": "glacier",
+    "claude-code/session/c037": "alpine",
+    "claude-code/session/c038": "blush",
+    "claude-code/session/c039": "alpine",
+    "claude-code/session/c040": "blush",
+    "claude-code/session/c041": "sierra",
+    "claude-code/session/c042": "lavender",
+    "claude-code/session/c043": "glacier",
+    "claude-code/session/c044": "alpine",
+    "claude-code/session/c045": "blush",
+    "claude-code/session/c046": "sierra",
+    "claude-code/session/c047": "lavender",
+    "claude-code/session/c048": "sierra",
+    "claude-code/session/c049": "lavender",
+    "claude-code/session/c050": "glacier",
+    "claude-code/session/c051": "alpine",
+    "claude-code/session/c052": "blush",
+    "claude-code/session/c053": "sierra",
+    "claude-code/session/c054": "lavender",
+    "claude-code/session/c055": "glacier",
+    "claude-code/session/c056": "lavender",
+    "claude-code/session/c057": "glacier",
+    "claude-code/session/c058": "alpine",
+    "claude-code/session/c059": "blush",
+    "claude-code/session/c060": "sierra",
+    "claude-code/session/c061": "lavender",
+    "claude-code/session/c062": "glacier",
+    "claude-code/session/c063": "lavender",
+    "claude-code/session/c064": "glacier",
+    "claude-code/session/c065": "alpine",
+    "claude-code/session/c066": "blush",
+    "claude-code/session/c067": "sierra",
+    "claude-code/session/c068": "lavender",
+    "claude-code/session/c069": "glacier",
+    "claude-code/session/c070": "lavender",
+    "claude-code/session/c071": "glacier",
+    "claude-code/session/c072": "alpine",
+    "claude-code/session/c073": "blush",
+    "claude-code/session/c074": "sierra",
+    "claude-code/session/c075": "lavender",
+    "claude-code/session/c076": "sierra",
+    "claude-code/session/c077": "lavender",
+    "claude-code/session/c078": "glacier",
+    "claude-code/session/c079": "alpine",
+    "claude-code/session/c080": "blush",
+    "claude-code/session/c081": "alpine",
+    "claude-code/session/c082": "blush",
+    "claude-code/session/c083": "sierra",
+    "claude-code/session/c084": "lavender",
+    "claude-code/session/c085": "sierra",
+    "claude-code/session/c086": "lavender",
+    "claude-code/session/c087": "glacier",
+    "claude-code/session/c088": "lavender",
+    "claude-code/session/c089": "glacier",
+    "claude-code/session/c090": "alpine"
+  },
+  "edges": {
+    "claude-code/session/c001 owns claude-code/subagent/c001-0": {
+      "from": "claude-code/session/c001",
+      "id": "claude-code/session/c001 owns claude-code/subagent/c001-0",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "claude-code/subagent/c001-0",
+      "volume": 2
+    },
+    "claude-code/session/c001 owns system/process/60011": {
+      "from": "claude-code/session/c001",
+      "id": "claude-code/session/c001 owns system/process/60011",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "system/process/60011",
+      "volume": 2
+    },
+    "claude-code/session/c001 uses claude-code/connection/atlas/tracker": {
+      "from": "claude-code/session/c001",
+      "id": "claude-code/session/c001 uses claude-code/connection/atlas/tracker",
+      "kind": "uses",
+      "last": "2026-12-15T14:30:00.000Z",
+      "state": "steady",
+      "to": "claude-code/connection/atlas/tracker",
+      "volume": 4
+    },
+    "claude-code/session/c002 owns system/process/60020": {
+      "from": "claude-code/session/c002",
+      "id": "claude-code/session/c002 owns system/process/60020",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "system/process/60020",
+      "volume": 2
+    },
+    "claude-code/session/c002 uses claude-code/connection/atlas/tracker": {
+      "from": "claude-code/session/c002",
+      "id": "claude-code/session/c002 uses claude-code/connection/atlas/tracker",
+      "kind": "uses",
+      "last": "2026-12-15T14:30:00.000Z",
+      "state": "steady",
+      "to": "claude-code/connection/atlas/tracker",
+      "volume": 4
+    },
+    "claude-code/session/c017 owns claude-code/subagent/c017-0": {
+      "from": "claude-code/session/c017",
+      "id": "claude-code/session/c017 owns claude-code/subagent/c017-0",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "claude-code/subagent/c017-0",
+      "volume": 2
+    },
+    "claude-code/session/c017 owns system/process/60171": {
+      "from": "claude-code/session/c017",
+      "id": "claude-code/session/c017 owns system/process/60171",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "system/process/60171",
+      "volume": 2
+    },
+    "claude-code/session/c018 owns system/process/60180": {
+      "from": "claude-code/session/c018",
+      "id": "claude-code/session/c018 owns system/process/60180",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "system/process/60180",
+      "volume": 2
+    },
+    "claude-code/session/c029 owns system/process/60290": {
+      "from": "claude-code/session/c029",
+      "id": "claude-code/session/c029 owns system/process/60290",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "system/process/60290",
+      "volume": 2
+    },
+    "claude-code/session/c039 owns claude-code/subagent/c039-0": {
+      "from": "claude-code/session/c039",
+      "id": "claude-code/session/c039 owns claude-code/subagent/c039-0",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "claude-code/subagent/c039-0",
+      "volume": 2
+    },
+    "claude-code/session/c039 owns system/process/60391": {
+      "from": "claude-code/session/c039",
+      "id": "claude-code/session/c039 owns system/process/60391",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "system/process/60391",
+      "volume": 2
+    },
+    "claude-code/session/c039 uses claude-code/connection/dovetail/tracker": {
+      "from": "claude-code/session/c039",
+      "id": "claude-code/session/c039 uses claude-code/connection/dovetail/tracker",
+      "kind": "uses",
+      "last": "2026-12-15T14:30:00.000Z",
+      "state": "steady",
+      "to": "claude-code/connection/dovetail/tracker",
+      "volume": 4
+    },
+    "claude-code/session/c048 owns system/process/60480": {
+      "from": "claude-code/session/c048",
+      "id": "claude-code/session/c048 owns system/process/60480",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "system/process/60480",
+      "volume": 2
+    },
+    "claude-code/session/c056 owns system/process/60560": {
+      "from": "claude-code/session/c056",
+      "id": "claude-code/session/c056 owns system/process/60560",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "system/process/60560",
+      "volume": 2
+    },
+    "claude-code/session/c063 owns claude-code/subagent/c063-0": {
+      "from": "claude-code/session/c063",
+      "id": "claude-code/session/c063 owns claude-code/subagent/c063-0",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "claude-code/subagent/c063-0",
+      "volume": 2
+    },
+    "claude-code/session/c063 owns system/process/60631": {
+      "from": "claude-code/session/c063",
+      "id": "claude-code/session/c063 owns system/process/60631",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "system/process/60631",
+      "volume": 2
+    },
+    "claude-code/session/c070 owns system/process/60700": {
+      "from": "claude-code/session/c070",
+      "id": "claude-code/session/c070 owns system/process/60700",
+      "kind": "owns",
+      "last": "2026-12-15T14:31:00.000Z",
+      "state": "steady",
+      "to": "system/process/60700",
+      "volume": 2
+    }
+  },
+  "nodes": {
+    "claude-code/connection/atlas/tracker": {
+      "facts": {
+        "calls": 4,
+        "folder": "/Users/dev/code/atlas",
+        "ports": []
+      },
+      "flags": [],
+      "id": "claude-code/connection/atlas/tracker",
+      "kind": "connection",
+      "name": "tracker",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:12:00.000Z",
+      "state": "ready"
+    },
+    "claude-code/connection/dovetail/tracker": {
+      "facts": {
+        "calls": 4,
+        "folder": "/Users/dev/code/dovetail",
+        "ports": []
+      },
+      "flags": [],
+      "id": "claude-code/connection/dovetail/tracker",
+      "kind": "connection",
+      "name": "tracker",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:12:00.000Z",
+      "state": "ready"
+    },
+    "claude-code/session/c001": {
+      "facts": {
+        "branch": "main",
+        "calls": 0,
+        "context": 0.51,
+        "cost": 1.29,
+        "folder": "/Users/dev/code/atlas",
+        "lines": {
+          "added": 194,
+          "removed": 77
+        },
+        "model": "claude-sonnet-4-5",
+        "pid": 50001,
+        "ports": [],
+        "tasks": {
+          "done": 2,
+          "total": 5
+        },
+        "tokens": {
+          "cacheRead": 5855575,
+          "cacheWrite": 390371,
+          "input": 1003812,
+          "output": 167302
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c001",
+      "kind": "session",
+      "name": "draft-keyboard-cleanup",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:01:00.000Z",
+      "state": "live.working.thinking"
+    },
+    "claude-code/session/c002": {
+      "facts": {
+        "branch": "main",
+        "calls": 0,
+        "context": 0.66,
+        "cost": 1.17,
+        "folder": "/Users/dev/code/atlas",
+        "lines": {
+          "added": 281,
+          "removed": 70
+        },
+        "model": "claude-sonnet-4-5",
+        "pid": 50002,
+        "ports": [],
+        "tasks": {
+          "done": 2,
+          "total": 5
+        },
+        "tokens": {
+          "cacheRead": 5300925,
+          "cacheWrite": 353395,
+          "input": 908730,
+          "output": 151455
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c002",
+      "kind": "session",
+      "name": "probe-fonts",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:01:00.000Z",
+      "state": "live.idle"
+    },
+    "claude-code/session/c003": {
+      "facts": {
+        "calls": 0,
+        "context": 0.49,
+        "cost": 2.3,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 10442930,
+          "cacheWrite": 696195,
+          "input": 1790216,
+          "output": 298369
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c003",
+      "kind": "session",
+      "name": "draft-footer",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T13:01:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c004": {
+      "facts": {
+        "calls": 0,
+        "context": 0.31,
+        "cost": 1.58,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 7174975,
+          "cacheWrite": 478331,
+          "input": 1229995,
+          "output": 204999
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c004",
+      "kind": "session",
+      "name": "split-billing",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T12:29:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c005": {
+      "facts": {
+        "calls": 0,
+        "context": 0.38,
+        "cost": 2.43,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11057845,
+          "cacheWrite": 737189,
+          "input": 1895630,
+          "output": 315938
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c005",
+      "kind": "session",
+      "name": "probe-icons",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-14T22:58:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c006": {
+      "facts": {
+        "calls": 0,
+        "context": 0.85,
+        "cost": 1.2,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 5446525,
+          "cacheWrite": 363101,
+          "input": 933690,
+          "output": 155615
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c006",
+      "kind": "session",
+      "name": "trim-cache-again",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T01:04:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c007": {
+      "facts": {
+        "calls": 0,
+        "context": 0.62,
+        "cost": 0.71,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 3244175,
+          "cacheWrite": 216278,
+          "input": 556144,
+          "output": 92690
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c007",
+      "kind": "session",
+      "name": "merge-themes",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-14T16:09:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c008": {
+      "facts": {
+        "calls": 0,
+        "context": 0.35,
+        "cost": 1.05,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 4753220,
+          "cacheWrite": 316881,
+          "input": 814837,
+          "output": 135806
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c008",
+      "kind": "session",
+      "name": "map-release-notes",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-14T17:34:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c009": {
+      "facts": {
+        "calls": 0,
+        "context": 0.83,
+        "cost": 0.92,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 4173825,
+          "cacheWrite": 278255,
+          "input": 715512,
+          "output": 119252
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c009",
+      "kind": "session",
+      "name": "split-keyboard",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T12:34:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c010": {
+      "facts": {
+        "calls": 0,
+        "context": 0.78,
+        "cost": 0.47,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 2124575,
+          "cacheWrite": 141638,
+          "input": 364212,
+          "output": 60702
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c010",
+      "kind": "session",
+      "name": "trim-webhooks",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-14T19:03:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c011": {
+      "facts": {
+        "calls": 0,
+        "context": 0.89,
+        "cost": 1.69,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 7669115,
+          "cacheWrite": 511274,
+          "input": 1314705,
+          "output": 219117
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c011",
+      "kind": "session",
+      "name": "merge-router-cleanup",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T04:26:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c012": {
+      "facts": {
+        "calls": 0,
+        "context": 0.73,
+        "cost": 0.27,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1244510,
+          "cacheWrite": 82967,
+          "input": 213344,
+          "output": 35557
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c012",
+      "kind": "session",
+      "name": "sort-sidebar",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-14T23:32:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c013": {
+      "facts": {
+        "calls": 0,
+        "context": 0.79,
+        "cost": 2.04,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 9271740,
+          "cacheWrite": 618116,
+          "input": 1589441,
+          "output": 264906
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c013",
+      "kind": "session",
+      "name": "tune-logger",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T12:02:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c014": {
+      "facts": {
+        "calls": 0,
+        "context": 0.8,
+        "cost": 0.9,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 4105255,
+          "cacheWrite": 273683,
+          "input": 703758,
+          "output": 117293
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c014",
+      "kind": "session",
+      "name": "test-cache",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T04:01:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c015": {
+      "facts": {
+        "calls": 0,
+        "context": 0.56,
+        "cost": 0.24,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1108250,
+          "cacheWrite": 73883,
+          "input": 189985,
+          "output": 31664
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c015",
+      "kind": "session",
+      "name": "wire-themes",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T12:28:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c016": {
+      "facts": {
+        "calls": 0,
+        "context": 0.64,
+        "cost": 0.73,
+        "folder": "/Users/dev/code/atlas",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 3307800,
+          "cacheWrite": 220520,
+          "input": 567051,
+          "output": 94508
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c016",
+      "kind": "session",
+      "name": "clean-queue",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T01:57:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c017": {
+      "facts": {
+        "branch": "feat/bramble-0",
+        "calls": 0,
+        "context": 0.37,
+        "cost": 3.03,
+        "folder": "/Users/dev/code/bramble",
+        "lines": {
+          "added": 240,
+          "removed": 66
+        },
+        "model": "claude-sonnet-4-5",
+        "pid": 50017,
+        "ports": [],
+        "tasks": {
+          "done": 2,
+          "total": 5
+        },
+        "tokens": {
+          "cacheRead": 13759915,
+          "cacheWrite": 917327,
+          "input": 2358842,
+          "output": 393140
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c017",
+      "kind": "session",
+      "name": "trim-keyboard",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:07:00.000Z",
+      "state": "live.working.thinking"
+    },
+    "claude-code/session/c018": {
+      "facts": {
+        "branch": "feat/bramble-1",
+        "calls": 0,
+        "context": 0.66,
+        "cost": 2.33,
+        "folder": "/Users/dev/code/bramble",
+        "lines": {
+          "added": 159,
+          "removed": 55
+        },
+        "model": "claude-sonnet-4-5",
+        "pid": 50018,
+        "ports": [],
+        "tasks": {
+          "done": 2,
+          "total": 5
+        },
+        "tokens": {
+          "cacheRead": 10611480,
+          "cacheWrite": 707432,
+          "input": 1819110,
+          "output": 303185
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c018",
+      "kind": "session",
+      "name": "merge-charts",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:15:00.000Z",
+      "state": "live.blocked"
+    },
+    "claude-code/session/c019": {
+      "facts": {
+        "calls": 0,
+        "context": 0.57,
+        "cost": 0.1,
+        "folder": "/Users/dev/code/bramble",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 436620,
+          "cacheWrite": 29108,
+          "input": 74849,
+          "output": 12474
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c019",
+      "kind": "session",
+      "name": "sort-cache",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-14T15:58:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c020": {
+      "facts": {
+        "calls": 0,
+        "context": 0.35,
+        "cost": 0.91,
+        "folder": "/Users/dev/code/bramble",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 4122915,
+          "cacheWrite": 274861,
+          "input": 706785,
+          "output": 117797
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c020",
+      "kind": "session",
+      "name": "split-icons",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T01:30:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c021": {
+      "facts": {
+        "calls": 0,
+        "context": 0.86,
+        "cost": 1.57,
+        "folder": "/Users/dev/code/bramble",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 7154645,
+          "cacheWrite": 476976,
+          "input": 1226510,
+          "output": 204418
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c021",
+      "kind": "session",
+      "name": "sketch-search",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T12:49:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c022": {
+      "facts": {
+        "calls": 0,
+        "context": 0.56,
+        "cost": 0.82,
+        "folder": "/Users/dev/code/bramble",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 3723905,
+          "cacheWrite": 248260,
+          "input": 638383,
+          "output": 106397
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c022",
+      "kind": "session",
+      "name": "sketch-footer",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T07:29:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c023": {
+      "facts": {
+        "calls": 0,
+        "context": 0.56,
+        "cost": 1.0,
+        "folder": "/Users/dev/code/bramble",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 4556015,
+          "cacheWrite": 303734,
+          "input": 781031,
+          "output": 130171
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c023",
+      "kind": "session",
+      "name": "probe-router",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T03:17:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c024": {
+      "facts": {
+        "calls": 0,
+        "context": 0.53,
+        "cost": 0.11,
+        "folder": "/Users/dev/code/bramble",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 517670,
+          "cacheWrite": 34511,
+          "input": 88743,
+          "output": 14790
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c024",
+      "kind": "session",
+      "name": "merge-settings",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T09:03:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c025": {
+      "facts": {
+        "calls": 0,
+        "context": 0.25,
+        "cost": 2.13,
+        "folder": "/Users/dev/code/bramble",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 9684930,
+          "cacheWrite": 645662,
+          "input": 1660273,
+          "output": 276712
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c025",
+      "kind": "session",
+      "name": "map-fonts",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T07:09:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c026": {
+      "facts": {
+        "calls": 0,
+        "context": 0.32,
+        "cost": 0.31,
+        "folder": "/Users/dev/code/bramble",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1401730,
+          "cacheWrite": 93448,
+          "input": 240296,
+          "output": 40049
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c026",
+      "kind": "session",
+      "name": "test-upload",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T02:09:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c027": {
+      "facts": {
+        "calls": 0,
+        "context": 0.12,
+        "cost": 2.54,
+        "folder": "/Users/dev/code/bramble",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11536150,
+          "cacheWrite": 769076,
+          "input": 1977625,
+          "output": 329604
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c027",
+      "kind": "session",
+      "name": "bump-search",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T06:06:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c028": {
+      "facts": {
+        "calls": 0,
+        "context": 0.5,
+        "cost": 0.36,
+        "folder": "/Users/dev/code/bramble",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1626845,
+          "cacheWrite": 108456,
+          "input": 278887,
+          "output": 46481
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c028",
+      "kind": "session",
+      "name": "clean-release-notes-pass",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T07:02:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c029": {
+      "facts": {
+        "branch": "feat/cinder-0",
+        "calls": 0,
+        "context": 0.75,
+        "cost": 1.56,
+        "folder": "/Users/dev/code/cinder",
+        "lines": {
+          "added": 48,
+          "removed": 79
+        },
+        "model": "claude-sonnet-4-5",
+        "pid": 50029,
+        "ports": [],
+        "tasks": {
+          "done": 2,
+          "total": 5
+        },
+        "tokens": {
+          "cacheRead": 7081315,
+          "cacheWrite": 472087,
+          "input": 1213939,
+          "output": 202323
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c029",
+      "kind": "session",
+      "name": "sort-themes",
+      "project": "/Users/dev/code/cinder",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:09:00.000Z",
+      "state": "live.idle"
+    },
+    "claude-code/session/c030": {
+      "facts": {
+        "calls": 0,
+        "context": 0.4,
+        "cost": 0.94,
+        "folder": "/Users/dev/code/cinder",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 4286980,
+          "cacheWrite": 285798,
+          "input": 734910,
+          "output": 122485
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c030",
+      "kind": "session",
+      "name": "map-cache",
+      "project": "/Users/dev/code/cinder",
+      "provider": "claude-code",
+      "since": "2026-12-14T23:13:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c031": {
+      "facts": {
+        "calls": 0,
+        "context": 0.05,
+        "cost": 0.45,
+        "folder": "/Users/dev/code/cinder",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 2040770,
+          "cacheWrite": 136051,
+          "input": 349846,
+          "output": 58307
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c031",
+      "kind": "session",
+      "name": "map-charts",
+      "project": "/Users/dev/code/cinder",
+      "provider": "claude-code",
+      "since": "2026-12-14T16:17:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c032": {
+      "facts": {
+        "calls": 0,
+        "context": 0.24,
+        "cost": 2.45,
+        "folder": "/Users/dev/code/cinder",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11143050,
+          "cacheWrite": 742870,
+          "input": 1910237,
+          "output": 318372
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c032",
+      "kind": "session",
+      "name": "test-parser",
+      "project": "/Users/dev/code/cinder",
+      "provider": "claude-code",
+      "since": "2026-12-14T21:57:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c033": {
+      "facts": {
+        "calls": 0,
+        "context": 0.15,
+        "cost": 2.56,
+        "folder": "/Users/dev/code/cinder",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11657375,
+          "cacheWrite": 777158,
+          "input": 1998407,
+          "output": 333067
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c033",
+      "kind": "session",
+      "name": "tune-cache",
+      "project": "/Users/dev/code/cinder",
+      "provider": "claude-code",
+      "since": "2026-12-15T05:12:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c034": {
+      "facts": {
+        "calls": 0,
+        "context": 0.84,
+        "cost": 1.84,
+        "folder": "/Users/dev/code/cinder",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 8385725,
+          "cacheWrite": 559048,
+          "input": 1437552,
+          "output": 239592
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c034",
+      "kind": "session",
+      "name": "tune-sidebar",
+      "project": "/Users/dev/code/cinder",
+      "provider": "claude-code",
+      "since": "2026-12-14T22:52:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c035": {
+      "facts": {
+        "calls": 0,
+        "context": 0.48,
+        "cost": 0.36,
+        "folder": "/Users/dev/code/cinder",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1625600,
+          "cacheWrite": 108373,
+          "input": 278674,
+          "output": 46445
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c035",
+      "kind": "session",
+      "name": "fix-settings",
+      "project": "/Users/dev/code/cinder",
+      "provider": "claude-code",
+      "since": "2026-12-15T05:23:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c036": {
+      "facts": {
+        "calls": 0,
+        "context": 0.83,
+        "cost": 0.18,
+        "folder": "/Users/dev/code/cinder",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 828310,
+          "cacheWrite": 55220,
+          "input": 141996,
+          "output": 23666
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c036",
+      "kind": "session",
+      "name": "clean-tokens",
+      "project": "/Users/dev/code/cinder",
+      "provider": "claude-code",
+      "since": "2026-12-15T09:40:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c037": {
+      "facts": {
+        "calls": 0,
+        "context": 0.46,
+        "cost": 2.28,
+        "folder": "/Users/dev/code/cinder",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 10367640,
+          "cacheWrite": 691176,
+          "input": 1777309,
+          "output": 296218
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c037",
+      "kind": "session",
+      "name": "sketch-layout-v2",
+      "project": "/Users/dev/code/cinder",
+      "provider": "claude-code",
+      "since": "2026-12-15T11:27:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c038": {
+      "facts": {
+        "calls": 0,
+        "context": 0.72,
+        "cost": 0.49,
+        "folder": "/Users/dev/code/cinder",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 2221365,
+          "cacheWrite": 148091,
+          "input": 380805,
+          "output": 63467
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c038",
+      "kind": "session",
+      "name": "fix-billing",
+      "project": "/Users/dev/code/cinder",
+      "provider": "claude-code",
+      "since": "2026-12-15T09:09:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c039": {
+      "facts": {
+        "branch": "main",
+        "calls": 0,
+        "context": 0.09,
+        "cost": 2.94,
+        "folder": "/Users/dev/code/dovetail",
+        "lines": {
+          "added": 143,
+          "removed": 31
+        },
+        "model": "claude-sonnet-4-5",
+        "pid": 50039,
+        "ports": [],
+        "tasks": {
+          "done": 2,
+          "total": 5
+        },
+        "tokens": {
+          "cacheRead": 13350650,
+          "cacheWrite": 890043,
+          "input": 2288682,
+          "output": 381447
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c039",
+      "kind": "session",
+      "name": "fix-cache",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:14:00.000Z",
+      "state": "live.working.thinking"
+    },
+    "claude-code/session/c040": {
+      "facts": {
+        "calls": 0,
+        "context": 0.88,
+        "cost": 0.22,
+        "folder": "/Users/dev/code/dovetail",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1007315,
+          "cacheWrite": 67154,
+          "input": 172682,
+          "output": 28780
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c040",
+      "kind": "session",
+      "name": "lint-avatar-v2",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-15T10:36:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c041": {
+      "facts": {
+        "calls": 0,
+        "context": 0.6,
+        "cost": 0.96,
+        "folder": "/Users/dev/code/dovetail",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 4345215,
+          "cacheWrite": 289681,
+          "input": 744894,
+          "output": 124149
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c041",
+      "kind": "session",
+      "name": "merge-queue",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-14T17:31:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c042": {
+      "facts": {
+        "calls": 0,
+        "context": 0.41,
+        "cost": 2.61,
+        "folder": "/Users/dev/code/dovetail",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11858665,
+          "cacheWrite": 790577,
+          "input": 2032914,
+          "output": 338819
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c042",
+      "kind": "session",
+      "name": "fix-webhooks",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-15T09:11:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c043": {
+      "facts": {
+        "calls": 0,
+        "context": 0.53,
+        "cost": 2.11,
+        "folder": "/Users/dev/code/dovetail",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 9584450,
+          "cacheWrite": 638963,
+          "input": 1643048,
+          "output": 273841
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c043",
+      "kind": "session",
+      "name": "sketch-upload",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-15T12:05:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c044": {
+      "facts": {
+        "calls": 0,
+        "context": 0.37,
+        "cost": 2.08,
+        "folder": "/Users/dev/code/dovetail",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 9434935,
+          "cacheWrite": 628995,
+          "input": 1617417,
+          "output": 269569
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c044",
+      "kind": "session",
+      "name": "lint-webhooks",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-15T12:04:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c045": {
+      "facts": {
+        "calls": 0,
+        "context": 0.41,
+        "cost": 2.51,
+        "folder": "/Users/dev/code/dovetail",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11413410,
+          "cacheWrite": 760894,
+          "input": 1956584,
+          "output": 326097
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c045",
+      "kind": "session",
+      "name": "test-schema",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-15T12:56:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c046": {
+      "facts": {
+        "calls": 0,
+        "context": 0.11,
+        "cost": 1.85,
+        "folder": "/Users/dev/code/dovetail",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 8402995,
+          "cacheWrite": 560199,
+          "input": 1440513,
+          "output": 240085
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c046",
+      "kind": "session",
+      "name": "test-themes-v2",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-14T23:02:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c047": {
+      "facts": {
+        "calls": 0,
+        "context": 0.37,
+        "cost": 2.48,
+        "folder": "/Users/dev/code/dovetail",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11250510,
+          "cacheWrite": 750034,
+          "input": 1928658,
+          "output": 321443
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c047",
+      "kind": "session",
+      "name": "split-router",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-14T18:28:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c048": {
+      "facts": {
+        "branch": "feat/ember-0",
+        "calls": 0,
+        "context": 0.74,
+        "cost": 0.99,
+        "folder": "/Users/dev/code/ember",
+        "lines": {
+          "added": 276,
+          "removed": 48
+        },
+        "model": "claude-sonnet-4-5",
+        "pid": 50048,
+        "ports": [],
+        "tasks": {
+          "done": 2,
+          "total": 5
+        },
+        "tokens": {
+          "cacheRead": 4477750,
+          "cacheWrite": 298516,
+          "input": 767614,
+          "output": 127935
+        },
+        "wake": {
+          "at": "2026-12-15T14:36:00.000Z",
+          "every": 600
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c048",
+      "kind": "session",
+      "name": "clean-release-notes",
+      "project": "/Users/dev/code/ember",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:25:00.000Z",
+      "state": "live.sleeping"
+    },
+    "claude-code/session/c049": {
+      "facts": {
+        "calls": 0,
+        "context": 0.25,
+        "cost": 1.27,
+        "folder": "/Users/dev/code/ember",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 5787860,
+          "cacheWrite": 385857,
+          "input": 992204,
+          "output": 165367
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c049",
+      "kind": "session",
+      "name": "tune-settings-v2",
+      "project": "/Users/dev/code/ember",
+      "provider": "claude-code",
+      "since": "2026-12-15T00:16:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c050": {
+      "facts": {
+        "calls": 0,
+        "context": 0.37,
+        "cost": 1.76,
+        "folder": "/Users/dev/code/ember",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 7978640,
+          "cacheWrite": 531909,
+          "input": 1367766,
+          "output": 227961
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c050",
+      "kind": "session",
+      "name": "clean-router-v2",
+      "project": "/Users/dev/code/ember",
+      "provider": "claude-code",
+      "since": "2026-12-15T12:44:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c051": {
+      "facts": {
+        "calls": 0,
+        "context": 0.76,
+        "cost": 1.79,
+        "folder": "/Users/dev/code/ember",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 8147710,
+          "cacheWrite": 543180,
+          "input": 1396750,
+          "output": 232791
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c051",
+      "kind": "session",
+      "name": "merge-parser-again",
+      "project": "/Users/dev/code/ember",
+      "provider": "claude-code",
+      "since": "2026-12-15T03:50:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c052": {
+      "facts": {
+        "calls": 0,
+        "context": 0.69,
+        "cost": 0.32,
+        "folder": "/Users/dev/code/ember",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1459575,
+          "cacheWrite": 97305,
+          "input": 250212,
+          "output": 41702
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c052",
+      "kind": "session",
+      "name": "tune-charts",
+      "project": "/Users/dev/code/ember",
+      "provider": "claude-code",
+      "since": "2026-12-14T18:39:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c053": {
+      "facts": {
+        "calls": 0,
+        "context": 0.75,
+        "cost": 1.51,
+        "folder": "/Users/dev/code/ember",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 6854930,
+          "cacheWrite": 456995,
+          "input": 1175130,
+          "output": 195855
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c053",
+      "kind": "session",
+      "name": "port-fonts",
+      "project": "/Users/dev/code/ember",
+      "provider": "claude-code",
+      "since": "2026-12-15T05:17:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c054": {
+      "facts": {
+        "calls": 0,
+        "context": 0.69,
+        "cost": 1.64,
+        "folder": "/Users/dev/code/ember",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 7468575,
+          "cacheWrite": 497905,
+          "input": 1280327,
+          "output": 213387
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c054",
+      "kind": "session",
+      "name": "split-queue",
+      "project": "/Users/dev/code/ember",
+      "provider": "claude-code",
+      "since": "2026-12-15T00:06:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c055": {
+      "facts": {
+        "calls": 0,
+        "context": 0.52,
+        "cost": 2.48,
+        "folder": "/Users/dev/code/ember",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11277420,
+          "cacheWrite": 751828,
+          "input": 1933272,
+          "output": 322212
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c055",
+      "kind": "session",
+      "name": "probe-settings",
+      "project": "/Users/dev/code/ember",
+      "provider": "claude-code",
+      "since": "2026-12-15T10:42:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c056": {
+      "facts": {
+        "branch": "feat/fjord-0",
+        "calls": 0,
+        "context": 0.77,
+        "cost": 3.11,
+        "folder": "/Users/dev/code/fjord",
+        "lines": {
+          "added": 87,
+          "removed": 53
+        },
+        "model": "claude-sonnet-4-5",
+        "pid": 50056,
+        "ports": [],
+        "tasks": {
+          "done": 2,
+          "total": 5
+        },
+        "tokens": {
+          "cacheRead": 14153870,
+          "cacheWrite": 943591,
+          "input": 2426377,
+          "output": 404396
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c056",
+      "kind": "session",
+      "name": "lint-tokens",
+      "project": "/Users/dev/code/fjord",
+      "provider": "claude-code",
+      "since": "2026-12-15T13:55:00.000Z",
+      "state": "live.idle"
+    },
+    "claude-code/session/c057": {
+      "facts": {
+        "calls": 0,
+        "context": 0.69,
+        "cost": 0.29,
+        "folder": "/Users/dev/code/fjord",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1331155,
+          "cacheWrite": 88743,
+          "input": 228198,
+          "output": 38033
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c057",
+      "kind": "session",
+      "name": "bump-release-notes",
+      "project": "/Users/dev/code/fjord",
+      "provider": "claude-code",
+      "since": "2026-12-14T19:53:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c058": {
+      "facts": {
+        "calls": 0,
+        "context": 0.28,
+        "cost": 0.53,
+        "folder": "/Users/dev/code/fjord",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 2396110,
+          "cacheWrite": 159740,
+          "input": 410761,
+          "output": 68460
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c058",
+      "kind": "session",
+      "name": "sort-release-notes",
+      "project": "/Users/dev/code/fjord",
+      "provider": "claude-code",
+      "since": "2026-12-15T06:45:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c059": {
+      "facts": {
+        "calls": 0,
+        "context": 0.77,
+        "cost": 2.47,
+        "folder": "/Users/dev/code/fjord",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11230510,
+          "cacheWrite": 748700,
+          "input": 1925230,
+          "output": 320871
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c059",
+      "kind": "session",
+      "name": "merge-migrations",
+      "project": "/Users/dev/code/fjord",
+      "provider": "claude-code",
+      "since": "2026-12-14T19:11:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c060": {
+      "facts": {
+        "calls": 0,
+        "context": 0.78,
+        "cost": 1.12,
+        "folder": "/Users/dev/code/fjord",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 5075765,
+          "cacheWrite": 338384,
+          "input": 870131,
+          "output": 145021
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c060",
+      "kind": "session",
+      "name": "split-schema",
+      "project": "/Users/dev/code/fjord",
+      "provider": "claude-code",
+      "since": "2026-12-14T17:35:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c061": {
+      "facts": {
+        "calls": 0,
+        "context": 0.73,
+        "cost": 0.74,
+        "folder": "/Users/dev/code/fjord",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 3363500,
+          "cacheWrite": 224233,
+          "input": 576600,
+          "output": 96100
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c061",
+      "kind": "session",
+      "name": "port-release-notes",
+      "project": "/Users/dev/code/fjord",
+      "provider": "claude-code",
+      "since": "2026-12-15T06:42:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c062": {
+      "facts": {
+        "calls": 0,
+        "context": 0.71,
+        "cost": 0.88,
+        "folder": "/Users/dev/code/fjord",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 4000095,
+          "cacheWrite": 266673,
+          "input": 685730,
+          "output": 114288
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c062",
+      "kind": "session",
+      "name": "map-webhooks",
+      "project": "/Users/dev/code/fjord",
+      "provider": "claude-code",
+      "since": "2026-12-15T08:38:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c063": {
+      "facts": {
+        "branch": "main",
+        "calls": 0,
+        "context": 0.45,
+        "cost": 2.24,
+        "folder": "/Users/dev/code/garnet",
+        "lines": {
+          "added": 290,
+          "removed": 3
+        },
+        "model": "claude-sonnet-4-5",
+        "pid": 50063,
+        "ports": [],
+        "tasks": {
+          "done": 2,
+          "total": 5
+        },
+        "tokens": {
+          "cacheRead": 10188005,
+          "cacheWrite": 679200,
+          "input": 1746515,
+          "output": 291085
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c063",
+      "kind": "session",
+      "name": "draft-logger",
+      "project": "/Users/dev/code/garnet",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:01:00.000Z",
+      "state": "live.working.thinking"
+    },
+    "claude-code/session/c064": {
+      "facts": {
+        "calls": 0,
+        "context": 0.6,
+        "cost": 2.36,
+        "folder": "/Users/dev/code/garnet",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 10713665,
+          "cacheWrite": 714244,
+          "input": 1836628,
+          "output": 306104
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c064",
+      "kind": "session",
+      "name": "wire-search",
+      "project": "/Users/dev/code/garnet",
+      "provider": "claude-code",
+      "since": "2026-12-15T11:11:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c065": {
+      "facts": {
+        "calls": 0,
+        "context": 0.27,
+        "cost": 0.54,
+        "folder": "/Users/dev/code/garnet",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 2437550,
+          "cacheWrite": 162503,
+          "input": 417865,
+          "output": 69644
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c065",
+      "kind": "session",
+      "name": "tune-search-v2",
+      "project": "/Users/dev/code/garnet",
+      "provider": "claude-code",
+      "since": "2026-12-15T07:09:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c066": {
+      "facts": {
+        "calls": 0,
+        "context": 0.41,
+        "cost": 0.86,
+        "folder": "/Users/dev/code/garnet",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 3898315,
+          "cacheWrite": 259887,
+          "input": 668282,
+          "output": 111380
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c066",
+      "kind": "session",
+      "name": "trim-parser",
+      "project": "/Users/dev/code/garnet",
+      "provider": "claude-code",
+      "since": "2026-12-15T10:37:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c067": {
+      "facts": {
+        "calls": 0,
+        "context": 0.08,
+        "cost": 2.42,
+        "folder": "/Users/dev/code/garnet",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 10982260,
+          "cacheWrite": 732150,
+          "input": 1882673,
+          "output": 313778
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c067",
+      "kind": "session",
+      "name": "clean-sidebar-pass",
+      "project": "/Users/dev/code/garnet",
+      "provider": "claude-code",
+      "since": "2026-12-14T22:06:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c068": {
+      "facts": {
+        "calls": 0,
+        "context": 0.46,
+        "cost": 1.18,
+        "folder": "/Users/dev/code/garnet",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 5347410,
+          "cacheWrite": 356494,
+          "input": 916698,
+          "output": 152783
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c068",
+      "kind": "session",
+      "name": "lint-logger-pass",
+      "project": "/Users/dev/code/garnet",
+      "provider": "claude-code",
+      "since": "2026-12-15T06:22:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c069": {
+      "facts": {
+        "calls": 0,
+        "context": 0.28,
+        "cost": 0.35,
+        "folder": "/Users/dev/code/garnet",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1606285,
+          "cacheWrite": 107085,
+          "input": 275363,
+          "output": 45893
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c069",
+      "kind": "session",
+      "name": "trim-upload",
+      "project": "/Users/dev/code/garnet",
+      "provider": "claude-code",
+      "since": "2026-12-14T22:47:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c070": {
+      "facts": {
+        "branch": "feat/hollow-0",
+        "calls": 0,
+        "context": 0.13,
+        "cost": 3.06,
+        "folder": "/Users/dev/code/hollow",
+        "lines": {
+          "added": 196,
+          "removed": 86
+        },
+        "model": "claude-sonnet-4-5",
+        "pid": 50070,
+        "ports": [],
+        "tasks": {
+          "done": 2,
+          "total": 5
+        },
+        "tokens": {
+          "cacheRead": 13905140,
+          "cacheWrite": 927009,
+          "input": 2383738,
+          "output": 397289
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c070",
+      "kind": "session",
+      "name": "bump-invoices",
+      "project": "/Users/dev/code/hollow",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:08:00.000Z",
+      "state": "live.idle"
+    },
+    "claude-code/session/c071": {
+      "facts": {
+        "calls": 0,
+        "context": 0.85,
+        "cost": 0.32,
+        "folder": "/Users/dev/code/hollow",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1464555,
+          "cacheWrite": 97637,
+          "input": 251066,
+          "output": 41844
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c071",
+      "kind": "session",
+      "name": "trim-migrations",
+      "project": "/Users/dev/code/hollow",
+      "provider": "claude-code",
+      "since": "2026-12-15T01:59:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c072": {
+      "facts": {
+        "calls": 0,
+        "context": 0.66,
+        "cost": 0.96,
+        "folder": "/Users/dev/code/hollow",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 4355460,
+          "cacheWrite": 290364,
+          "input": 746650,
+          "output": 124441
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c072",
+      "kind": "session",
+      "name": "sort-footer",
+      "project": "/Users/dev/code/hollow",
+      "provider": "claude-code",
+      "since": "2026-12-14T18:13:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c073": {
+      "facts": {
+        "calls": 0,
+        "context": 0.44,
+        "cost": 2.43,
+        "folder": "/Users/dev/code/hollow",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11055790,
+          "cacheWrite": 737052,
+          "input": 1895278,
+          "output": 315879
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c073",
+      "kind": "session",
+      "name": "sort-avatar",
+      "project": "/Users/dev/code/hollow",
+      "provider": "claude-code",
+      "since": "2026-12-15T09:51:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c074": {
+      "facts": {
+        "calls": 0,
+        "context": 0.41,
+        "cost": 1.73,
+        "folder": "/Users/dev/code/hollow",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 7865145,
+          "cacheWrite": 524343,
+          "input": 1348310,
+          "output": 224718
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c074",
+      "kind": "session",
+      "name": "port-upload",
+      "project": "/Users/dev/code/hollow",
+      "provider": "claude-code",
+      "since": "2026-12-15T03:17:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c075": {
+      "facts": {
+        "calls": 0,
+        "context": 0.65,
+        "cost": 2.07,
+        "folder": "/Users/dev/code/hollow",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 9430090,
+          "cacheWrite": 628672,
+          "input": 1616586,
+          "output": 269431
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c075",
+      "kind": "session",
+      "name": "port-charts",
+      "project": "/Users/dev/code/hollow",
+      "provider": "claude-code",
+      "since": "2026-12-15T09:53:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c076": {
+      "facts": {
+        "calls": 0,
+        "context": 0.36,
+        "cost": 1.96,
+        "folder": "/Users/dev/code/ivory",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 8927735,
+          "cacheWrite": 595182,
+          "input": 1530468,
+          "output": 255078
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c076",
+      "kind": "session",
+      "name": "split-logger-again",
+      "project": "/Users/dev/code/ivory",
+      "provider": "claude-code",
+      "since": "2026-12-15T04:28:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c077": {
+      "facts": {
+        "calls": 0,
+        "context": 0.48,
+        "cost": 0.15,
+        "folder": "/Users/dev/code/ivory",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 696905,
+          "cacheWrite": 46460,
+          "input": 119469,
+          "output": 19911
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c077",
+      "kind": "session",
+      "name": "sketch-avatar",
+      "project": "/Users/dev/code/ivory",
+      "provider": "claude-code",
+      "since": "2026-12-15T05:06:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c078": {
+      "facts": {
+        "calls": 0,
+        "context": 0.74,
+        "cost": 1.21,
+        "folder": "/Users/dev/code/ivory",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 5489135,
+          "cacheWrite": 365942,
+          "input": 940994,
+          "output": 156832
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c078",
+      "kind": "session",
+      "name": "sketch-billing",
+      "project": "/Users/dev/code/ivory",
+      "provider": "claude-code",
+      "since": "2026-12-15T11:11:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c079": {
+      "facts": {
+        "calls": 0,
+        "context": 0.28,
+        "cost": 0.34,
+        "folder": "/Users/dev/code/ivory",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1523140,
+          "cacheWrite": 101542,
+          "input": 261109,
+          "output": 43518
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c079",
+      "kind": "session",
+      "name": "trim-release-notes",
+      "project": "/Users/dev/code/ivory",
+      "provider": "claude-code",
+      "since": "2026-12-15T10:08:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c080": {
+      "facts": {
+        "calls": 0,
+        "context": 0.21,
+        "cost": 1.93,
+        "folder": "/Users/dev/code/ivory",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 8782010,
+          "cacheWrite": 585467,
+          "input": 1505487,
+          "output": 250914
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c080",
+      "kind": "session",
+      "name": "map-migrations",
+      "project": "/Users/dev/code/ivory",
+      "provider": "claude-code",
+      "since": "2026-12-15T07:05:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c081": {
+      "facts": {
+        "calls": 0,
+        "context": 0.69,
+        "cost": 2.16,
+        "folder": "/Users/dev/code/juniper",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 9825825,
+          "cacheWrite": 655055,
+          "input": 1684427,
+          "output": 280737
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c081",
+      "kind": "session",
+      "name": "sort-logger",
+      "project": "/Users/dev/code/juniper",
+      "provider": "claude-code",
+      "since": "2026-12-14T17:20:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c082": {
+      "facts": {
+        "calls": 0,
+        "context": 0.19,
+        "cost": 1.46,
+        "folder": "/Users/dev/code/juniper",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 6627690,
+          "cacheWrite": 441846,
+          "input": 1136175,
+          "output": 189362
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c082",
+      "kind": "session",
+      "name": "merge-sidebar",
+      "project": "/Users/dev/code/juniper",
+      "provider": "claude-code",
+      "since": "2026-12-15T07:26:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c083": {
+      "facts": {
+        "calls": 0,
+        "context": 0.4,
+        "cost": 1.2,
+        "folder": "/Users/dev/code/juniper",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 5449070,
+          "cacheWrite": 363271,
+          "input": 934126,
+          "output": 155687
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c083",
+      "kind": "session",
+      "name": "clean-charts",
+      "project": "/Users/dev/code/juniper",
+      "provider": "claude-code",
+      "since": "2026-12-15T00:28:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c084": {
+      "facts": {
+        "calls": 0,
+        "context": 0.47,
+        "cost": 0.85,
+        "folder": "/Users/dev/code/juniper",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 3853335,
+          "cacheWrite": 256889,
+          "input": 660571,
+          "output": 110095
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c084",
+      "kind": "session",
+      "name": "wire-icons",
+      "project": "/Users/dev/code/juniper",
+      "provider": "claude-code",
+      "since": "2026-12-14T19:29:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c085": {
+      "facts": {
+        "calls": 0,
+        "context": 0.69,
+        "cost": 0.32,
+        "folder": "/Users/dev/code/kestrel",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 1468295,
+          "cacheWrite": 97886,
+          "input": 251707,
+          "output": 41951
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c085",
+      "kind": "session",
+      "name": "lint-footer",
+      "project": "/Users/dev/code/kestrel",
+      "provider": "claude-code",
+      "since": "2026-12-15T05:34:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c086": {
+      "facts": {
+        "calls": 0,
+        "context": 0.21,
+        "cost": 1.24,
+        "folder": "/Users/dev/code/kestrel",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 5634290,
+          "cacheWrite": 375619,
+          "input": 965878,
+          "output": 160979
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c086",
+      "kind": "session",
+      "name": "wire-cache",
+      "project": "/Users/dev/code/kestrel",
+      "provider": "claude-code",
+      "since": "2026-12-14T19:28:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c087": {
+      "facts": {
+        "calls": 0,
+        "context": 0.85,
+        "cost": 2.45,
+        "folder": "/Users/dev/code/kestrel",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11127365,
+          "cacheWrite": 741824,
+          "input": 1907548,
+          "output": 317924
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c087",
+      "kind": "session",
+      "name": "sort-upload",
+      "project": "/Users/dev/code/kestrel",
+      "provider": "claude-code",
+      "since": "2026-12-15T09:44:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c088": {
+      "facts": {
+        "calls": 0,
+        "context": 0.09,
+        "cost": 1.66,
+        "folder": "/Users/dev/code/lumen",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 7554675,
+          "cacheWrite": 503645,
+          "input": 1295087,
+          "output": 215847
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c088",
+      "kind": "session",
+      "name": "test-settings-v2",
+      "project": "/Users/dev/code/lumen",
+      "provider": "claude-code",
+      "since": "2026-12-15T01:15:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c089": {
+      "facts": {
+        "calls": 0,
+        "context": 0.32,
+        "cost": 2.46,
+        "folder": "/Users/dev/code/lumen",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 11171905,
+          "cacheWrite": 744793,
+          "input": 1915183,
+          "output": 319197
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c089",
+      "kind": "session",
+      "name": "sort-parser",
+      "project": "/Users/dev/code/lumen",
+      "provider": "claude-code",
+      "since": "2026-12-15T01:48:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/session/c090": {
+      "facts": {
+        "calls": 0,
+        "context": 0.84,
+        "cost": 1.6,
+        "folder": "/Users/dev/code/lumen",
+        "model": "claude-sonnet-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 7293285,
+          "cacheWrite": 486219,
+          "input": 1250277,
+          "output": 208379
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/c090",
+      "kind": "session",
+      "name": "clean-schema",
+      "project": "/Users/dev/code/lumen",
+      "provider": "claude-code",
+      "since": "2026-12-15T10:49:00.000Z",
+      "state": "dormant"
+    },
+    "claude-code/subagent/c001-0": {
+      "facts": {
+        "calls": 0,
+        "context": 0.3,
+        "folder": "/Users/dev/code/atlas",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "input": 300000,
+          "output": 40000
+        }
+      },
+      "flags": [],
+      "id": "claude-code/subagent/c001-0",
+      "kind": "subagent",
+      "name": "review-1",
+      "owner": "claude-code/session/c001",
+      "project": "/Users/dev/code/atlas",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "live.working.thinking"
+    },
+    "claude-code/subagent/c017-0": {
+      "facts": {
+        "calls": 0,
+        "context": 0.3,
+        "folder": "/Users/dev/code/bramble",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "input": 300000,
+          "output": 40000
+        }
+      },
+      "flags": [],
+      "id": "claude-code/subagent/c017-0",
+      "kind": "subagent",
+      "name": "explore-17",
+      "owner": "claude-code/session/c017",
+      "project": "/Users/dev/code/bramble",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "live.working.thinking"
+    },
+    "claude-code/subagent/c039-0": {
+      "facts": {
+        "calls": 0,
+        "context": 0.3,
+        "folder": "/Users/dev/code/dovetail",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "input": 300000,
+          "output": 40000
+        }
+      },
+      "flags": [],
+      "id": "claude-code/subagent/c039-0",
+      "kind": "subagent",
+      "name": "scan-39",
+      "owner": "claude-code/session/c039",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "live.working.thinking"
+    },
+    "claude-code/subagent/c063-0": {
+      "facts": {
+        "calls": 0,
+        "context": 0.3,
+        "folder": "/Users/dev/code/garnet",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "input": 300000,
+          "output": 40000
+        }
+      },
+      "flags": [],
+      "id": "claude-code/subagent/c063-0",
+      "kind": "subagent",
+      "name": "scan-63",
+      "owner": "claude-code/session/c063",
+      "project": "/Users/dev/code/garnet",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "live.working.thinking"
+    },
+    "system/process/60011": {
+      "facts": {
+        "calls": 0,
+        "folder": "/Users/dev/code/atlas",
+        "ports": [
+          5171
+        ]
+      },
+      "flags": [],
+      "id": "system/process/60011",
+      "kind": "process",
+      "name": "vite",
+      "owner": "claude-code/session/c001",
+      "project": "/Users/dev/code/atlas",
+      "provider": "system",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "listening"
+    },
+    "system/process/60020": {
+      "facts": {
+        "calls": 0,
+        "folder": "/Users/dev/code/atlas",
+        "ports": []
+      },
+      "flags": [],
+      "id": "system/process/60020",
+      "kind": "process",
+      "name": "vite",
+      "owner": "claude-code/session/c002",
+      "project": "/Users/dev/code/atlas",
+      "provider": "system",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "running"
+    },
+    "system/process/60171": {
+      "facts": {
+        "calls": 0,
+        "folder": "/Users/dev/code/bramble",
+        "ports": []
+      },
+      "flags": [],
+      "id": "system/process/60171",
+      "kind": "process",
+      "name": "make",
+      "owner": "claude-code/session/c017",
+      "project": "/Users/dev/code/bramble",
+      "provider": "system",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "exited.ok"
+    },
+    "system/process/60180": {
+      "facts": {
+        "calls": 0,
+        "folder": "/Users/dev/code/bramble",
+        "ports": []
+      },
+      "flags": [],
+      "id": "system/process/60180",
+      "kind": "process",
+      "name": "cargo check",
+      "owner": "claude-code/session/c018",
+      "project": "/Users/dev/code/bramble",
+      "provider": "system",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "exited.ok"
+    },
+    "system/process/60290": {
+      "facts": {
+        "calls": 0,
+        "folder": "/Users/dev/code/cinder",
+        "ports": []
+      },
+      "flags": [],
+      "id": "system/process/60290",
+      "kind": "process",
+      "name": "make",
+      "owner": "claude-code/session/c029",
+      "project": "/Users/dev/code/cinder",
+      "provider": "system",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "exited.ok"
+    },
+    "system/process/60391": {
+      "facts": {
+        "calls": 0,
+        "folder": "/Users/dev/code/dovetail",
+        "ports": []
+      },
+      "flags": [],
+      "id": "system/process/60391",
+      "kind": "process",
+      "name": "npm test",
+      "owner": "claude-code/session/c039",
+      "project": "/Users/dev/code/dovetail",
+      "provider": "system",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "running"
+    },
+    "system/process/60480": {
+      "facts": {
+        "calls": 0,
+        "folder": "/Users/dev/code/ember",
+        "ports": [
+          5218
+        ]
+      },
+      "flags": [],
+      "id": "system/process/60480",
+      "kind": "process",
+      "name": "npm test",
+      "owner": "claude-code/session/c048",
+      "project": "/Users/dev/code/ember",
+      "provider": "system",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "listening"
+    },
+    "system/process/60560": {
+      "facts": {
+        "calls": 0,
+        "folder": "/Users/dev/code/fjord",
+        "ports": []
+      },
+      "flags": [],
+      "id": "system/process/60560",
+      "kind": "process",
+      "name": "vite",
+      "owner": "claude-code/session/c056",
+      "project": "/Users/dev/code/fjord",
+      "provider": "system",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "running"
+    },
+    "system/process/60631": {
+      "facts": {
+        "calls": 0,
+        "folder": "/Users/dev/code/garnet",
+        "ports": []
+      },
+      "flags": [],
+      "id": "system/process/60631",
+      "kind": "process",
+      "name": "vite",
+      "owner": "claude-code/session/c063",
+      "project": "/Users/dev/code/garnet",
+      "provider": "system",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "exited.ok"
+    },
+    "system/process/60700": {
+      "facts": {
+        "calls": 0,
+        "folder": "/Users/dev/code/hollow",
+        "ports": [
+          5240
+        ]
+      },
+      "flags": [],
+      "id": "system/process/60700",
+      "kind": "process",
+      "name": "cargo check",
+      "owner": "claude-code/session/c070",
+      "project": "/Users/dev/code/hollow",
+      "provider": "system",
+      "since": "2026-12-15T14:29:00.000Z",
+      "state": "listening"
+    }
+  },
+  "notices": {
+    "claude-code": "haloOwns"
+  },
+  "permissions": {
+    "claude-code/permission/c018": {
+      "call": {
+        "id": "toolu_c018",
+        "paths": [],
+        "summary": "npm run build",
+        "tool": "Bash",
+        "verb": "run"
+      },
+      "id": "claude-code/permission/c018",
+      "node": "claude-code/session/c018",
+      "risk": {
+        "low": {}
+      },
+      "since": "2026-12-15T14:30:00.000Z",
+      "state": "pending"
+    }
+  },
+  "providers": {
+    "claude-code": "hooked"
+  },
+  "usage": []
+}
