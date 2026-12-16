@@ -14,9 +14,11 @@ struct ShellWindow: View {
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            GraphView(scene: shell.scene)
+            if shell.model.ui.isHistory { GraphView(scene: shell.history.scene) } else { GraphView(scene: shell.scene) }
             ShellChrome(shell: shell)
-            if shell.inspector.isOpen {
+            if shell.model.ui.isHistory { HistoryChrome(history: shell.history) }
+            HistoryInspector(history: shell.history)
+            if shell.inspector.isOpen, !shell.history.isReplay {
                 InspectorPanel(controller: shell.inspector) { node in PinnedCard(board: shell.board, node: node, shell: shell) }
                     .padding(InspectorMetrics.margin)
                     .transition(.move(edge: .trailing))
@@ -51,8 +53,10 @@ struct ShellChrome: View {
 
     var body: some View {
         ZStack {
-            TimelineView(.animation(paused: shell.board.requests.isEmpty)) { _ in
-                CardLayer(board: shell.board, actions: shell.cardActions) { GraphAnchors.anchor(of: $0, in: shell.scene) }
+            if !shell.history.isReplay {
+                TimelineView(.animation(paused: shell.board.requests.isEmpty)) { _ in
+                    CardLayer(board: shell.board, actions: shell.cardActions) { GraphAnchors.anchor(of: $0, in: shell.shownScene) }
+                }
             }
             EmptyStates(facts: shell.model.facts) { shell.handle(.onboarding(SetupEntry.connectStep)) }
             Toolbar(model: shell.model) { name in shell.perform(named: name) }

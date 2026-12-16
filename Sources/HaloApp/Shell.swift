@@ -28,6 +28,7 @@ import Observation
     let router: KeyRouter
     let requestPanel: RequestPanel
     var globalKeys: GlobalKeys?
+    let history: HistoryController
     /// Opens the window from outside a view, such as a notification or the menu bar. The views set it.
     var openWindow: () -> Void = {}
     /// Opens the Settings window. The views set it.
@@ -49,6 +50,8 @@ import Observation
         services = AppServices(options: options)
         router = KeyRouter(model: model, inspector: inspector, board: board)
         requestPanel = RequestPanel(board: menuBoard)
+        history = HistoryController(hub: core.hub, model: model, options: .app(options, model: model))
+        history.chart = { [weak self] event in self?.handle(event) }
         scene.onSelect = { [weak self] node in self?.handle(.click(node)) }
         scene.onReference = { [weak self] node in self?.inspector.reference(node) }
         scene.onMenu = { [weak self] node, event in self.map { NodeMenu.show(for: node, event: event, shell: $0) } }
@@ -148,6 +151,7 @@ import Observation
         }
         if inspector.composing != (ui.focus == .composer) { inspector.setComposing(ui.focus == .composer) }
         camera.follow(ui, from: before, inset: inspectorInset, newest: newestActive())
+        history.follow(ui, from: before)
         let watched = NSApp.isActive ? ui.inspected : nil
         if let router = core.router { Task { await router.watch(watched) } }
     }
@@ -197,6 +201,7 @@ import Observation
     private func react(to patch: WorldPatch) {
         settings.apply(patch, to: model.world)
         services.react(to: patch, model: model, hub: core.hub)
+        history.react(to: patch)
         camera.react(to: patch, ui: model.ui, inset: inspectorInset, newest: newestActive())
     }
 
