@@ -1,0 +1,128 @@
+{
+  "at": "2026-12-15T14:32:00.000Z",
+  "colors": {
+    "claude-code/session/3137d47c5667": "sierra",
+    "claude-code/session/35a81cc88f3a": "blush"
+  },
+  "edges": {
+    "claude-code/session/35a81cc88f3a talks claude-code/session/3137d47c5667": {
+      "from": "claude-code/session/35a81cc88f3a",
+      "id": "claude-code/session/35a81cc88f3a talks claude-code/session/3137d47c5667",
+      "kind": "talks",
+      "last": "2026-12-15T14:18:00.000Z",
+      "note": "auth redirect adds 120 ms",
+      "state": "steady",
+      "to": "claude-code/session/3137d47c5667",
+      "volume": 1
+    }
+  },
+  "nodes": {
+    "claude-code/session/3137d47c5667": {
+      "facts": {
+        "branch": "feat/lcp-budget",
+        "calls": 0,
+        "context": 0.62,
+        "cost": 1.84,
+        "folder": "/Users/dev/code/lantern",
+        "model": "claude-opus-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "input": 1540000,
+          "output": 260000
+        },
+        "tool": {
+          "id": "toolu_perf_0521",
+          "paths": [],
+          "summary": "https://web.dev/articles/lcp",
+          "tool": "WebFetch",
+          "verb": "fetch"
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/3137d47c5667",
+      "kind": "session",
+      "name": "web-perf",
+      "project": "/Users/dev/code/lantern",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:31:30.000Z",
+      "state": "live.blocked"
+    },
+    "claude-code/session/35a81cc88f3a": {
+      "facts": {
+        "branch": "feat/lcp-budget",
+        "calls": 0,
+        "context": 0.48,
+        "cost": 0.61,
+        "folder": "/Users/dev/code/lantern",
+        "model": "claude-opus-4-5",
+        "ports": [],
+        "tokens": {
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "input": 780000,
+          "output": 120000
+        },
+        "tool": {
+          "id": "toolu_auth_0520",
+          "paths": [],
+          "summary": "rm -rf node_modules .next",
+          "tool": "Bash",
+          "verb": "run"
+        }
+      },
+      "flags": [],
+      "id": "claude-code/session/35a81cc88f3a",
+      "kind": "session",
+      "name": "auth-statechart",
+      "project": "/Users/dev/code/lantern",
+      "provider": "claude-code",
+      "since": "2026-12-15T14:30:00.000Z",
+      "state": "live.blocked"
+    }
+  },
+  "notices": {
+    "claude-code": "haloOwns"
+  },
+  "permissions": {
+    "claude-code/permission/auth-0520": {
+      "call": {
+        "id": "toolu_auth_0520",
+        "paths": [],
+        "summary": "rm -rf node_modules .next",
+        "tool": "Bash",
+        "verb": "run"
+      },
+      "id": "claude-code/permission/auth-0520",
+      "node": "claude-code/session/35a81cc88f3a",
+      "risk": {
+        "high": {
+          "rule": "rm with -r or -f"
+        }
+      },
+      "since": "2026-12-15T14:30:00.000Z",
+      "state": "pending"
+    },
+    "claude-code/permission/perf-0521": {
+      "call": {
+        "id": "toolu_perf_0521",
+        "paths": [],
+        "summary": "https://web.dev/articles/lcp",
+        "tool": "WebFetch",
+        "verb": "fetch"
+      },
+      "id": "claude-code/permission/perf-0521",
+      "node": "claude-code/session/3137d47c5667",
+      "risk": {
+        "low": {}
+      },
+      "since": "2026-12-15T14:31:30.000Z",
+      "state": "pending"
+    }
+  },
+  "providers": {
+    "claude-code": "hooked"
+  },
+  "usage": []
+}
