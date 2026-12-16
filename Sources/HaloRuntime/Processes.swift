@@ -125,15 +125,22 @@ struct ProcessBook {
 
     // MARK: - Changes
 
-    /// A new PID. A PID the book holds is the same process after an exec: it keeps its node.
+    /// A new PID. A PID the book holds is the same process after an exec: it keeps its node, under its new name.
     private mutating func appeared(_ sighting: ProcessSighting, owner: NodeID?, in world: World) -> [ProcessNote] {
-        if entries[sighting.pid] != nil {
+        if let known = entries[sighting.pid] {
             entries[sighting.pid]?.sighting = sighting
-            return []
+            return Self.renamed(known, to: sighting)
         }
         guard let owner = owner ?? sighting.parent.flatMap({ entries[$0]?.owner }) else { return [] }
         entries[sighting.pid] = Entry(sighting: sighting, owner: owner)
         return settle(in: world)
+    }
+
+    /// The node's name follows an exec, as a later name hint.
+    static func renamed(_ entry: Entry, to sighting: ProcessSighting) -> [ProcessNote] {
+        let name = ProcessName.of(sighting)
+        guard case .node(let id) = entry.role, name != ProcessName.of(entry.sighting) else { return [] }
+        return [ProcessNote(subject: id, kind: .measured(.title(name)))]
     }
 
     private mutating func measured(_ pid: Int32, _ ports: [UInt16]) -> [ProcessNote] {
@@ -207,6 +214,7 @@ struct ProcessBook {
         entries[pid]?.role = .node(id)
         published[id] = seen ? world.nodes[id]?.facts.ports ?? [] : []
         let birth = seen ? [] : Self.birth(of: entry, as: id, in: owner.project)
+        guard !seen || !ports(of: id).isEmpty else { return birth }
         return birth + publishPorts(of: id)
     }
 
@@ -220,7 +228,8 @@ struct ProcessBook {
         ] + folder
     }
 
-    /// "system/process/<pid>". A live node of the same PID and owner is this process, seen again after a restart.
+    /// "system/process/<pid>". A live node of the same PID and owner is this process, seen again after a relaunch.
+    /// It keeps its ports until the tracker reports some, so a relaunch does not flicker them.
     /// When an earlier process used the PID, the node takes the next free suffix, such as "system/process/<pid>-2".
     private func nodeID(for entry: Entry, in world: World) -> (id: NodeID, seen: Bool) {
         let base = NodeID("\(ProcessFeed.provider.raw)/process/\(entry.sighting.pid)")
@@ -256,10 +265,15 @@ struct ProcessBook {
         return nil
     }
 
-    /// The ports of a node and of every process folded into it, when they changed since the last reading.
-    private mutating func publishPorts(of id: NodeID) -> [ProcessNote] {
+    /// The ports of a node and of every process folded into it.
+    func ports(of id: NodeID) -> [UInt16] {
         let members = entries.filter { target(of: $0.key) == id }.values
-        let ports = Array(Set(members.flatMap(\.ports))).sorted()
+        return Array(Set(members.flatMap(\.ports))).sorted()
+    }
+
+    /// The node's ports, when they changed since the last reading.
+    private mutating func publishPorts(of id: NodeID) -> [ProcessNote] {
+        let ports = ports(of: id)
         guard ports != published[id] ?? [] else { return [] }
         published[id] = ports
         return [ProcessNote(subject: id, kind: .measured(.ports(ports)))]
