@@ -1,0 +1,76 @@
+import Foundation
+
+/// One row of § Requirements › Performance budgets. A value passes when it is at or under the limit.
+/// A budget that no machine without a person can measure carries the reason instead of a probe.
+struct Budget {
+    let key: String
+    let title: String
+    let limit: Double
+    let unit: String
+    var unmeasurable: String?
+
+    static let all = [
+        Budget(key: "event-to-pixel", title: "Provider event to pixel, p95", limit: 50, unit: "ms"),
+        Budget(key: "hook-answer", title: "Hook HTTP response, p99", limit: 1, unit: "ms"),
+        Budget(key: "permission-notice", title: "Permission request to notification, p95", limit: 200, unit: "ms"),
+        Budget(key: "core-cpu-idle", title: "Core CPU, all sessions idle", limit: 0.2, unit: "%"),
+        Budget(key: "core-cpu-working", title: "Core CPU, 10 sessions working", limit: 2, unit: "%"),
+        Budget(key: "core-memory", title: "Core memory", limit: 60, unit: "MB"),
+        Budget(key: "app-memory", title: "App memory with the window open", limit: 100, unit: "MB"),
+        Budget(key: "frames-1000", title: "Frame at 1,000 nodes, p95 (120 fps)", limit: 1_000 / 120, unit: "ms"),
+        Budget(key: "frames-5000", title: "Frame at 5,000 nodes, p95 (60 fps)", limit: 1_000 / 60, unit: "ms"),
+        Budget(
+            key: "frame-rate-display", title: "Frame rate on a ProMotion display", limit: 0, unit: "",
+            unmeasurable: "a headless run has no display link; the frame rows above time each frame's GPU work"
+        ),
+        Budget(key: "still-frames", title: "Frames while the graph is still", limit: 0, unit: "frames"),
+        Budget(key: "still-cpu", title: "CPU while the graph is still", limit: 0.2, unit: "%"),
+        Budget(key: "bundle-size", title: "App bundle size", limit: 15, unit: "MB"),
+        Budget(key: "cold-launch", title: "Cold launch to first frame", limit: 400, unit: "ms"),
+        Budget(key: "catch-up", title: "Catch-up after a restart", limit: 500, unit: "ms"),
+        Budget(key: "seek-24h", title: "History seek in the last 24 hours", limit: 100, unit: "ms"),
+        Budget(key: "seek-older", title: "History seek before the last 24 hours", limit: 300, unit: "ms"),
+        Budget(key: "disk-30-days", title: "Disk for 30 days of events", limit: 200, unit: "MB"),
+    ]
+}
+
+/// The lines Bench prints. The last line is BENCH_OK only when every measured budget holds.
+enum Report {
+    static func say(_ line: String) {
+        FileHandle.standardOutput.write(Data((line + "\n").utf8))
+    }
+
+    /// Prints one line per budget. Returns true when every measured budget holds and no probe failed.
+    static func table(_ budgets: [Budget], measured: [String: Measurement], problems: [String: String]) -> Bool {
+        var passed = true
+        for budget in budgets {
+            let (line, holds) = row(budget, measured[budget.key], problems[budget.key])
+            say(line)
+            passed = passed && holds
+        }
+        return passed
+    }
+
+    private static func row(_ budget: Budget, _ value: Measurement?, _ problem: String?) -> (String, Bool) {
+        let title = budget.title.padding(toLength: 42, withPad: " ", startingAt: 0)
+        if let reason = budget.unmeasurable { return ("SKIP  \(title) not measured here: \(reason)", true) }
+        guard let value else { return ("FAIL  \(title) not measured: \(problem ?? "no probe reported it")", false) }
+        let holds = value.value <= budget.limit
+        let figures = "\(number(value.value)) \(budget.unit)".padding(toLength: 14, withPad: " ", startingAt: 0)
+        let limit = "limit \(number(budget.limit)) \(budget.unit)".padding(toLength: 20, withPad: " ", startingAt: 0)
+        return ("\(holds ? "PASS" : "FAIL")  \(title) \(figures) \(limit) \(value.detail)", holds)
+    }
+
+    private static func number(_ value: Double) -> String {
+        switch abs(value) {
+        case 100...: String(format: "%.0f", value)
+        case 10..<100: String(format: "%.1f", value)
+        case 1..<10: String(format: "%.2f", value)
+        default: String(format: "%.3f", value)
+        }
+    }
+
+    static func finish(passed: Bool) {
+        say(passed ? "BENCH_OK" : "BENCH_FAIL")
+    }
+}
