@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # KeyboardShortcuts needs Swift tools 6.2, so Xcode 26 or later.
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Toolchain
+        run: swift --version
+
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Build
+        run: swift build
+
+      - name: Test
+        run: swift test
+
+      - name: Import rule
+        run: scripts/check-imports
+
+      - name: State lint
+        run: scripts/lint-state
+
+      - name: Test IDs
+        run: scripts/check-ids --report
+
+      - name: HaloKit size
+        run: |
+          lines=$(find Sources/HaloKit -name '*.swift' -print0 | xargs -0 cat | wc -l | tr -d ' ')
+          echo "HaloKit: $lines lines of 3,000"
+          if [ "$lines" -gt 3000 ]; then echo "::warning::HaloKit has $lines lines, over its 3,000-line target"; fi
