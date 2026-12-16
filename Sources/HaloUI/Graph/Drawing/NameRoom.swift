@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// Names keep at least their size on screen below zoom 1, as captions do. A curved name grows on a baseline
 /// that keeps hugging its ring. Below zoom 1, a name too long for its arc at that size has no room and hides,
@@ -21,14 +20,15 @@ enum NameRoom {
     private static let widths = NameWidths()
 }
 
-/// Name widths from Core Text, measured once and shared by every drawing, on any thread.
-final class NameWidths: Sendable {
-    private let cache = Mutex<[CaptionLine: Double]>([:])
+/// Name widths from Core Text, measured once and shared by every drawing, on any thread. A lock guards the cache.
+final class NameWidths: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cache: [CaptionLine: Double] = [:]
 
     func width(of line: CaptionLine) -> Double {
-        if let hit = cache.withLock({ $0[line] }) { return hit }
+        if let hit = lock.withLock({ cache[line] }) { return hit }
         let width = Double(TextRaster.metrics(line).width)
-        cache.withLock { cache in
+        lock.withLock {
             if cache.count >= FootprintMaker.limit { cache.removeAll() }
             cache[line] = width
         }
