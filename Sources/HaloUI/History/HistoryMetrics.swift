@@ -30,6 +30,8 @@ public enum HistoryMetrics {
 
     /// The column of session names left of the lanes.
     public static let nameColumn: CGFloat = 168
+    /// Room right of the lanes, so the last axis label stays inside the panel.
+    public static let plotTrailing: CGFloat = 12
     public static let laneHeight: CGFloat = 33
     /// Many sessions share the room down to this lane height. Past it, the lanes scroll.
     public static let minimumLane: CGFloat = 20

@@ -9,7 +9,7 @@ struct LaneBoard: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let plot = max(1, proxy.size.width - HistoryMetrics.nameColumn)
+            let plot = max(1, proxy.size.width - HistoryMetrics.nameColumn - HistoryMetrics.plotTrailing)
             let scale = TimelineScale(axis: history.tape.axis, width: plot)
             let room = max(0, proxy.size.height - HistoryMetrics.pillHeight - HistoryMetrics.usageHeight - HistoryMetrics.axisHeight)
             let fit = LaneFit(count: history.tape.lanes.count, room: room)
