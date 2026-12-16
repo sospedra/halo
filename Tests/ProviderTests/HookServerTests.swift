@@ -81,6 +81,33 @@ final class HookServerTests: XCTestCase {
         await harness.stop()
     }
 
+    /// No input from outside crashes the provider: a command route whose PID is 0, -1 or past Int32, socket files
+    /// named 0.sock and -1.sock, and a status line with numbers no count can hold. The server answers the next hook.
+    func test_C1_badPIDsAndWildNumbersNeverStopTheServer() async throws {
+        let harness = try ProviderHarness { paths in
+            let sockets = paths.socketFolders[0]
+            try FileManager.default.createDirectory(at: sockets, withIntermediateDirectories: true)
+            for name in ["0.sock", "-1.sock"] { try Data().write(to: sockets.appending(path: name)) }
+        }
+        try await harness.start()
+        let start = try Fixture.hook("SessionStart")
+        for pid in ["0", "-1", "99999999999"] {
+            let path = "/s/\(harness.token)?pid=\(pid)&sock=/tmp/cc-socks/\(pid).sock&tok=MESSAGINGTOKEN"
+            XCTAssertEqual(try harness.http.send("POST", path, body: start).status, 204)
+        }
+        let wild: [String: Any] = ["total_cost_usd": 1e300, "total_lines_added": 1e300, "total_lines_removed": -1e300]
+        let status = try Data(contentsOf: Fixture.measured.appending(path: "statusline.json")).edited(["cost": wild])
+        XCTAssertEqual(try harness.http.send("POST", "/t/\(harness.token)", body: status).status, 204)
+        XCTAssertEqual(try harness.post(Fixture.hook("Stop")).status, 204)
+        try await harness.waitFor("the Stop after the bad inputs") { $0.contains { $0.kind.name == "turnEnded" } }
+        let lines = harness.events.compactMap { event -> LineChange? in
+            guard case .measured(.lines(let change)) = event.kind else { return nil }
+            return change
+        }
+        XCTAssertEqual(lines, [LineChange(added: 1_000_000_000_000, removed: 0)])
+        await harness.stop()
+    }
+
     static let lanternSession = "34ad9b6b-5874-4e57-9661-f3773dbdfe8e"
 }
 

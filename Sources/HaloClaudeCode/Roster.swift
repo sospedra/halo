@@ -15,7 +15,7 @@ struct RosterEntry: Sendable, Equatable {
             guard let session = item.text("sessionId") else { return nil }
             let failed = item.text("state") == "failed" || item.text("status") == "failed"
             return RosterEntry(
-                session: session, pid: item["pid"]?.number.map { Int32($0) }, cwd: item.text("cwd"),
+                session: session, pid: item["pid"]?.number.flatMap(PID.of), cwd: item.text("cwd"),
                 kind: item.text("kind"), name: item.text("name"), failed: failed
             )
         }

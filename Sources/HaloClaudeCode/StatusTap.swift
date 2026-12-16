@@ -34,10 +34,10 @@ public enum StatusTap {
     }
 
     static func lines(_ cost: JSONValue?) -> LineChange? {
-        let added = cost?["total_lines_added"]?.number
-        let removed = cost?["total_lines_removed"]?.number
+        let added = cost?["total_lines_added"]?.count
+        let removed = cost?["total_lines_removed"]?.count
         guard added != nil || removed != nil else { return nil }
-        return LineChange(added: Int(added ?? 0), removed: Int(removed ?? 0))
+        return LineChange(added: added ?? 0, removed: removed ?? 0)
     }
 
     static func usage(_ body: JSONValue, at: Date) -> [UsageWindow] {

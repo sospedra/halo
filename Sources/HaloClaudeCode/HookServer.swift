@@ -56,7 +56,7 @@ struct HookRouter: HTTPHandler {
             guard let text = request.query.first(where: { $0.name == name })?.value, !text.isEmpty else { return nil }
             return text
         }
-        return Launch(pid: value("pid").flatMap { Int32($0) }, socket: value("sock"), token: value("tok"))
+        return Launch(pid: value("pid").flatMap(PID.parse), socket: value("sock"), token: value("tok"))
     }
 
     static func response(_ reply: HeldReply) -> HTTPResponse {

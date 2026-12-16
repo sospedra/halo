@@ -103,11 +103,28 @@ final class FolderWatch: @unchecked Sendable {
     }
 }
 
-/// A kqueue process source that reports a PID's exit once.
+/// A process id that came from outside Halo: a hook's query, a socket's file name, a roster entry.
+/// Only a positive number names one process. Zero and -1 name groups, and a process source on them aborts.
+enum PID {
+    static func parse(_ text: some StringProtocol) -> Int32? {
+        Int32(text).flatMap(valid)
+    }
+
+    static func of(_ number: Double) -> Int32? {
+        Int32(exactly: number).flatMap(valid)
+    }
+
+    private static func valid(_ pid: Int32) -> Int32? {
+        pid > 0 ? pid : nil
+    }
+}
+
+/// A kqueue process source that reports a PID's exit once. Nil for a PID that names no single process.
 final class ExitWatch: @unchecked Sendable {
     private let source: DispatchSourceProcess
 
-    init(_ pid: Int32, queue: DispatchQueue, exited: @escaping @Sendable () -> Void) {
+    init?(_ pid: Int32, queue: DispatchQueue, exited: @escaping @Sendable () -> Void) {
+        guard pid > 0 else { return nil }
         let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: queue)
         source.setEventHandler {
             source.cancel()
@@ -122,6 +139,6 @@ final class ExitWatch: @unchecked Sendable {
     }
 
     static func isAlive(_ pid: Int32) -> Bool {
-        kill(pid, 0) == 0 || errno == EPERM
+        pid > 0 && (kill(pid, 0) == 0 || errno == EPERM)
     }
 }

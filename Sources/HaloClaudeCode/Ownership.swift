@@ -57,7 +57,7 @@ extension ClaudeCodeProvider {
 
     /// The session of an inbox socket. A session that no source saw yet is read from its session file and announced.
     func session(ofSocket socket: String) -> String? {
-        let pid = Int32(URL(filePath: socket).deletingPathExtension().lastPathComponent)
+        let pid = PID.parse(URL(filePath: socket).deletingPathExtension().lastPathComponent)
         let known = shared.owners.read { index in index.sockets[socket] ?? pid.flatMap { index.pids[$0] } }
         if let known { return known }
         guard let pid, let file = SessionFile.read(options.paths.sessionsFolder, pid: pid) else { return nil }

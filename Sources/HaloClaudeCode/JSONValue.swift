@@ -59,6 +59,13 @@ public enum JSONValue: Sendable, Hashable, Codable {
         return number
     }
 
+    /// A count from outside Halo, such as tokens or lines: whole, and held to 0...10^12, so a wild value never traps
+    /// in a conversion or in a sum. Nil when the value is no finite number.
+    public var count: Int? {
+        guard let number, number.isFinite else { return nil }
+        return Int(min(max(number.rounded(), 0), 1e12))
+    }
+
     public var bool: Bool? {
         guard case .bool(let flag) = self else { return nil }
         return flag

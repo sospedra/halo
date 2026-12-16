@@ -40,7 +40,7 @@ struct TranscriptLine: Sendable {
     var isPeerMessage: Bool { origin?.text("kind") == "peer" }
 
     static func tokens(_ usage: JSONValue) -> TokenCount? {
-        let count = { (key: String) in Int(usage[key]?.number ?? 0) }
+        let count = { (key: String) in usage[key]?.count ?? 0 }
         guard usage["input_tokens"] != nil || usage["output_tokens"] != nil else { return nil }
         return TokenCount(
             input: count("input_tokens"), output: count("output_tokens"),

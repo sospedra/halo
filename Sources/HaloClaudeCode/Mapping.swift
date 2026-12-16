@@ -552,7 +552,7 @@ extension Mapping {
         guard line.isPeerMessage else { return }
         let text = line.peerText
         let socket = line.origin?.text("from").map { String($0.dropFirst("uds:".count)) }
-        let pid = socket.flatMap { Int32(URL(filePath: $0).deletingPathExtension().lastPathComponent) }
+        let pid = socket.flatMap { PID.parse(URL(filePath: $0).deletingPathExtension().lastPathComponent) }
         let sender = pid.flatMap { fold.ledger.pids[$0] } ?? line.origin?.text("name").flatMap { fold.ledger.names[$0] }
         let end = MessageEnd(hash: SHA1.hex(text), summary: Line.first(text), peer: sender.map(Nodes.session))
         fold.add(.messageReceived(end), on: context.node)

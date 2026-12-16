@@ -33,7 +33,7 @@ enum SocketScan {
         let pairs = folders.flatMap { folder in
             let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             return names.compactMap { name -> (Int32, String)? in
-                guard name.hasSuffix(".sock"), let pid = Int32(name.dropLast(".sock".count)), ExitWatch.isAlive(pid) else { return nil }
+                guard name.hasSuffix(".sock"), let pid = PID.parse(name.dropLast(".sock".count)), ExitWatch.isAlive(pid) else { return nil }
                 return (pid, folder.appending(path: name).path)
             }
         }
