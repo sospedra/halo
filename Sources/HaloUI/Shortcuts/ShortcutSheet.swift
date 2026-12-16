@@ -83,29 +83,34 @@ public struct ShortcutSheet: View {
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Keyboard shortcuts")
+        .onAppear { searching = true }
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: ShortcutMetrics.chordSpacing) {
-            Text("Keyboard shortcuts").font(TextStyle.ui(TypeScale.headline, .bold).font)
-                .foregroundStyle(Tokens.Text.primary.color)
-            Text("Every action in Halo has a key. Change any of them in Settings › Shortcuts.")
-                .font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
-                .lineLimit(1)
-            Spacer(minLength: ShortcutMetrics.chordSpacing)
-            TextField("Search", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: ShortcutMetrics.searchWidth)
-                .focused($searching)
-            Button("Customize…", action: customize)
-            Button(action: close) {
-                HStack(spacing: ShortcutMetrics.capSpacing) {
-                    KeyCaps(caps: [keyMap.chord(.close).caps])
-                    Text("close").font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+        VStack(alignment: .leading, spacing: ShortcutMetrics.chordSpacing) {
+            HStack(alignment: .firstTextBaseline, spacing: ShortcutMetrics.chordSpacing) {
+                Text("Keyboard shortcuts").font(TextStyle.ui(TypeScale.headline, .bold).font)
+                    .foregroundStyle(Tokens.Text.primary.color)
+                Text("Every action in Halo has a key. Change any of them in Settings › Shortcuts.")
+                    .font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                Spacer(minLength: ShortcutMetrics.chordSpacing)
+                Button(action: close) {
+                    HStack(spacing: ShortcutMetrics.capSpacing) {
+                        KeyCaps(caps: [keyMap.chord(.close).caps])
+                        Text("close").font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                    }
                 }
+                .buttonStyle(.plain)
+                .help(keyMap.tooltip(.close))
             }
-            .buttonStyle(.plain)
-            .help(keyMap.tooltip(.close))
+            HStack(spacing: ShortcutMetrics.chordSpacing) {
+                TextField("Search shortcuts", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: ShortcutMetrics.searchWidth)
+                    .focused($searching)
+                Spacer(minLength: 0)
+                Button("Customize…", action: customize)
+            }
         }
     }
 

@@ -97,22 +97,25 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
 // MARK: - Bindings for the controls
 
 extension SettingsStore {
-    func bool(_ row: SettingRow) -> Binding<Bool> {
+    /// The binding of a switch. Setting it sends `Intent.set`.
+    public func bool(_ row: SettingRow) -> Binding<Bool> {
         Binding(get: { [self] in value(of: row) == .bool(true) }, set: { [self] in set(row.id, .bool($0)) })
     }
 
-    func choice(_ row: SettingRow) -> Binding<SettingValue> {
+    /// The binding of a pop-up or a segmented control.
+    public func choice(_ row: SettingRow) -> Binding<SettingValue> {
         Binding(get: { [self] in value(of: row) ?? .text("") }, set: { [self] in set(row.id, $0) })
     }
 
-    func text(_ row: SettingRow) -> Binding<String> {
+    /// The binding of a text value, such as a folder.
+    public func text(_ row: SettingRow) -> Binding<String> {
         Binding(get: { [self] in
             guard case .text(let text)? = value(of: row) else { return "" }
             return text
         }, set: { [self] in set(row.id, .text($0)) })
     }
 
-    func number(_ row: SettingRow) -> Double {
+    public func number(_ row: SettingRow) -> Double {
         guard case .number(let number)? = value(of: row) else { return 0 }
         return number
     }

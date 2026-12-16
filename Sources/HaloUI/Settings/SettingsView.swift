@@ -95,7 +95,9 @@ struct RowLabel: View {
     var body: some View {
         VStack(alignment: .leading) {
             Text(row.title)
-            if let detail = row.detail { Text(detail) }
+            if let detail = row.detail {
+                Text(detail).font(TextStyle.ui(TypeScale.caption, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+            }
         }
     }
 }
