@@ -59,6 +59,30 @@ if [ "$CONFIG" = "release" ]; then
   strip -x "$APP/Contents/Helpers/halo"
 fi
 
+# A release bundle carries only what runs. The 15 MB budget counts every byte of it.
+#   1. The executable has no symbol table. The dSYM beside the build keeps the symbols for crash reports.
+#   2. Every binary keeps only the architectures of the executable.
+#   3. Sparkle drops its headers, and the XPC services that only a sandboxed app needs. Halo is not sandboxed.
+#   4. SwiftUIMath keeps the one font Textual draws with by default, Latin Modern. Halo sets no other.
+slim() {
+  local executable="$APP/Contents/MacOS/Halo" sparkle="$APP/Contents/Frameworks/Sparkle.framework" fonts archs file
+  strip "$executable"
+  archs="$(lipo -archs "$executable")"
+  while IFS= read -r -d '' file; do
+    lipo -archs "$file" >/dev/null 2>&1 || continue
+    [ "$(lipo -archs "$file")" = "$archs" ] && continue
+    lipo "$file" $(printf -- '-extract %s ' $archs) -output "$file.thin" && mv "$file.thin" "$file"
+  done < <(find "$APP/Contents/Frameworks" -type f -perm -u+x -print0)
+  if [ -d "$sparkle" ]; then
+    rm -rf "$sparkle/Headers" "$sparkle/PrivateHeaders" "$sparkle/Modules" "$sparkle/XPCServices"
+    rm -rf "$sparkle/Versions/B/Headers" "$sparkle/Versions/B/PrivateHeaders" "$sparkle/Versions/B/Modules" "$sparkle/Versions/B/XPCServices"
+  fi
+  fonts="$APP/Contents/Resources/swiftui-math_SwiftUIMath.bundle/Contents/Resources/mathFonts.bundle"
+  [ -d "$fonts" ] && find "$fonts" -type f ! -name 'latinmodern-math.*' ! -name 'LICENSE' -delete
+  return 0
+}
+[ "$CONFIG" = "release" ] && slim
+
 cat >"$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
