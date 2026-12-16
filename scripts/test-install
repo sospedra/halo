@@ -1,0 +1,103 @@
+#!/bin/bash
+# Serves .build/release from a local HTTP server and runs its install.sh as the curl line does, into a temporary folder.
+# Then it checks the installed app, and that install.sh refuses a wrong checksum and an app of another team.
+# Run scripts/release --local first. The last line is INSTALL_OK when every check holds.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RELEASE="$ROOT/.build/release"
+TEAM_ID="LL826YGHVV"
+WORK="$(mktemp -d)"
+SERVER=""
+URL=""
+
+fail() {
+  printf 'test-install: %s\n' "$*" >&2
+  exit 1
+}
+
+cleanup() {
+  if [ -n "$SERVER" ]; then kill "$SERVER" 2>/dev/null || true; fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+check_release() {
+  local name
+  for name in Halo.app Halo.zip checksums.txt install.sh; do
+    [ -e "$RELEASE/$name" ] || fail "no $name in .build/release: run scripts/release --local first"
+  done
+}
+
+# good: the release as it is. bad-sum: a checksums.txt that lies. bad-team: the app signed ad hoc, with no team.
+serve_folders() {
+  local www="$WORK/www"
+  mkdir -p "$www/good" "$www/bad-sum" "$www/bad-team" "$WORK/unpacked"
+  cp "$RELEASE/Halo.zip" "$RELEASE/checksums.txt" "$RELEASE/install.sh" "$www/good/"
+  cp "$RELEASE/Halo.zip" "$www/bad-sum/"
+  printf '%064d  Halo.zip\n' 0 >"$www/bad-sum/checksums.txt"
+  ditto -x -k "$RELEASE/Halo.zip" "$WORK/unpacked"
+  codesign --force --deep --sign - "$WORK/unpacked/Halo.app" 2>/dev/null
+  ditto -c -k --keepParent "$WORK/unpacked/Halo.app" "$www/bad-team/Halo.zip"
+  (cd "$www/bad-team" && shasum -a 256 Halo.zip >checksums.txt)
+}
+
+start_server() {
+  local port="" tries
+  /usr/bin/python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$WORK/www" >"$WORK/server.log" 2>&1 &
+  SERVER=$!
+  for ((tries = 0; tries < 100; tries++)); do
+    port="$(sed -n 's/^Serving HTTP on .* port \([0-9][0-9]*\) .*/\1/p' "$WORK/server.log")"
+    if [ -n "$port" ]; then break; fi
+    sleep 0.1
+  done
+  [ -n "$port" ] || fail "the local server did not start: $(cat "$WORK/server.log")"
+  URL="http://127.0.0.1:$port"
+  echo "ok: serving the release on $URL"
+}
+
+install_from() { # $1: a served folder, $2: the install folder
+  curl -fsSL "$URL/good/install.sh" | HALO_BASE_URL="$URL/$1" HALO_INSTALL_DIR="$2" HALO_NO_OPEN=1 sh
+}
+
+check_installed() { # $1: the installed app
+  local team version expected
+  codesign --verify --deep --strict "$1" || fail "the installed app has no valid signature"
+  team="$(codesign -dv "$1" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+  [ "$team" = "$TEAM_ID" ] || fail "the installed app is signed by team $team"
+  spctl --assess --type execute "$1" || fail "Gatekeeper rejects the installed app"
+  xcrun stapler validate "$1" >/dev/null || fail "the installed app carries no notarization ticket"
+  version="$(plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/Info.plist")"
+  expected="$(plutil -extract CFBundleShortVersionString raw -o - "$RELEASE/Halo.app/Contents/Info.plist")"
+  [ "$version" = "$expected" ] || fail "installed version $version, released version $expected"
+  echo "ok: installed Halo $version, signed by team $team, notarized and stapled"
+}
+
+check_install() {
+  local apps="$WORK/apps-good" output
+  install_from good "$apps" || fail "install.sh did not install the release"
+  check_installed "$apps/Halo.app"
+  output="$(install_from good "$apps")" || fail "a second install.sh run failed"
+  [[ "$output" == *"is already in"* ]] || fail "a second install.sh run did not keep the same version: $output"
+  echo "ok: a second run keeps the same version in place"
+}
+
+expect_refusal() { # $1: a served folder, $2: words the refusal holds
+  local apps="$WORK/apps-$1" output
+  if output="$(install_from "$1" "$apps" 2>&1)"; then fail "install.sh installed from $1"; fi
+  [[ "$output" == *"$2"* ]] || fail "install.sh refused $1 without '$2': $output"
+  [ ! -e "$apps/Halo.app" ] || fail "install.sh left Halo.app in $apps"
+  echo "ok: $1 refused: $(tail -n 1 <<<"$output")"
+}
+
+main() {
+  check_release
+  serve_folders
+  start_server
+  check_install
+  expect_refusal bad-sum "the SHA-256 of Halo.zip is"
+  expect_refusal bad-team "carries no team signature"
+  echo "INSTALL_OK"
+}
+
+main "$@"
