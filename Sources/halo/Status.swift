@@ -8,7 +8,7 @@ enum Status {
 
     static func printTable(_ env: Environment) -> Int32 {
         let world: World
-        do { world = try env.hub.world() } catch { return Hub.report(error, env.console) }
+        do { world = try env.hub.world() } catch { return HubCall.report(error, env.console) }
         table(world).forEach(env.console.out)
         return 0
     }
@@ -16,7 +16,7 @@ enum Status {
     /// The World on one line, in the JSON form of the store and the fixtures.
     static func printWorld(_ env: Environment) -> Int32 {
         let world: World
-        do { world = try env.hub.world() } catch { return Hub.report(error, env.console) }
+        do { world = try env.hub.world() } catch { return HubCall.report(error, env.console) }
         guard let data = try? HaloJSON.encoder().encode(world) else { return 1 }
         env.console.out(String(decoding: data, as: UTF8.self))
         return 0
@@ -84,7 +84,7 @@ enum Status {
 }
 
 /// What a command prints when the hub does not answer.
-enum Hub {
+enum HubCall {
     static func report(_ error: HubError, _ console: Console) -> Int32 {
         switch error {
         case .notRunning: console.err("Halo is not running. Start it with: halo")

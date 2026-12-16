@@ -73,7 +73,7 @@ enum Commands {
 
     static func update(_ env: Environment) -> Int32 {
         let request = Setting(key: updateKey, value: .number(env.system.now().timeIntervalSince1970))
-        return Hub.send(.set(request), env, done: "Halo checks for an update now, and installs one if it finds it.")
+        return HubCall.send(.set(request), env, done: "Halo checks for an update now, and installs one if it finds it.")
     }
 
     /// Turns a setup step on through the running app (chart 13). Doctor names it as the fix of a missing step.
@@ -82,7 +82,7 @@ enum Commands {
             return usage("setup \(step)", env)
         }
         let on = Setting(key: ClaudeSetup.switchKey(step), value: .bool(true))
-        return Hub.send(.set(on), env, done: "Halo applies the \(step) step now. Run halo doctor to check it.")
+        return HubCall.send(.set(on), env, done: "Halo applies the \(step) step now. Run halo doctor to check it.")
     }
 
     static func usage(_ text: String, _ env: Environment) -> Int32 {
