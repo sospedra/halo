@@ -53,7 +53,7 @@ import Observation
         router = KeyRouter(model: model, inspector: inspector, board: board)
         requestPanel = RequestPanel(board: menuBoard)
         history = HistoryController(hub: core.hub, model: model, options: .app(options, model: model))
-        costDay = CostDay(hub: core.hub)
+        costDay = CostDay(hub: core.hub, follows: options.replay == nil)
         history.chart = { [weak self] event in self?.handle(event) }
         scene.onSelect = { [weak self] node in self?.handle(.click(node)) }
         scene.onReference = { [weak self] node in self?.inspector.reference(node) }
