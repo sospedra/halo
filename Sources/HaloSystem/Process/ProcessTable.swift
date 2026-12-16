@@ -29,6 +29,17 @@ enum ProcessTable {
         return sighting
     }
 
+    /// The process group of a process. Nil when the process is gone.
+    static func group(of pid: Int32) -> Int32? {
+        let group = getpgid(pid)
+        return group > 1 ? group : nil
+    }
+
+    /// True while a process group has a member.
+    static func groupExists(_ group: Int32) -> Bool {
+        killpg(group, 0) == 0 || errno == EPERM
+    }
+
     /// The listening TCP ports and the bound, unconnected UDP ports of a process, sorted.
     static func listeningPorts(of pid: Int32) -> [UInt16] {
         let ports = socketDescriptors(of: pid).compactMap { listeningPort(pid: pid, descriptor: $0) }

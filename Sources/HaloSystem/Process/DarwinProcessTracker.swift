@@ -7,7 +7,8 @@ import HaloKit
 /// 1. Every 500 ms, proc_listallpids lists every PID, and the tracker diffs the list.
 /// 2. For each new PID only, KERN_PROCARGS2 reads its arguments and environment. A PID caught in its spawn
 ///    is read again 2 ms later. macOS shows no environment for its own binaries, such as /bin/sh.
-/// 3. A process is tracked when `claims` accepts it, or when its parent is tracked.
+/// 3. A process is tracked when `claims` accepts it, else when its parent is tracked, else when launchd adopted it
+///    and it shares the process group of a tracked process (decision 9.18). Parents are read before their children.
 /// 4. kqueue reports exit with its status, fork and exec for each tracked PID. A fork rescans at once.
 /// 5. Every 1 s, libproc lists the listening TCP and UDP ports of each tracked PID. A new PID is checked at once.
 ///
@@ -58,6 +59,7 @@ private final class TrackerEngine: @unchecked Sendable {
     private var unread: [Int32: Int] = [:]    // PIDs not readable yet, with their count of tries
     private var followUp = false              // a quick rescan is due
     private var tracked: [Int32: Tracked] = [:]
+    private var groups: Set<Int32> = []       // process groups of tracked processes, kept while members remain
     private var tick = 0
     private var sources: [any DispatchSourceProtocol] = []
     private var stopped = false
@@ -96,8 +98,10 @@ private final class TrackerEngine: @unchecked Sendable {
         timer.resume()
     }
 
+    /// Parents first, so a late stream finds each parent before its children.
     private func replay() -> [ProcessSighting] {
-        tracked.values.flatMap { entry -> [ProcessSighting] in
+        let entries = Lineage.parentsFirst(tracked.values.map(\.sighting)).compactMap { tracked[$0.pid] }
+        return entries.flatMap { entry -> [ProcessSighting] in
             var ports = entry.sighting
             ports.change = .ports(entry.ports)
             return entry.ports.isEmpty ? [entry.sighting] : [entry.sighting, ports]
@@ -119,16 +123,18 @@ private final class TrackerEngine: @unchecked Sendable {
         unread = unread.filter { now.contains($0.key) }
         let fresh = now.subtracting(known)
         guard !fresh.isEmpty else { return }
+        groups = groups.filter(ProcessTable.groupExists)
         adopt(fresh)
     }
 
     private func adopt(_ pids: Set<Int32>) {
+        let sightings = pids.sorted().compactMap { firstRead($0) }
         var unclaimed: [ProcessSighting] = []
-        for pid in pids {
-            guard let sighting = firstRead(pid) else { continue }
+        for sighting in Lineage.parentsFirst(sightings) {
             if claims(sighting) { track(sighting) } else { unclaimed.append(sighting) }
         }
-        adoptChildren(unclaimed)
+        let rest = adoptChildren(unclaimed)
+        adoptGroupMates(rest)
         if !unread.isEmpty { scheduleFollowUp() }
     }
 
@@ -157,16 +163,29 @@ private final class TrackerEngine: @unchecked Sendable {
         }
     }
 
-    /// Tracks each process whose parent chain reaches a tracked process. Parents come first, in any order of the list.
-    private func adoptChildren(_ candidates: [ProcessSighting]) {
+    /// Tracks each process whose parent chain reaches a tracked process. Returns the others.
+    @discardableResult
+    private func adoptChildren(_ candidates: [ProcessSighting]) -> [ProcessSighting] {
         var rest = candidates
         while true {
             let isChild = { [tracked] (sighting: ProcessSighting) in tracked[sighting.parent ?? 0] != nil }
             let children = rest.filter(isChild)
-            guard !children.isEmpty else { return }
+            guard !children.isEmpty else { return rest }
             rest.removeAll(where: isChild)
             children.forEach(track)
         }
+    }
+
+    /// Tracks each orphan that launchd adopted and that shares the process group of a tracked process,
+    /// such as a daemonized child of a shell that exited. Then the orphans' own children.
+    private func adoptGroupMates(_ candidates: [ProcessSighting]) {
+        let isMate = { [groups] (sighting: ProcessSighting) in
+            sighting.parent == 1 && ProcessTable.group(of: sighting.pid).map(groups.contains) == true
+        }
+        let mates = candidates.filter(isMate)
+        guard !mates.isEmpty else { return }
+        mates.forEach(track)
+        adoptChildren(candidates.filter { !isMate($0) })
     }
 
     /// Reads the process again after kqueue watches it, so an exec between the first read and the watch is not lost.
@@ -174,6 +193,7 @@ private final class TrackerEngine: @unchecked Sendable {
         guard tracked[sighting.pid] == nil, watch.add(sighting.pid) else { return }
         let current = trackedSighting(of: sighting.pid) ?? sighting
         tracked[sighting.pid] = Tracked(sighting: current, since: tick)
+        if let group = ProcessTable.group(of: sighting.pid) { groups.insert(group) }
         broadcast.yield(current)
     }
 
