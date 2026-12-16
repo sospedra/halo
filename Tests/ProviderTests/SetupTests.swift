@@ -76,6 +76,27 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(steps.map(\.id), ["hooks", "statusLine"])
     }
 
+    func test_C1_hooksStepRemovesTheEntriesOfARetiredToken() async throws {
+        let old = "fedcba9876543210fedcba9876543210"
+        var before = ProviderHarness.Setup()
+        before.port = 47811
+        let first = try ProviderHarness(before)
+        let steps = await first.provider.setupSteps()
+        try await first.provider.apply(try XCTUnwrap(steps.first))
+        let written = try Data(contentsOf: first.paths.settingsFile)
+        let stale = Data(String(decoding: written, as: UTF8.self).replacingOccurrences(of: first.token, with: old).utf8)
+
+        var after = ProviderHarness.Setup()
+        after.port = 47811
+        after.retired = [old]
+        let renewed = try ProviderHarness(after) { paths in try ProviderHarness.write(stale, to: paths.settingsFile) }
+        let listed = await renewed.provider.setupSteps()
+        try await renewed.provider.apply(try XCTUnwrap(listed.first))
+        let text = String(decoding: try Data(contentsOf: renewed.paths.settingsFile), as: UTF8.self)
+        XCTAssertFalse(text.contains(old), "no entry of the old token is left")
+        XCTAssertEqual(entries(try settings(renewed), "Stop").count, 1)
+    }
+
     func test_C1_linkStateFollowsTheHooksThePolicyAndTheServer() async throws {
         let harness = try ProviderHarness()
         try await harness.start()

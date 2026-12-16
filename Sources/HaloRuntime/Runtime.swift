@@ -233,9 +233,10 @@ public actor Runtime {
         try? await parts.journal.saveSnapshot(world)
     }
 
-    /// The daily summary fires at the local time of its setting, or never when it is off.
+    /// While Core is live, the daily summary fires at the local time of its setting, or never when it is off.
     private func armSummary() {
-        guard let delay = SummaryClock.delay(world.settings, now: parts.scheduler.now(), calendar: parts.calendar) else {
+        let now = parts.scheduler.now()
+        guard DailySummary.runs(in: world), let delay = SummaryClock.delay(world.settings, now: now, calendar: parts.calendar) else {
             return parts.scheduler.cancel(DailySummary.timer)
         }
         parts.scheduler.start(DailySummary.timer, after: delay)

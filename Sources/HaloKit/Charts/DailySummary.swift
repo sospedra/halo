@@ -9,6 +9,9 @@ public enum DailySummary {
     public static let timer = TimerID(chart: "core", instance: Core.instance, name: timerName)
     static let day: TimeInterval = 24 * 3600
 
+    /// The summary runs while Core is live, as every notice does.
+    public static func runs(in world: World) -> Bool { Core.isLive(world) }
+
     /// The hour and minute of the setting. Nil when it is "off" or unreadable. Absent means 18:00.
     public static func time(_ settings: [String: SettingValue]) -> (hour: Int, minute: Int)? {
         guard case .text(let text)? = settings[key] else { return (18, 0) }

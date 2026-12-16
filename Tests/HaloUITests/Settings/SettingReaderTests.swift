@@ -168,11 +168,14 @@ import XCTest
         XCTAssertEqual(ShellSettings.hookPort(["advanced.port": .number(47700)]), 47700)
         XCTAssertNil(ShellSettings.hookPort(["advanced.port": .number(80)]), "no port under 1024")
 
+        var seen = SeenSettings(["updates.checkNow": .number(1)])
         var patch = WorldPatch(at: .distantPast)
         patch.settings = ["updates.checkNow": .number(1)]
-        XCTAssertTrue(ShellSettings.asked("updates.checkNow", in: patch))
-        patch.settings = ["updates.checkNow": .bool(false)]
-        XCTAssertFalse(ShellSettings.asked("updates.checkNow", in: patch))
+        XCTAssertNil(seen.fresh("updates.checkNow", in: patch), "the launch patch repeats an old request")
+        patch.settings = ["updates.checkNow": .number(2)]
+        XCTAssertEqual(seen.fresh("updates.checkNow", in: patch).map(ShellSettings.asks), true)
+        XCTAssertNil(seen.fresh("updates.checkNow", in: patch), "one act per press")
+        XCTAssertFalse(ShellSettings.asks(.bool(false)))
     }
 
     // MARK: - Advanced

@@ -60,6 +60,8 @@ public struct ClaudeCodeOptions: Sendable {
     public var window: TimeInterval                  // transcripts older than this are not indexed
     public var now: @Sendable () -> Date
     public var roster: @Sendable (URL) async -> Data? // runs `claude agents --json --all` with the binary at the URL
+    /// Tokens a New token in Settings replaced. Applying the hooks step removes their entries too.
+    public var retiredTokens: [String] = []
 
     public init(
         paths: ClaudePaths, port: UInt16, token: String, holdLimit: Duration = .seconds(600),

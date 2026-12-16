@@ -53,7 +53,9 @@ extension SQLiteStore: Journal {}
         var paths = ClaudePaths.standard(home: .homeDirectory)
         paths.offsetsFile = place.offsets
         let port = options.dev ? AppConfig.devPort : config.port
-        return [ClaudeCodeProvider(options: ClaudeCodeOptions(paths: paths, port: port, token: config.token))]
+        var claude = ClaudeCodeOptions(paths: paths, port: port, token: config.token)
+        claude.retiredTokens = config.retired ?? []
+        return [ClaudeCodeProvider(options: claude)]
     }
 
     /// The notification center needs an app bundle. A replay posts nothing.

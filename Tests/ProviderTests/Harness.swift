@@ -97,6 +97,7 @@ final class ProviderHarness: @unchecked Sendable {
         var claudeFolder = true        // create ~/.claude
         var binary = false             // create an executable claude command, never run: the roster is injected
         var offsets = false            // keep transcript offsets in a file
+        var retired: [String] = []     // tokens a New token replaced
     }
 
     init(_ setup: Setup = Setup(), prepare: (ClaudePaths) throws -> Void = { _ in }) throws {
@@ -112,7 +113,8 @@ final class ProviderHarness: @unchecked Sendable {
         )
         try Self.make(paths, setup)
         try prepare(paths)
-        let options = ClaudeCodeOptions(paths: paths, port: setup.port, token: token, now: setup.now, roster: setup.roster)
+        var options = ClaudeCodeOptions(paths: paths, port: setup.port, token: token, now: setup.now, roster: setup.roster)
+        options.retiredTokens = setup.retired
         provider = ClaudeCodeProvider(options: options)
     }
 

@@ -92,12 +92,12 @@ public enum SettingReaders {
     static let updates = [
         Entry(ShellSettings.install, .app, "AppServices.followUpdates with ShellSettings.updates"),
         Entry(ShellSettings.channel, .app, "UpdateChannels.allowedChannels with ShellSettings.updates"),
-        Entry(ShellSettings.checkNow, .app, "AppServices.react with ShellSettings.asked"),
+        Entry(ShellSettings.checkNow, .app, "AppServices.react with SeenSettings.fresh"),
     ]
 
     static let advanced = [
-        Entry(ShellSettings.port, .app, "Shell.applySettings with ShellSettings.hookPort, at the next launch"),
-        Entry(ShellSettings.newToken, .app, "Shell.applySettings with AppConfig.newToken, at the next launch"),
+        Entry(ShellSettings.port, .app, "AppServices.followAddress with ShellSettings.hookPort, at the next launch"),
+        Entry(ShellSettings.newToken, .app, "AppServices.followAddress with AppConfig.renew, at the next launch"),
         Entry(performed(.runSetup), .app, "Shell.press: the onboarding at step 1"),
         Entry(Setup.key(ProviderID("claude-code"), "hooks"), .runtime, "SetupWork.apply (chart 13)"),
         Entry(performed(.openDataFolder), .app, "Shell.press: the data folder in Finder"),

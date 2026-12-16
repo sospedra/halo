@@ -30,6 +30,8 @@ struct AppConfig: Codable, Equatable {
 
     var port: UInt16
     var token: String
+    /// The tokens a New token replaced, so the next hooks step removes their entries.
+    var retired: [String]?
 
     /// The saved config. Without one, a new config with a fresh 256-bit token, saved first.
     static func load(from file: URL) throws -> AppConfig {
@@ -48,6 +50,12 @@ struct AppConfig: Codable, Equatable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let written = FileManager.default.createFile(atPath: file.path, contents: try encoder.encode(self), attributes: [.posixPermissions: 0o600])
         guard written else { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: file.path]) }
+    }
+
+    /// Settings › New token: a fresh token, and the old one retired.
+    mutating func renew() {
+        retired = (retired ?? []) + [token]
+        token = Self.newToken()
     }
 
     static func newToken() -> String {

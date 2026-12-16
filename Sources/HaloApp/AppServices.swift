@@ -3,20 +3,23 @@ import HaloKit
 import HaloUI
 import Sparkle
 
-/// What the app does for the settings of § Settings › General and Updates: the Dock icon and its badge,
-/// the one way in, the login item and the update check.
+/// What the app does for the settings of § Settings › General, Updates and Advanced: the Dock icon and its badge,
+/// the one way in, the login item, updates, and the hook port and token in config.json.
 @MainActor final class AppServices {
     /// Defaults keys hold no dot: AppStorage watches them through key-value observing, which reads a dot as a path.
     static let menuBarDefault = "menuBarIcon"
     static let inspectorWidthDefault = "inspectorWidth"
 
     private let options: LaunchOptions
+    private let config: URL
     private var updater: SPUStandardUpdaterController?
+    private var seen = SeenSettings()
     private let channels = UpdateChannels()
     private var badge: Int?
 
-    init(options: LaunchOptions) {
+    init(options: LaunchOptions, config: URL) {
         self.options = options
+        self.config = config
     }
 
     /// The login item and updates belong to an installed copy only: never to dev, replay or test runs.
@@ -27,6 +30,7 @@ import Sparkle
     }
 
     func start(model: ShellModel, hub: any Hub) {
+        seen = SeenSettings(model.world.settings)
         showDockIcon(model.flag(ShellSettings.dockIcon))
         mirrorMenuBarIcon(model)
         showBadge(model.facts.waiting)
@@ -48,7 +52,30 @@ import Sparkle
         if changed.contains(ShellSettings.menuBarIcon) { mirrorMenuBarIcon(model) }
         if changed.contains(ShellSettings.openAtLogin), isInstalled { LoginItem.set(model.flag(ShellSettings.openAtLogin)) }
         if changed.contains(ShellSettings.install) || changed.contains(ShellSettings.channel) { followUpdates(model) }
-        if ShellSettings.asked(ShellSettings.checkNow, in: patch) { updater?.checkForUpdates(nil) }
+        if seen.fresh(ShellSettings.checkNow, in: patch).map(ShellSettings.asks) == true { updater?.checkForUpdates(nil) }
+        followAddress(patch, model: model)
+    }
+
+    /// Advanced › Port and New token. The hook server and the hooks keep the address they started with,
+    /// so a change applies at the next launch, where the hooks step asks to be applied again.
+    private func followAddress(_ patch: WorldPatch, model: ShellModel) {
+        if seen.fresh(ShellSettings.port, in: patch) != nil, let port = ShellSettings.hookPort(model.world.settings) {
+            saveConfig { $0.port = port }
+        }
+        if seen.fresh(ShellSettings.newToken, in: patch).map(ShellSettings.asks) == true {
+            saveConfig { $0.renew() }
+        }
+    }
+
+    private func saveConfig(_ change: (inout AppConfig) -> Void) {
+        guard options.replay == nil else { return }
+        do {
+            var saved = try AppConfig.load(from: config)
+            change(&saved)
+            try saved.save(to: config)
+        } catch {
+            Console.error("Halo could not save config.json: \(error)")
+        }
     }
 
     /// Updates › Install updates and Channel.

@@ -49,7 +49,7 @@ import Observation
         menuBoard = AskBoard(looks: looks)
         quickLook = QuickLook(hub: core.hub, panel: quickLookPanel)
         camera = CameraDirector(scene: scene)
-        services = AppServices(options: options)
+        services = AppServices(options: options, config: core.place.config)
         router = KeyRouter(model: model, inspector: inspector, board: board)
         requestPanel = RequestPanel(board: menuBoard)
         history = HistoryController(hub: core.hub, model: model, options: .app(options, model: model))
@@ -113,14 +113,14 @@ import Observation
     /// A key of the window, through the KeyMap. True when Halo used it.
     func press(_ chord: KeyChord, typing: Bool) -> Bool {
         if typing, !chord.isCommand { return false }
-        model.update(FocusMap.make(model.world, looks: model.looks, points: positions()))
+        model.update(focusMap())
         let before = model.ui
         return follow(router.press(chord, typing: typing), from: before)
     }
 
     /// A command from a menu item or a toolbar button, as its key would run it.
     func perform(_ command: KeyCommand) {
-        model.update(FocusMap.make(model.world, looks: model.looks, points: positions()))
+        model.update(focusMap())
         let before = model.ui
         _ = follow(router.run(command), from: before)
     }
@@ -140,6 +140,13 @@ import Observation
         case .done: break
         }
         return true
+    }
+
+    /// Focus visits only the nodes on the graph. The Sessions settings keep some off it.
+    private func focusMap() -> FocusMap {
+        var shown = model.world
+        shown.nodes = shown.nodes.filter { scene.drawing(of: $0.key)?.isGone == false }
+        return FocusMap.make(shown, looks: model.looks, points: positions())
     }
 
     private func positions() -> [NodeID: CGPoint] {

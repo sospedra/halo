@@ -17,10 +17,7 @@ extension ShellSettings {
     }
 
     /// A button such as Check now asks again with each new value. Off never asks.
-    public static func asked(_ key: String, in patch: WorldPatch) -> Bool {
-        guard let value = patch.settings[key] else { return false }
-        return value != .bool(false)
-    }
+    public static func asks(_ value: SettingValue) -> Bool { value != .bool(false) }
 
     /// Updates › Install updates and Channel, as Sparkle takes them.
     public struct UpdatePolicy: Sendable, Equatable {
@@ -43,5 +40,22 @@ extension ShellSettings {
     public static func hookPort(_ settings: [String: SettingValue]) -> UInt16? {
         guard case .number(let value)? = settings[port], let chosen = UInt16(exactly: value), chosen >= 1024 else { return nil }
         return chosen
+    }
+}
+
+/// The setting values a surface already acted on. The whole-World patch of each launch repeats every setting,
+/// so only a value that differs from the one seen before is a new request.
+public struct SeenSettings: Sendable {
+    private var values: [String: SettingValue]
+
+    public init(_ settings: [String: SettingValue] = [:]) {
+        values = settings
+    }
+
+    /// The key's value in the patch, when it is new.
+    public mutating func fresh(_ key: String, in patch: WorldPatch) -> SettingValue? {
+        guard let value = patch.settings[key], values[key] != value else { return nil }
+        values[key] = value
+        return value
     }
 }

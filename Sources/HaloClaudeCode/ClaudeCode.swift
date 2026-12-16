@@ -73,7 +73,7 @@ public struct ClaudeCodeProvider: AgentProvider {
         if step.id == StatusLineSetup.stepID { return try statusLine.apply(step) }
         guard step.id == HookEntries.stepID else { throw SetupError.unknownStep(step.id) }
         let file = options.paths.settingsFile
-        let settings = SettingsFile.read(file)
+        let settings = options.retiredTokens.reduce(SettingsFile.read(file)) { HookEntries.removed(from: $0, token: $1) }
         let changed = step.undoes
             ? HookEntries.removed(from: settings, token: options.token)
             : HookEntries.merged(into: settings, port: entryPort, token: options.token)
