@@ -68,7 +68,10 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(harness.provider.owner(of: server), node(Self.lantern))
         var shell = server
         shell.arguments = ["/bin/zsh", "-c", "source ~/.zshrc; eval 'echo from-subagent'"]
-        XCTAssertEqual(harness.provider.owner(of: shell), NodeID("claude-code/subagent/a19836570621268e9"))
+        // The provider records the subagent's open Bash call just after it emits toolStarted, so poll for it.
+        let subagent = NodeID("claude-code/subagent/a19836570621268e9")
+        try await harness.waitFor("the subagent claim") { _ in harness.provider.owner(of: shell) == subagent }
+        XCTAssertEqual(harness.provider.owner(of: shell), subagent)
         XCTAssertNil(harness.provider.owner(of: ProcessSighting(pid: 5002, command: "zsh", change: .new)))
         await harness.stop()
     }

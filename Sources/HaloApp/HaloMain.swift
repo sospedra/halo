@@ -88,6 +88,7 @@ struct MenuBarWindow: View {
     @ObservationIgnored private var termination: (any DispatchSourceSignal)?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = HaloAppearance.appKit
         let options = LaunchOptions(arguments: CommandLine.arguments)
         if LaunchAgent.yields(options) { exit(0) }
         do {

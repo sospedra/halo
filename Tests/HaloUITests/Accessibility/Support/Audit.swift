@@ -92,6 +92,8 @@ struct Backdrop {
         let size = backdrop.size
         host = NSHostingView(rootView: content.frame(width: size.width, height: size.height).environment(\.colorScheme, .dark))
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        NSApp.appearance = HaloAppearance.appKit  // as the app sets it at launch
+        window.appearance = HaloAppearance.appKit
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(Self.settle))
