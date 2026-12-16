@@ -27,6 +27,19 @@ final class UninstallTests: XCTestCase {
         XCTAssertTrue(rig.captured.out.contains("Restored Claude Code's notification settings."))
     }
 
+    func test_uninstallKeepsALinkedSettingsFileALink() throws {
+        let rig = try installed()
+        let settings = rig.sandbox.paths.claudeSettings
+        let dotfile = rig.sandbox.root.appending(path: "dotfiles-settings.json")
+        try FileManager.default.moveItem(at: settings, to: dotfile)
+        try FileManager.default.createSymbolicLink(at: settings, withDestinationURL: dotfile)
+
+        XCTAssertEqual(rig.run("uninstall"), 0)
+
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: settings.path), dotfile.path)
+        XCTAssertEqual(try rig.sandbox.settings(), try Fixture.fields("2f/settings-before.json"))
+    }
+
     func test_uninstallRemovesTheAppAndTheLinkAndKeepsTheData() throws {
         let rig = try installed()
         let paths = rig.sandbox.paths

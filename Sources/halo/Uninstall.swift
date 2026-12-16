@@ -8,11 +8,12 @@ enum Uninstall {
     static let loginItemKey = "general.openAtLogin"
 
     /// A settings file that does not parse stops the uninstall before anything changes, so it can run again.
+    /// The settings are read again after the app stops, because the app may write them while it quits.
     static func run(_ env: Environment) -> Int32 {
-        guard let settings = readSettings(env) else { return 1 }
+        guard readSettings(env) != nil else { return 1 }
         let apps = env.paths.apps.filter(isHalo)
         stop(apps, env)
-        guard revert(settings, env) else { return 1 }
+        guard let settings = readSettings(env), revert(settings, env) else { return 1 }
         let removed = apps.map { remove($0, env) }.allSatisfy { $0 }
         removeLink(env)
         return removed ? 0 : 1

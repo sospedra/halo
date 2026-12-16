@@ -69,13 +69,16 @@ enum JSONFile: Equatable {
     }
 
     static func read(_ url: URL) -> JSONFile {
-        guard let data = try? Data(contentsOf: url) else { return .missing }
+        guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
+        guard let data = try? Data(contentsOf: url) else { return .broken }
         guard let fields = (try? JSONDecoder().decode(JSONValue.self, from: data))?.object else { return .broken }
         return .object(fields)
     }
 
     /// Writes in one step and keeps the file mode, in the form the provider writes: sorted keys, two-space indent.
-    static func write(_ fields: [String: JSONValue], to url: URL) throws {
+    /// A linked file, as dotfile tools make, stays a link: the write goes to the file it points to.
+    static func write(_ fields: [String: JSONValue], to link: URL) throws {
+        let url = link.resolvingSymlinksInPath()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(JSONValue.object(fields)) + Data("\n".utf8)

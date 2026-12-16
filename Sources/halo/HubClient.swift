@@ -55,6 +55,32 @@ struct HubClient: Sendable {
     }
 }
 
+/// What a command prints when the hub does not answer.
+enum HubCall {
+    static func report(_ error: HubError, _ console: Console) -> Int32 {
+        switch error {
+        case .notRunning: console.err("Halo is not running. Start it with: halo")
+        case .noAnswer: console.err("Halo did not answer on hub.sock. Restart it, then try again.")
+        case .refused(let reason): console.err("Halo refused: \(reason)")
+        }
+        return 1
+    }
+
+    /// Sends one intent and prints the outcome. `done` is the line for an accepted intent.
+    static func send(_ intent: Intent, _ env: Environment, done: String) -> Int32 {
+        let result: IntentResult
+        do { result = try env.hub.send(intent) } catch { return report(error, env.console) }
+        switch result {
+        case .accepted:
+            env.console.out(done)
+            return 0
+        case .refused(let reason):
+            env.console.err("Halo refused: \(reason)")
+            return 1
+        }
+    }
+}
+
 /// A blocking Unix socket that writes bytes and reads one line.
 private struct LineSocket {
     let descriptor: Int32
