@@ -24,9 +24,11 @@ public struct Toolbar: View {
                 ViewSwitch(inHistory: model.ui.isHistory, key: key)
             }
             Spacer(minLength: 0)
-            HStack {
-                UsageCapsuleView(world: model.world)
-                Spacer(minLength: 0)
+            if !model.ui.isHistory {
+                HStack {
+                    UsageCapsuleView(world: model.world)
+                    Spacer(minLength: 0)
+                }
             }
         }
         .padding(ToolbarMetrics.margin)
@@ -42,18 +44,18 @@ struct TitleCapsule: View {
     var body: some View {
         HStack(spacing: ToolbarMetrics.spacing) {
             Text("Halo")
-                .font(TextStyle.ui(TypeScale.title, .semibold).font)
-                .foregroundStyle(Tokens.Text.primary.color)
+                .haloFont(.ui(TypeScale.title, .semibold))
+                .foregroundStyle(Tokens.Text.primary.ink)
             if inHistory {
                 Button { key(UIKeys.live) } label: {
                     Label("Back to live", systemImage: "dot.radiowaves.left.and.right")
-                        .font(TextStyle.ui(TypeScale.body, .medium).font)
+                        .haloFont(.ui(TypeScale.body, .medium))
                         .padding(.horizontal, ToolbarMetrics.paddingX)
                         .frame(height: ToolbarMetrics.height)
                         .haloGlass(Capsule())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Tokens.Text.primary.color)
+                .foregroundStyle(Tokens.Text.primary.ink)
                 .help(keyMap.tooltip(.live, title: "Back to live"))
             }
         }
@@ -80,8 +82,8 @@ struct ViewSwitch: View {
     private func segment(_ title: String, selected: Bool, command: KeyCommand) -> some View {
         Button { key(command.name) } label: {
             Text(title)
-                .font(TextStyle.ui(TypeScale.body, selected ? .semibold : .regular).font)
-                .foregroundStyle((selected ? Tokens.Text.primary : Tokens.Text.secondary).color)
+                .haloFont(.ui(TypeScale.body, selected ? .semibold : .regular))
+                .foregroundStyle((selected ? Tokens.Text.primary : Tokens.Text.secondary).ink)
                 .padding(.horizontal, ToolbarMetrics.segmentPaddingX)
                 .frame(maxHeight: .infinity)
                 .background(Capsule().fill(Tokens.Text.primary.color.opacity(selected ? ToolbarMetrics.selectedFill : 0)))
@@ -107,7 +109,7 @@ struct StatusCapsule: View {
                 Button { key(UIKeys.needsYou) } label: {
                     HStack(spacing: ToolbarMetrics.dot) {
                         Circle().fill(Tokens.State.needsYou.color).frame(width: ToolbarMetrics.dot, height: ToolbarMetrics.dot)
-                        Text("\(facts.needsYou) needs you").font(TextStyle.ui(TypeScale.body, .semibold).font)
+                        Text("\(facts.needsYou) needs you").haloFont(.ui(TypeScale.body, .semibold))
                     }
                     .foregroundStyle(Tokens.State.needsYou.color)
                 }
@@ -123,8 +125,8 @@ struct StatusCapsule: View {
 
     private func count(_ value: Int, _ label: String) -> some View {
         Text("\(value) \(label)")
-            .font(TextStyle.ui(TypeScale.body, .regular).font)
-            .foregroundStyle(Tokens.Text.secondary.color)
+            .haloFont(.ui(TypeScale.body, .regular))
+            .foregroundStyle(Tokens.Text.secondary.ink)
     }
 }
 
@@ -139,10 +141,10 @@ struct SearchCapsule: View {
                 Image(systemName: "magnifyingglass")
                 Text("Search")
                 Spacer(minLength: 0)
-                Text(keyMap.label(.search)).font(TextStyle.ui(TypeScale.caption, .regular).font)
+                Text(keyMap.label(.search)).haloFont(.ui(TypeScale.caption, .regular))
             }
-            .font(TextStyle.ui(TypeScale.body, .regular).font)
-            .foregroundStyle(Tokens.Text.tertiary.color)
+            .haloFont(.ui(TypeScale.body, .regular))
+            .foregroundStyle(Tokens.Text.tertiary.ink)
             .padding(.horizontal, ToolbarMetrics.paddingX)
             .frame(width: ToolbarMetrics.searchWidth, height: ToolbarMetrics.height)
             .haloGlass(Capsule())

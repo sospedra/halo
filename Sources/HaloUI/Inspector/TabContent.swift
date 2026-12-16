@@ -45,8 +45,10 @@ struct TabContent: View {
     private var chat: some View {
         VStack(spacing: 0) {
             transcript
-            SendBubbles(node: page.node, controller: controller)
-            ComposerView(node: page.node, controller: controller)
+            if !controller.readOnly {
+                SendBubbles(node: page.node, controller: controller)
+                ComposerView(node: page.node, controller: controller)
+            }
         }
     }
 
@@ -64,7 +66,7 @@ struct ActivityList: View {
             if turns.isEmpty { Empty(text: "No tool calls in the last 24 hours.") }
             ForEach(turns) { turn in
                 Text(turn.summary.isEmpty ? PageText.clock(turn.started) : turn.summary)
-                    .font(InspectorStyle.captionStrong).foregroundStyle(InspectorStyle.secondary).lineLimit(1)
+                    .haloFont(InspectorStyle.captionStrong).foregroundStyle(InspectorStyle.secondary).lineLimit(1)
                 ForEach(turn.calls) { CallRow(call: $0) }
             }
         }
@@ -78,11 +80,11 @@ struct CallRow: View {
     var body: some View {
         HStack(spacing: InspectorMetrics.gap) {
             Image(systemName: ActivityLog.symbol(call.call.verb))
-                .foregroundStyle(call.failed ? InspectorStyle.error : InspectorStyle.secondary)
-            Text(call.call.summary).font(InspectorStyle.mono).foregroundStyle(InspectorStyle.primary)
+                .foregroundStyle((call.failed ? Tokens.State.error : Tokens.Text.secondary).ink)
+            Text(call.call.summary).haloFont(InspectorStyle.mono).foregroundStyle(InspectorStyle.primary)
                 .lineLimit(1).truncationMode(.middle)
             Spacer(minLength: InspectorMetrics.gap)
-            Text(result).font(InspectorStyle.mono).foregroundStyle(call.failed ? InspectorStyle.error : InspectorStyle.tertiary)
+            Text(result).haloFont(InspectorStyle.mono).foregroundStyle((call.failed ? Tokens.State.error : Tokens.Text.tertiary).ink)
         }
         .accessibilityElement(children: .combine)
     }
@@ -122,7 +124,7 @@ struct FilesList: View {
 
     private func fileRow(_ path: String, symbol: String, node: NodeID?) -> some View {
         Button { node.map { controller.open($0) } } label: {
-            Label { Text(PageText.home(path)).font(InspectorStyle.mono).lineLimit(1).truncationMode(.middle) } icon: { Image(systemName: symbol) }
+            Label { Text(PageText.home(path)).haloFont(InspectorStyle.mono).lineLimit(1).truncationMode(.middle) } icon: { Image(systemName: symbol) }
                 .foregroundStyle(node == nil ? InspectorStyle.secondary : InspectorStyle.primary)
         }
         .buttonStyle(.plain)
@@ -145,12 +147,12 @@ struct ProcessesList: View {
             ForEach(processes, id: \.0.id) { process, look in
                 HStack(spacing: InspectorMetrics.gap) {
                     Image(systemName: InspectorStyle.symbol(look)).foregroundStyle(InspectorStyle.tone(look))
-                    Button(process.name) { controller.open(process.id) }.buttonStyle(.plain).font(InspectorStyle.mono)
+                    Button(process.name) { controller.open(process.id) }.buttonStyle(.plain).haloFont(InspectorStyle.mono)
                     Spacer(minLength: InspectorMetrics.gap)
                     ForEach(process.facts.ports, id: \.self) { port in
-                        if let url = URL(string: "http://localhost:\(port)") { Link(":\(port)", destination: url).font(InspectorStyle.mono) }
+                        if let url = URL(string: "http://localhost:\(port)") { Link(":\(port)", destination: url).haloFont(InspectorStyle.mono) }
                     }
-                    if let exit = process.facts.exit { Text("exit \(exit)").font(InspectorStyle.mono).foregroundStyle(InspectorStyle.tertiary) }
+                    if let exit = process.facts.exit { Text("exit \(exit)").haloFont(InspectorStyle.mono).foregroundStyle(InspectorStyle.tertiary) }
                 }
             }
         }
@@ -194,9 +196,9 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: InspectorMetrics.gap) {
             ForEach(summary, id: \.label) { item in
                 HStack {
-                    Text(item.label).font(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
+                    Text(item.label).haloFont(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
                     Spacer(minLength: InspectorMetrics.gap)
-                    Text(item.value).font(InspectorStyle.mono).foregroundStyle(InspectorStyle.primary).textSelection(.enabled)
+                    Text(item.value).haloFont(InspectorStyle.mono).foregroundStyle(InspectorStyle.primary).textSelection(.enabled)
                 }
             }
         }
@@ -213,9 +215,9 @@ struct ToolsList: View {
             if tools.isEmpty { Empty(text: "No calls in the last 24 hours.") }
             ForEach(tools, id: \.tool) { tool in
                 HStack {
-                    Text(tool.tool).font(InspectorStyle.mono).foregroundStyle(InspectorStyle.primary)
+                    Text(tool.tool).haloFont(InspectorStyle.mono).foregroundStyle(InspectorStyle.primary)
                     Spacer(minLength: InspectorMetrics.gap)
-                    Text("\(tool.count)").font(InspectorStyle.mono).foregroundStyle(InspectorStyle.secondary)
+                    Text("\(tool.count)").haloFont(InspectorStyle.mono).foregroundStyle(InspectorStyle.secondary)
                 }
             }
         }
@@ -234,7 +236,7 @@ struct CallsList: View {
             ForEach(calls) { call in
                 VStack(alignment: .leading, spacing: InspectorMetrics.tightGap) {
                     Text((world.nodes[call.call.by ?? call.subject]?.name ?? "") + PageText.separator + PageText.ago(call.started, world.at))
-                        .font(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
+                        .haloFont(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
                     CallRow(call: call)
                 }
             }
@@ -263,6 +265,6 @@ struct Empty: View {
     let text: String
 
     var body: some View {
-        Text(text).font(InspectorStyle.body).foregroundStyle(InspectorStyle.tertiary)
+        Text(text).haloFont(InspectorStyle.body).foregroundStyle(InspectorStyle.tertiary)
     }
 }

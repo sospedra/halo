@@ -17,11 +17,11 @@ struct ComposerView: View {
             if !candidates.isEmpty { Typeahead(candidates: candidates, now: controller.world.at, pick: controller.pick) }
             field
             ForEach(composer.footer(in: controller.world), id: \.self) { line in
-                Text(line).font(InspectorStyle.mono).foregroundStyle(InspectorStyle.tertiary).lineLimit(1).truncationMode(.middle)
+                Text(line).haloFont(InspectorStyle.mono).foregroundStyle(InspectorStyle.tertiary).lineLimit(1).truncationMode(.middle)
             }
             if composer.showsSlashHint { slashHint }
             if dormant { hint("This session is dormant. ↩ resumes it with your message.") }
-            if let notice = controller.notice { hint(notice, tone: InspectorStyle.error) }
+            if let notice = controller.notice { hint(notice, tone: Tokens.State.error) }
         }
         .padding(InspectorMetrics.padding)
         .onAppear { focused = controller.composing }
@@ -32,7 +32,7 @@ struct ComposerView: View {
     private var field: some View {
         TextField(dormant ? "Resume with a message" : "Message", text: Binding(get: { composer.text }, set: controller.edit), axis: .vertical)
             .textFieldStyle(.plain)
-            .font(InspectorStyle.body)
+            .haloFont(InspectorStyle.body)
             .foregroundStyle(InspectorStyle.primary)
             .lineLimit(1...InspectorMetrics.composerLines)
             .focused($focused)
@@ -49,15 +49,15 @@ struct ComposerView: View {
 
     private var slashHint: some View {
         HStack(spacing: InspectorMetrics.gap) {
-            Text("A slash command does not run through chat.").font(InspectorStyle.caption).foregroundStyle(InspectorStyle.secondary)
+            Text("A slash command does not run through chat.").haloFont(InspectorStyle.caption).foregroundStyle(InspectorStyle.secondary)
             Button("Focus terminal") { controller.send(.focusTerminal(node)) }
                 .buttonStyle(.link)
-                .font(InspectorStyle.caption)
+                .haloFont(InspectorStyle.caption)
         }
     }
 
-    private func hint(_ text: String, tone: Color = InspectorStyle.secondary) -> some View {
-        Text(text).font(InspectorStyle.caption).foregroundStyle(tone)
+    private func hint(_ text: String, tone: Tone = Tokens.Text.secondary) -> some View {
+        Text(text).haloFont(InspectorStyle.caption).foregroundStyle(tone.ink)
     }
 }
 
@@ -83,10 +83,10 @@ struct Typeahead: View {
         HStack(spacing: InspectorMetrics.gap) {
             Image(systemName: candidate.kind == .artifact ? InspectorStyle.glyph(.artifact) : InspectorStyle.symbol(candidate.look))
                 .foregroundStyle(InspectorStyle.tone(candidate.look))
-            Text(candidate.name).font(InspectorStyle.bodyStrong).foregroundStyle(InspectorStyle.primary)
-            Text(candidate.project).font(InspectorStyle.caption).foregroundStyle(InspectorStyle.secondary)
+            Text(candidate.name).haloFont(InspectorStyle.bodyStrong).foregroundStyle(InspectorStyle.primary)
+            Text(candidate.project).haloFont(InspectorStyle.caption).foregroundStyle(InspectorStyle.secondary)
             Spacer(minLength: InspectorMetrics.gap)
-            Text(PageText.ago(candidate.lastActivity, now)).font(InspectorStyle.mono).foregroundStyle(InspectorStyle.tertiary)
+            Text(PageText.ago(candidate.lastActivity, now)).haloFont(InspectorStyle.mono).foregroundStyle(InspectorStyle.tertiary)
         }
         .padding(.horizontal, InspectorMetrics.gap)
         .padding(.vertical, InspectorMetrics.tightGap)
@@ -117,19 +117,19 @@ struct SendBubbles: View {
     private func bubble(_ send: ChatSend, _ message: SentMessage) -> some View {
         VStack(alignment: .trailing, spacing: InspectorMetrics.tightGap) {
             HStack(alignment: .top, spacing: InspectorMetrics.tightGap) {
-                Text(message.text).font(InspectorStyle.body).foregroundStyle(InspectorStyle.primary)
+                Text(message.text).haloFont(InspectorStyle.body).foregroundStyle(InspectorStyle.primary)
                 Image(systemName: send.reason == nil ? "clock" : "exclamationmark.circle.fill")
-                    .foregroundStyle(send.reason == nil ? InspectorStyle.secondary : InspectorStyle.error)
+                    .foregroundStyle((send.reason == nil ? Tokens.Text.secondary : Tokens.State.error).ink)
             }
             .padding(InspectorMetrics.gap)
             .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(InspectorStyle.fill))
             if let reason = send.reason {
                 HStack(spacing: InspectorMetrics.gap) {
-                    Text(reason).font(InspectorStyle.caption).foregroundStyle(InspectorStyle.error)
+                    Text(reason).haloFont(InspectorStyle.caption).foregroundStyle(InspectorStyle.error)
                     Button("Retry") { controller.retry(send) }.buttonStyle(.link)
                     Button("Focus terminal") { controller.send(.focusTerminal(node)) }.buttonStyle(.link)
                 }
-                .font(InspectorStyle.caption)
+                .haloFont(InspectorStyle.caption)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)

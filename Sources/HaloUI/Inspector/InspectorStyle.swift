@@ -3,18 +3,18 @@ import SwiftUI
 
 /// The fonts, tones and symbols of the inspector, all from the design system.
 enum InspectorStyle {
-    static let caption = TextStyle.ui(TypeScale.caption, .regular).font
-    static let captionStrong = TextStyle.ui(TypeScale.caption, .semibold).font
-    static let body = TextStyle.ui(TypeScale.body, .regular).font
-    static let bodyStrong = TextStyle.ui(TypeScale.body, .semibold).font
-    static let title = TextStyle.ui(TypeScale.title, .semibold).font
-    static let headline = TextStyle.ui(TypeScale.headline, .semibold).font
-    static let mono = TextStyle.mono(TypeScale.caption, .regular).font
-    static let monoBody = TextStyle.mono(TypeScale.body, .regular).font
+    static let caption = TextStyle.ui(TypeScale.caption, .regular)
+    static let captionStrong = TextStyle.ui(TypeScale.caption, .semibold)
+    static let body = TextStyle.ui(TypeScale.body, .regular)
+    static let bodyStrong = TextStyle.ui(TypeScale.body, .semibold)
+    static let title = TextStyle.ui(TypeScale.title, .semibold)
+    static let headline = TextStyle.ui(TypeScale.headline, .semibold)
+    static let mono = TextStyle.mono(TypeScale.caption, .regular)
+    static let monoBody = TextStyle.mono(TypeScale.body, .regular)
 
-    static let primary = Tokens.Text.primary.color
-    static let secondary = Tokens.Text.secondary.color
-    static let tertiary = Tokens.Text.tertiary.color
+    static let primary = Tokens.Text.primary.ink
+    static let secondary = Tokens.Text.secondary.ink
+    static let tertiary = Tokens.Text.tertiary.ink
     static let fill = Tokens.hairline.color
     static let accent = Tokens.accent.color
     static let error = Tokens.State.error.color
@@ -58,7 +58,7 @@ enum InspectorStyle {
     static func finish(_ node: NodeID, in world: World) -> Color {
         if let finish = world.colors[node] { return finish.tones.light.color }
         let owner = world.nodes[node]?.owner
-        return owner.flatMap { world.colors[$0] }?.tones.mutedLight.color ?? secondary
+        return owner.flatMap { world.colors[$0] }?.tones.mutedLight.color ?? Tokens.Text.secondary.color
     }
 }
 
@@ -68,7 +68,7 @@ struct KeyCap: View {
 
     var body: some View {
         Text(key)
-            .font(InspectorStyle.mono)
+            .haloFont(InspectorStyle.mono)
             .foregroundStyle(InspectorStyle.secondary)
             .padding(.horizontal, InspectorMetrics.tightGap)
             .background(RoundedRectangle(cornerRadius: Metrics.controlRadius / 2).fill(InspectorStyle.fill))

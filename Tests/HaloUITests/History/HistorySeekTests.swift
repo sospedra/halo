@@ -1,6 +1,7 @@
 import Foundation
 import HaloKit
 import HaloUI
+import SwiftUI
 import XCTest
 
 /// R9: the History graph draws `Hub.world(at:)` for the playhead, and a lane opens the inspector at its moment.
@@ -71,6 +72,35 @@ import XCTest
         window.press(UIKeys.live)
         XCTAssertFalse(window.history.isReplay)
         XCTAssertNil(window.history.replayInspector)
+    }
+
+    /// In replay the inspector's Chat tab shows the transcript with no composer, and History's toolbar
+    /// shows no usage capsule, because its timeline shows usage. The live inspector and Graph show both.
+    func test_replayHidesComposerAndUsageCapsule() async throws {
+        let window = try await window()
+        let auth = try XCTUnwrap(window.node(named: "auth-statechart"))
+        window.history.inspect(auth, at: HistoryWindow.at("12:40:30"))
+        await window.history.settle()
+        let replay = try XCTUnwrap(window.history.replayInspector)
+        replay.select(.chat)
+        replay.setComposing(true)
+        XCTAssertFalse(replay.composing)
+        let live = InspectorController(hub: window.hub, world: window.hub.live)
+        live.open(auth, tab: .chat)
+        XCTAssertFalse(Self.screen("replay", InspectorPanel(controller: replay)).contains { $0.name.hasPrefix("Message to") })
+        XCTAssertTrue(Self.screen("live", InspectorPanel(controller: live)).contains { $0.name.hasPrefix("Message to") })
+
+        let counts = try XCTUnwrap(UsageSummary.make(window.model.world, now: Date()).counts)
+        XCTAssertTrue(window.model.ui.isHistory)
+        XCTAssertFalse(Self.screen("history", Toolbar(model: window.model) { _ in }).contains { $0.name.contains(counts) })
+        window.press(UIKeys.graph)
+        XCTAssertTrue(Self.screen("graph", Toolbar(model: window.model) { _ in }).contains { $0.name.contains(counts) })
+    }
+
+    /// Every element a view shows to VoiceOver, in a window the size of History.
+    private static func screen(_ name: String, _ content: some View) -> [AXItem] {
+        let sky = DisplayTests.render(Tokens.Sky.base.color, size: HistoryWindow.size)
+        return sky.map { ScreenAudit(name, backdrop: Backdrop(size: HistoryWindow.size, sky: $0), content: content).elements } ?? []
     }
 
     func test_R9_theLiveHistoryGraphFollowsPatches() async throws {

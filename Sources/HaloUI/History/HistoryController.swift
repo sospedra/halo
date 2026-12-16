@@ -299,7 +299,7 @@ public final class HistoryController {
         }
         let previous = inspector
         inspectorWidth = previous?.width ?? inspectorWidth
-        let next = InspectorController(hub: MomentHub(base: hub, world: world), world: world)
+        let next = InspectorController(hub: MomentHub(base: hub, world: world), world: world, readOnly: true)
         next.resize(to: inspectorWidth)
         next.open(node, tab: previous?.current == node ? previous?.tab : nil)
         inspector = next

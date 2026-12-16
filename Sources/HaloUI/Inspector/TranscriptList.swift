@@ -141,27 +141,27 @@ struct TranscriptRow: View {
         switch item.role {
         case .user:
             Text(item.text)
-                .font(InspectorStyle.body)
+                .haloFont(InspectorStyle.body)
                 .foregroundStyle(InspectorStyle.primary)
                 .padding(InspectorMetrics.gap)
                 .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(InspectorStyle.fill))
                 .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant:
             StructuredText(markdown: item.text)
-                .font(InspectorStyle.body)
+                .haloFont(InspectorStyle.body)
                 .foregroundStyle(InspectorStyle.primary)
                 .textual.textSelection(.enabled)
         case .tool:
             Label {
-                Text(item.text).font(InspectorStyle.mono).lineLimit(1).truncationMode(.middle)
+                Text(item.text).haloFont(InspectorStyle.mono).lineLimit(1).truncationMode(.middle)
             } icon: {
                 Image(systemName: ActivityLog.symbol(item.tool?.verb ?? .other))
             }
             .foregroundStyle(InspectorStyle.secondary)
         case .peer:
             VStack(alignment: .leading, spacing: InspectorMetrics.tightGap) {
-                Text("From " + (from ?? "another session")).font(InspectorStyle.captionStrong).foregroundStyle(InspectorStyle.secondary)
-                StructuredText(markdown: item.text).font(InspectorStyle.body).foregroundStyle(InspectorStyle.primary)
+                Text("From " + (from ?? "another session")).haloFont(InspectorStyle.captionStrong).foregroundStyle(InspectorStyle.secondary)
+                StructuredText(markdown: item.text).haloFont(InspectorStyle.body).foregroundStyle(InspectorStyle.primary)
             }
             .padding(InspectorMetrics.gap)
             .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).stroke(InspectorStyle.fill))

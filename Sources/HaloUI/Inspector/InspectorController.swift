@@ -50,6 +50,8 @@ public final class InspectorController {
     public private(set) var notice: String?
     /// The last session inspected in this window, where Reference in chat puts a reference.
     public private(set) var chatTarget: NodeID?
+    /// The inspector of a replay shows the past: its Chat tab has no send bubbles and no composer.
+    public let readOnly: Bool
 
     @ObservationIgnored let hub: any Hub
     @ObservationIgnored let system: InspectorSystem
@@ -62,12 +64,13 @@ public final class InspectorController {
 
     public init(
         hub: any Hub, world: World = World(at: .distantPast), system: InspectorSystem = .live,
-        fileSize: @escaping (String) -> Int? = PageText.fileSize
+        fileSize: @escaping (String) -> Int? = PageText.fileSize, readOnly: Bool = false
     ) {
         self.hub = hub
         self.world = world
         self.system = system
         self.fileSize = fileSize
+        self.readOnly = readOnly
     }
 
     // MARK: - What the panel reads
@@ -82,6 +85,9 @@ public final class InspectorController {
     }
 
     public func composer(of node: NodeID) -> Composer { composers[node] ?? Composer() }
+
+    /// The shown page has a composer, and the inspector may send from it.
+    public var canCompose: Bool { !readOnly && page?.hasComposer == true }
 
     /// The messages to a node that the hub has not confirmed, newest last. A refused one carries its reason.
     public func pendingSends(of node: NodeID) -> [ChatSend] {
@@ -175,11 +181,11 @@ public final class InspectorController {
     /// K12: opens the session's Chat tab with the keyboard in the composer.
     public func reply(_ node: NodeID) {
         open(node, tab: .chat)
-        composing = true
+        composing = !readOnly
     }
 
     public func setComposing(_ on: Bool) {
-        composing = on && page?.hasComposer == true
+        composing = on && canCompose
     }
 
     public func edit(_ text: String) {
@@ -196,7 +202,7 @@ public final class InspectorController {
     /// else of the last session inspected, which opens.
     public func reference(_ node: NodeID) {
         let target = page?.hasComposer == true ? current : chatTarget
-        guard let target, target != node || world.nodes[node]?.kind == .artifact else { return }
+        guard !readOnly, let target, target != node || world.nodes[node]?.kind == .artifact else { return }
         composers[target, default: Composer()].reference(node, in: world)
         if target != current { open(target, tab: .chat) }
         composing = true

@@ -84,14 +84,14 @@ struct InspectorHeader: View {
             }
             HStack(alignment: .top, spacing: InspectorMetrics.gap) {
                 Image(systemName: InspectorStyle.glyph(page.kind))
-                    .font(InspectorStyle.headline)
+                    .haloFont(InspectorStyle.headline)
                     .foregroundStyle(InspectorStyle.finish(page.node, in: controller.world))
                     .frame(width: InspectorMetrics.glyph, height: InspectorMetrics.glyph)
                 VStack(alignment: .leading, spacing: InspectorMetrics.tightGap) {
                     name
                     Text(page.status)
-                        .font(InspectorStyle.body)
-                        .foregroundStyle(page.look == .needsYou ? InspectorStyle.needsYou : InspectorStyle.secondary)
+                        .haloFont(InspectorStyle.body)
+                        .foregroundStyle((page.look == .needsYou ? Tokens.State.needsYou : Tokens.Text.secondary).ink)
                         .lineLimit(2)
                 }
             }
@@ -110,7 +110,7 @@ struct InspectorHeader: View {
                     .foregroundStyle(index == page.crumbs.count - 1 ? InspectorStyle.primary : InspectorStyle.secondary)
             }
         }
-        .font(InspectorStyle.caption)
+        .haloFont(InspectorStyle.caption)
         .lineLimit(1)
     }
 
@@ -118,7 +118,7 @@ struct InspectorHeader: View {
         if renaming {
             TextField("Name", text: $draft)
                 .textFieldStyle(.plain)
-                .font(InspectorStyle.title)
+                .haloFont(InspectorStyle.title)
                 .onSubmit {
                     controller.rename(draft)
                     renaming = false
@@ -129,7 +129,7 @@ struct InspectorHeader: View {
                 draft = page.name
                 renaming = true
             } label: {
-                Text(page.name).font(InspectorStyle.title).foregroundStyle(InspectorStyle.primary).lineLimit(1)
+                Text(page.name).haloFont(InspectorStyle.title).foregroundStyle(InspectorStyle.primary).lineLimit(1)
             }
             .buttonStyle(.plain)
             .help("Click to rename")
@@ -139,7 +139,7 @@ struct InspectorHeader: View {
     private func headerButton(_ symbol: String, _ label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(InspectorStyle.captionStrong)
+                .haloFont(InspectorStyle.captionStrong)
                 .frame(width: InspectorMetrics.button, height: InspectorMetrics.button)
                 .background(Circle().fill(InspectorStyle.fill))
         }
@@ -160,9 +160,9 @@ struct SummaryStrip: View {
                       alignment: .leading, spacing: InspectorMetrics.gap) {
                 ForEach(items, id: \.label) { item in
                     VStack(alignment: .leading, spacing: InspectorMetrics.tightGap) {
-                        Text(item.label).font(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
+                        Text(item.label).haloFont(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
                         Text(item.value)
-                            .font(item.mono ? InspectorStyle.mono : InspectorStyle.body)
+                            .haloFont(item.mono ? InspectorStyle.mono : InspectorStyle.body)
                             .foregroundStyle(InspectorStyle.primary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -205,9 +205,9 @@ struct TabBar: View {
                 Button { select(tab) } label: {
                     HStack(spacing: InspectorMetrics.tightGap) {
                         Text(tab.title)
-                        if let badge = badges[tab] { Text(badge).font(InspectorStyle.mono).foregroundStyle(InspectorStyle.tertiary) }
+                        if let badge = badges[tab] { Text(badge).haloFont(InspectorStyle.mono).foregroundStyle(InspectorStyle.tertiary) }
                     }
-                        .font(tab == selected ? InspectorStyle.bodyStrong : InspectorStyle.body)
+                        .haloFont(tab == selected ? InspectorStyle.bodyStrong : InspectorStyle.body)
                         .foregroundStyle(tab == selected ? InspectorStyle.primary : InspectorStyle.secondary)
                         .padding(.horizontal, InspectorMetrics.gap + InspectorMetrics.tightGap)
                         .padding(.vertical, InspectorMetrics.tightGap)
@@ -242,14 +242,14 @@ struct InspectorFooter: View {
 
     private var usedBy: some View {
         HStack(spacing: InspectorMetrics.gap) {
-            Text("Used by").font(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
+            Text("Used by").haloFont(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
             HStack(spacing: InspectorMetrics.tightGap) {
                     ForEach(page.usedBy.prefix(InspectorMetrics.usedByChips), id: \.node) { chip in
                         Button { controller.open(chip.node) } label: {
                             HStack(spacing: InspectorMetrics.tightGap) {
                                 Circle().fill(InspectorStyle.finish(chip.node, in: controller.world))
                                     .frame(width: InspectorMetrics.gap, height: InspectorMetrics.gap)
-                                Text(chip.title).font(InspectorStyle.caption).foregroundStyle(InspectorStyle.primary).lineLimit(1)
+                                Text(chip.title).haloFont(InspectorStyle.caption).foregroundStyle(InspectorStyle.primary).lineLimit(1)
                             }
                             .padding(.horizontal, InspectorMetrics.gap)
                             .padding(.vertical, InspectorMetrics.tightGap)
@@ -267,7 +267,7 @@ struct InspectorFooter: View {
                 let primary = action == page.primary
                 Button { controller.perform(action) } label: {
                     Text(action.title)
-                        .font(InspectorStyle.bodyStrong)
+                        .haloFont(InspectorStyle.bodyStrong)
                         .foregroundStyle(InspectorStyle.primary)
                         .lineLimit(1)
                         .fixedSize(horizontal: !primary, vertical: false)
@@ -288,7 +288,7 @@ struct InspectorFooter: View {
             ForEach(KeyHint.footer, id: \.self) { hint in
                 HStack(spacing: InspectorMetrics.tightGap) {
                     KeyCap(key: hint.key(in: keyMap))
-                    Text(hint.title).font(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
+                    Text(hint.title).haloFont(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
                 }
             }
         }
