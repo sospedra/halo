@@ -14,6 +14,9 @@ import XCTest
     /// while the scene's gate is open. Each patch counts from the moment the hub hands it over to the end
     /// of the GPU work of the first frame drawn after the scene applied it.
     func test_R1_eventToPixelWithinBudget() async throws {
+        #if DEBUG
+        throw XCTSkip("The 50 ms budget is measured in release builds only.")
+        #endif
         let world = try Scenes.world("busy")
         let stream = try ReplayHub.load(Checkout.fixtures.appending(path: "1d/busy-patches.jsonl"))
         let scene = GraphScene(size: Scenes.board, looks: ChartLooks())
