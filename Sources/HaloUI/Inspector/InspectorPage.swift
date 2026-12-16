@@ -64,6 +64,16 @@ public enum InspectorAction: Sendable, Hashable {
     case resume(NodeID)
     case inspect(NodeID)
 
+    /// The command whose key does the same, for the button's tooltip.
+    public var command: KeyCommand? {
+        switch self {
+        case .reply: .reply
+        case .referenceInChat: .reference
+        case .focusTerminal: .interrupt
+        default: nil
+        }
+    }
+
     public var title: String {
         switch self {
         case .revealInFinder: "Reveal in Finder"
@@ -78,14 +88,16 @@ public enum InspectorAction: Sendable, Hashable {
     }
 }
 
-/// A key hint of the footer.
+/// A key hint of the footer. Its key comes from the KeyMap, as the person set it.
 public struct KeyHint: Sendable, Hashable {
-    public let key: String
+    public let command: KeyCommand
     public let title: String
 
+    public func key(in keyMap: KeyMap) -> String { keyMap.label(command) }
+
     public static let footer = [
-        KeyHint(key: "Space", title: "Quick Look"), KeyHint(key: "↩", title: "Open"),
-        KeyHint(key: "@", title: "Reference"), KeyHint(key: "esc", title: "Close"),
+        KeyHint(command: .quickLook, title: "Quick Look"), KeyHint(command: .open, title: "Open"),
+        KeyHint(command: .reference, title: "Reference"), KeyHint(command: .close, title: "Close"),
     ]
 }
 

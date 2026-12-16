@@ -44,18 +44,18 @@ public struct NodeCard: View {
 
     private var buttons: some View {
         HStack(spacing: Metrics.Card.buttonSpacing) {
-            CardButton(title: PermissionKeys.deny.title, keys: PermissionKeys.deny.keys) {
+            CardButton(title: PermissionKeys.deny.title, command: .deny) {
                 actions.decide(row.id, PermissionClicks.deny)
             }
-            CardButton(title: PermissionKeys.allow.title, keys: allowKeys, primary: true) {
+            CardButton(title: PermissionKeys.allow.title, command: allowKey, primary: true) {
                 actions.decide(row.id, PermissionClicks.allow)
             }
         }
     }
 
     /// ⌘↩ never allows a risky request. ⌥⌘↩ allows it once.
-    private var allowKeys: String {
-        row.isRisky ? PermissionKeys.allowAlways.keys : PermissionKeys.allow.keys
+    private var allowKey: KeyCommand {
+        row.isRisky ? .allowAlways : .allow
     }
 }
 

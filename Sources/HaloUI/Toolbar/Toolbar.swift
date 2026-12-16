@@ -37,6 +37,7 @@ public struct Toolbar: View {
 struct TitleCapsule: View {
     let inHistory: Bool
     let key: @MainActor (String) -> Void
+    @Environment(\.keyMap) private var keyMap
 
     var body: some View {
         HStack(spacing: ToolbarMetrics.spacing) {
@@ -53,6 +54,7 @@ struct TitleCapsule: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Tokens.Text.primary.color)
+                .help(keyMap.tooltip(.live, title: "Back to live"))
             }
         }
         .padding(.leading, ToolbarMetrics.titleInset - ToolbarMetrics.margin)
@@ -63,19 +65,20 @@ struct TitleCapsule: View {
 struct ViewSwitch: View {
     let inHistory: Bool
     let key: @MainActor (String) -> Void
+    @Environment(\.keyMap) private var keyMap
 
     var body: some View {
         HStack(spacing: 0) {
-            segment("Graph", selected: !inHistory, key: UIKeys.graph)
-            segment("History", selected: inHistory, key: UIKeys.history)
+            segment("Graph", selected: !inHistory, command: .graph)
+            segment("History", selected: inHistory, command: .history)
         }
         .padding(ToolbarMetrics.segmentInset)
         .frame(height: ToolbarMetrics.height)
         .haloGlass(Capsule())
     }
 
-    private func segment(_ title: String, selected: Bool, key code: String) -> some View {
-        Button { key(code) } label: {
+    private func segment(_ title: String, selected: Bool, command: KeyCommand) -> some View {
+        Button { key(command.name) } label: {
             Text(title)
                 .font(TextStyle.ui(TypeScale.body, selected ? .semibold : .regular).font)
                 .foregroundStyle((selected ? Tokens.Text.primary : Tokens.Text.secondary).color)
@@ -85,6 +88,7 @@ struct ViewSwitch: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .help(keyMap.tooltip(command))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -93,6 +97,7 @@ struct ViewSwitch: View {
 struct StatusCapsule: View {
     let facts: WorldFacts
     let key: @MainActor (String) -> Void
+    @Environment(\.keyMap) private var keyMap
 
     var body: some View {
         HStack(spacing: ToolbarMetrics.paddingX) {
@@ -107,6 +112,7 @@ struct StatusCapsule: View {
                     .foregroundStyle(Tokens.State.needsYou.color)
                 }
                 .buttonStyle(.plain)
+                .help(keyMap.tooltip(.needsYou))
             }
         }
         .padding(.horizontal, ToolbarMetrics.paddingX)
@@ -125,6 +131,7 @@ struct StatusCapsule: View {
 /// The search field. A click opens search, as ⌘K does (K1).
 struct SearchCapsule: View {
     let key: @MainActor (String) -> Void
+    @Environment(\.keyMap) private var keyMap
 
     var body: some View {
         Button { key(UIKeys.search) } label: {
@@ -132,7 +139,7 @@ struct SearchCapsule: View {
                 Image(systemName: "magnifyingglass")
                 Text("Search")
                 Spacer(minLength: 0)
-                Text(UIKeys.search).font(TextStyle.ui(TypeScale.caption, .regular).font)
+                Text(keyMap.label(.search)).font(TextStyle.ui(TypeScale.caption, .regular).font)
             }
             .font(TextStyle.ui(TypeScale.body, .regular).font)
             .foregroundStyle(Tokens.Text.tertiary.color)
@@ -142,6 +149,7 @@ struct SearchCapsule: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .help(keyMap.tooltip(.search))
         .accessibilityLabel("Search")
     }
 }

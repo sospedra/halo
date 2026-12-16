@@ -35,19 +35,24 @@ public enum UIEvent: ChartEvent, Sendable {
     }
 }
 
-/// The key equivalents the UI chart reads.
+/// The commands the UI chart reads, by their name in the default KeyMap. The window's router turns a remapped
+/// key into this name, so the rows below never change with Settings.
 public enum UIKeys {
-    public static let graph = "⌘1", history = "⌘2", live = "⌘L", fit = "⌘0", zoomIn = "⌘+", zoomOut = "⌘−"
-    public static let inspector = "⌘I", open = "↩", escape = "esc", space = "Space"
-    public static let search = "⌘K", filter = "⌘F", shortcuts = "⌘/", needsYou = "⌘J", reply = "⌘R"
-    public static let next = "⇥", previous = "⇧⇥", left = "←", right = "→", up = "↑", down = "↓"
+    public static let graph = KeyCommand.graph.name, history = KeyCommand.history.name, live = KeyCommand.live.name
+    public static let fit = KeyCommand.fit.name, zoomIn = KeyCommand.zoomIn.name, zoomOut = KeyCommand.zoomOut.name
+    public static let inspector = KeyCommand.inspector.name, open = KeyCommand.open.name
+    public static let escape = KeyCommand.close.name, space = KeyCommand.quickLook.name
+    public static let search = KeyCommand.search.name, filter = KeyCommand.filter.name
+    public static let shortcuts = KeyCommand.shortcuts.name, needsYou = KeyCommand.needsYou.name, reply = KeyCommand.reply.name
+    public static let next = KeyCommand.next.name, previous = KeyCommand.previous.name
+    public static let left = KeyCommand.left.name, right = KeyCommand.right.name, up = KeyCommand.up.name, down = KeyCommand.down.name
 
     /// The inspector also knows ↩ and ⌘I, but they move the inspector region, so the chart takes them first.
     public static let chartOwned: Set<String> = [open, inspector]
 
     /// A key with ⌘ or ⌃, or esc. A text field takes every other key first.
     public static func isCommand(_ key: String) -> Bool {
-        key.contains("⌘") || key.contains("⌃") || key == escape
+        KeyChord(key)?.isCommand ?? false
     }
 }
 

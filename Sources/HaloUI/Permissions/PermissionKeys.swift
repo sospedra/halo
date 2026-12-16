@@ -4,25 +4,33 @@ import SwiftUI
 /// One key of a permission request. The key sends what the person pressed. Chart 2 decides the rest,
 /// so ⌘↩ on a risky request only publishes a hint.
 public struct PermissionKey: Identifiable, Sendable, Equatable {
+    public let command: KeyCommand
     public let id: String             // the spec's key ID, such as "K9"
-    public let keys: String           // as a key equivalent reads, such as "⌘↩"
+    public let keys: String           // the command's name in the KeyMap, its default key, such as "⌘↩"
     public let title: String
     public let decision: Decision
-    public let key: KeyEquivalent
+    public let key: KeyEquivalent     // the default key, without its modifiers
     public let modifiers: EventModifiers
+
+    init(_ command: KeyCommand, _ decision: Decision) {
+        let chord = command.defaultChord
+        self.command = command
+        id = command.spec.row
+        keys = command.name
+        title = command.title
+        self.decision = decision
+        key = chord.shortcut?.key ?? .return
+        modifiers = chord.eventModifiers
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.command == rhs.command }
 }
 
-/// K9, K10 and K11 in one small table. WP-3C moves these rows into the one KeyMap.
+/// K9, K10 and K11, read from the one KeyMap.
 public enum PermissionKeys {
-    public static let allow = PermissionKey(
-        id: "K9", keys: "⌘↩", title: "Allow", decision: .allow(confirmed: false), key: .return, modifiers: .command
-    )
-    public static let allowAlways = PermissionKey(
-        id: "K10", keys: "⌥⌘↩", title: "Always allow", decision: .allowAlways, key: .return, modifiers: [.option, .command]
-    )
-    public static let deny = PermissionKey(
-        id: "K11", keys: "⌘⌫", title: "Deny", decision: .deny(message: nil, stop: false), key: .delete, modifiers: .command
-    )
+    public static let allow = PermissionKey(.allow, .allow(confirmed: false))
+    public static let allowAlways = PermissionKey(.allowAlways, .allowAlways)
+    public static let deny = PermissionKey(.deny, .deny(message: nil, stop: false))
 
     public static let table = [allow, allowAlways, deny]
 
@@ -76,16 +84,17 @@ extension View {
     }
 }
 
-/// Hidden buttons that carry the three key equivalents.
+/// Hidden buttons that carry the three keys, as the person set them.
 struct PermissionKeyButtons: View {
     let board: AskBoard
     let focus: @MainActor () -> KeyFocus
+    @Environment(\.keyMap) private var keyMap
 
     var body: some View {
         ZStack {
             ForEach(PermissionKeys.table) { row in
                 Button(row.title) { press(row) }
-                    .keyboardShortcut(row.key, modifiers: row.modifiers)
+                    .keyboardShortcut(keyMap.chord(row.command).shortcut)
             }
         }
         .opacity(0)

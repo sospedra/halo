@@ -228,6 +228,7 @@ struct TabBar: View {
 struct InspectorFooter: View {
     let page: InspectorPage
     let controller: InspectorController
+    @Environment(\.keyMap) private var keyMap
 
     var body: some View {
         VStack(alignment: .leading, spacing: InspectorMetrics.gap) {
@@ -277,6 +278,7 @@ struct InspectorFooter: View {
                             .fill(primary ? InspectorStyle.accent : InspectorStyle.fill))
                 }
                 .buttonStyle(.plain)
+                .help(action.command.map { keyMap.tooltip($0, title: action.title) } ?? action.title)
             }
         }
     }
@@ -285,7 +287,7 @@ struct InspectorFooter: View {
         HStack(spacing: InspectorMetrics.gap) {
             ForEach(KeyHint.footer, id: \.self) { hint in
                 HStack(spacing: InspectorMetrics.tightGap) {
-                    KeyCap(key: hint.key)
+                    KeyCap(key: hint.key(in: keyMap))
                     Text(hint.title).font(InspectorStyle.caption).foregroundStyle(InspectorStyle.tertiary)
                 }
             }

@@ -37,15 +37,15 @@ public struct InspectorCard: View {
 
     private var answers: some View {
         HStack(spacing: Metrics.Card.buttonSpacing) {
-            CardButton(title: PermissionKeys.deny.title, keys: PermissionKeys.deny.keys) {
+            CardButton(title: PermissionKeys.deny.title, command: .deny) {
                 actions.decide(row.id, PermissionClicks.deny(message: message, stop: false))
             }
             if !row.isRisky {
-                CardButton(title: PermissionKeys.allowAlways.title, keys: PermissionKeys.allowAlways.keys) {
+                CardButton(title: PermissionKeys.allowAlways.title, command: .allowAlways) {
                     actions.decide(row.id, PermissionClicks.allowAlways)
                 }
             }
-            CardButton(title: PermissionKeys.allow.title, keys: row.isRisky ? PermissionKeys.allowAlways.keys : PermissionKeys.allow.keys, primary: true) {
+            CardButton(title: PermissionKeys.allow.title, command: row.isRisky ? .allowAlways : .allow, primary: true) {
                 actions.decide(row.id, PermissionClicks.allow)
             }
         }

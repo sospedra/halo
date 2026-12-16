@@ -91,12 +91,15 @@ struct HintLine: View {
     }
 }
 
-/// A card button: a title, and the key that does the same when one does.
+/// A card button: a title, and the key that does the same when one does, as the person set it.
 struct CardButton: View {
     let title: String
-    var keys: String?
+    var command: KeyCommand?
     var primary = false
     let action: @MainActor () -> Void
+    @Environment(\.keyMap) private var keyMap
+
+    private var keys: String? { command.map(keyMap.label) }
 
     var body: some View {
         Button(action: action) {
@@ -110,7 +113,7 @@ struct CardButton: View {
             .contentShape(RoundedRectangle(cornerRadius: Metrics.controlRadius))
         }
         .buttonStyle(.plain)
-        .help(keys.map { "\(title) (\($0))" } ?? title)
+        .help(command.map { keyMap.tooltip($0, title: title) } ?? title)
     }
 
     private var fill: Tone { primary ? Tokens.Card.primary : Tokens.Card.control }

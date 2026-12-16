@@ -27,14 +27,14 @@ public struct InspectorKeyContext: Sendable, Hashable {
     }
 }
 
-/// K12, K13, K14, K17 and K18. The keys are the defaults of the Keyboard table. A text field takes plain keys
+/// K12, K13, K14, K17 and K18, by their names in the KeyMap. A text field takes plain keys
 /// first, so @ and ↩ type as usual in the composer.
 public enum InspectorKeys {
-    public static let reply = "⌘R"
-    public static let reference = "@"
-    public static let interrupt = "⌘."
-    public static let open = "↩"
-    public static let toggle = "⌘I"
+    public static let reply = KeyCommand.reply.name
+    public static let reference = KeyCommand.reference.name
+    public static let interrupt = KeyCommand.interrupt.name
+    public static let open = KeyCommand.open.name
+    public static let toggle = KeyCommand.inspector.name
 
     public static func action(for key: String, _ context: InspectorKeyContext) -> InspectorKeyAction? {
         if key == toggle { return .toggle(context.focused) }
