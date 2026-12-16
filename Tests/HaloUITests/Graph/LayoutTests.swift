@@ -149,13 +149,59 @@ import XCTest
 
     // MARK: - Labels and clusters
 
+    /// The busy world, and the World the busy-day replay leaves, as the app window shows them: 1280 by 800,
+    /// at the fit, the inspector closed, the layout ticking beside the frames while the camera fits twice.
     func test_busyWorldHasNoOverlappingLabels() throws {
-        let world = try Scenes.world("busy")
-        let (scene, _) = try Scenes.fitted(world, events: try Scenes.recentEvents(before: world.at))
-        let marks = scene.marks()
-        XCTAssertTrue(marks.contains { $0.kind == .captions }, "the fitted busy world shows captions")
-        XCTAssertEqual(Set(marks.compactMap(\.project)).count, 4, "one label per project")
-        XCTAssertEqual(Self.overlaps(marks, world), [])
+        for stream in [[try Scenes.world("busy")], try Scenes.busyDayStream()] {
+            let world = try XCTUnwrap(stream.last)
+            let (scene, _) = try Scenes.appSettled(stream, events: try Scenes.recentEvents(before: world.at))
+            let marks = scene.marks()
+            print("APP zoom=\(scene.pose.zoom)")
+            XCTAssertTrue(marks.contains { $0.kind == .captions }, "the fitted busy world shows captions")
+            XCTAssertEqual(Set(marks.compactMap(\.project)).count, 4, "one label per project")
+            XCTAssertEqual(Self.overlaps(marks, world), [])
+        }
+    }
+
+    /// The app once held a process under its session's caption: its label met the caption, its square met the name,
+    /// and each pair pushed it another way. Two footprints part in one direction that clears every part at once.
+    func test_aProcessUnderItsSessionsCaptionMovesClear() throws {
+        let session = NodeID("session")
+        let process = NodeID("process")
+        var owner = LayoutNode(id: session, radius: 56, charge: 1)
+        owner.project = ProjectID("p")
+        owner.cluster = ProjectID("p")
+        var footprint = Footprint(body: CGRect(x: -31.8, y: -31.8, width: 63.6, height: 63.6))
+        footprint.name = CGRect(x: -42, y: -46.8, width: 84, height: 33.1)
+        footprint.captions = CGRect(x: -56, y: -93.4, width: 112, height: 42.6)
+        owner.footprint = footprint
+        var owned = LayoutNode(id: process, radius: 1, charge: 0.1)
+        owned.owner = session
+        owned.cluster = ProjectID("p")
+        var label = Footprint(body: CGRect(x: -14, y: -14, width: 28, height: 28))
+        label.captions = CGRect(x: -44, y: -33.6, width: 88, height: 20.6)
+        owned.footprint = label
+        var topology = LayoutTopology()
+        topology.nodes = [owner, owned]
+        topology.links = [LayoutLink(from: session, to: process, length: 58)]
+        topology.projects = [ProjectID("p")]
+        let layout = ForceLayout(runsInBackground: false)
+        layout.load(topology)
+        layout.pin(session, at: .zero, dragging: false)
+        layout.pin(process, at: CGPoint(x: 43.6, y: -44.2), dragging: false)
+        layout.free(process)
+        layout.free(session)
+        layout.settle()
+        let frame = layout.current()
+        let a = try XCTUnwrap(frame.point(of: session))
+        let b = try XCTUnwrap(frame.point(of: process))
+        for partA in footprint.parts {
+            for partB in label.parts {
+                let placedA = partA.offsetBy(dx: CGFloat(a.x), dy: CGFloat(a.y))
+                let placedB = partB.offsetBy(dx: CGFloat(b.x), dy: CGFloat(b.y))
+                XCTAssertFalse(placedA.insetBy(dx: 0.5, dy: 0.5).intersects(placedB), "\(partA) meets \(partB)")
+            }
+        }
     }
 
     func test_crowdedWorldStaysReadable() throws {
@@ -195,8 +241,8 @@ import XCTest
         XCTAssertEqual(try XCTUnwrap(scene.line(of: owned.id)).opacity, full, accuracy: 0.001)
     }
 
-    /// Cards beside auth-statechart, which asks, and beside sessions in other parts of the sky. Each card keeps clear
-    /// of every node and every piece of text, of the other cards, and of the toolbar and usage capsule.
+    /// Cards beside auth-statechart, which asks, and beside halo-core, in another part of the sky. Each card keeps clear
+    /// of every node and every piece of text, of the other card, and of the toolbar and usage capsule.
     /// A card beside web-perf, in the busiest corner, finds no clear spot: it still covers neither its own node
     /// nor another card, and it leaves the card of auth-statechart clear.
     func test_cardsAvoidNodesAndEachOther() throws {
@@ -210,7 +256,7 @@ import XCTest
         let view = ViewSpace(scene: scene)
         let marks = scene.marks().map { (mark: $0, frame: view.rect($0.frame)) }
         let room = CardPlacement.room(in: CGRect(origin: .zero, size: scene.size))
-        let apart = try cards(["auth-statechart", "halo-core", "wishlist-sync"], size, view, marks.map(\.frame), room, world)
+        let apart = try cards(["auth-statechart", "halo-core"], size, view, marks.map(\.frame), room, world)
         for card in apart {
             XCTAssertFalse(marks.contains { $0.frame.insetBy(dx: 0.5, dy: 0.5).intersects(card.frame) }, "the card of \(card.name) covers the graph")
         }

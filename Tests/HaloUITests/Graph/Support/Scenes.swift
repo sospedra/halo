@@ -44,6 +44,48 @@ import HaloUI
         return (scene, headless)
     }
 
+    /// A scene as the window settles it: 1280 by 800 with the inspector closed. The Worlds of `stream` arrive a
+    /// quarter second apart. The layout ticks at 120 Hz beside 60 frames a second, and, as the shell does in fit,
+    /// the camera eases to a fit one second after nodes came or went, at most once a second. The scene is read 10 s in.
+    static func appSettled(_ stream: [World], events: [Event] = []) throws -> (GraphScene, Headless) {
+        let scene = GraphScene(size: Metrics.window, looks: ChartLooks(), layout: ForceLayout(runsInBackground: false))
+        scene.textureScale = 1
+        let frozen = Date(timeIntervalSinceReferenceDate: 0)
+        scene.wallClock = { frozen }
+        scene.record(events)
+        guard let headless = Headless(scene: scene) else { throw CocoaError(.featureUnsupported) }
+        let rate = Int(LayoutMetrics.ticksPerSecond)
+        var fitAt: Int?
+        for tick in 0..<(10 * rate) {
+            if tick.isMultiple(of: rate / 4), tick / (rate / 4) < stream.count {
+                let next = stream[tick / (rate / 4)]
+                if Set(next.nodes.keys) != Set(scene.world.nodes.keys) { fitAt = fitAt ?? tick + rate }
+                scene.show(next)
+            }
+            scene.layout.advance(ticks: 1)
+            if tick == fitAt, let bounds = scene.contentBounds() {
+                scene.move(to: CameraPlan.fit(bounds, in: scene.size, inset: 0))
+                fitAt = nil
+            }
+            if tick.isMultiple(of: 2) { headless.frame(at: Double(tick) / Double(rate)) }
+        }
+        return (scene, headless)
+    }
+
+    /// The Worlds the app shows during the busy-day replay: the log reduced in order, cut in twelve parts.
+    static func busyDayStream() throws -> [World] {
+        let events = try FixtureProvider.load(Checkout.fixtures.appending(path: "logs/busy-day.jsonl"))
+        guard let first = events.first else { return [] }
+        var world = World(at: first.at)
+        var stream: [World] = []
+        let part = max(1, events.count / 12)
+        for (index, event) in events.enumerated() {
+            world = reduce(world, event).0
+            if (index + 1).isMultiple(of: part) || index == events.count - 1 { stream.append(world) }
+        }
+        return stream
+    }
+
     /// A scene on a World, with a wall clock that stands still, so captions read World.at.
     static func scene(_ world: World, options: GraphOptions = GraphOptions(), background: Bool = false) -> GraphScene {
         let scene = GraphScene(size: board, looks: ChartLooks(), layout: ForceLayout(runsInBackground: background))
