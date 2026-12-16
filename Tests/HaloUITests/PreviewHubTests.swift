@@ -1,3 +1,4 @@
+#if DEBUG
 import HaloKit
 import HaloUI
 import XCTest
@@ -32,3 +33,4 @@ final class PreviewHubTests: XCTestCase {
         XCTAssertEqual(result, .refused("A preview changes nothing."))
     }
 }
+#endif
