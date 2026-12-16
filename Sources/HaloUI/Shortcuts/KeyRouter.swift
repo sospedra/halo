@@ -1,0 +1,129 @@
+import AppKit
+import HaloKit
+
+/// What the router asks of the app: the things outside the window's views.
+public struct KeyActions {
+    /// Puts text on the pasteboard (K15).
+    public var copy: @MainActor (String) -> Void
+    /// Opens Settings (K23).
+    public var settings: @MainActor () -> Void
+    /// History's own keys: step, marks and speed. True when History used the key.
+    public var history: @MainActor (KeyCommand) -> Bool
+    /// Zooms the graph by a factor around the middle of the window (K7).
+    public var zoom: @MainActor (CGFloat) -> Void
+    /// A key of any app, run from its menu item (K28, K29).
+    public var anyApp: @MainActor (KeyCommand) -> Void
+
+    public init(
+        copy: @escaping @MainActor (String) -> Void = KeyActions.pasteboard,
+        settings: @escaping @MainActor () -> Void = {},
+        history: @escaping @MainActor (KeyCommand) -> Bool = { _ in false },
+        zoom: @escaping @MainActor (CGFloat) -> Void = { _ in },
+        anyApp: @escaping @MainActor (KeyCommand) -> Void = { _ in }
+    ) {
+        self.copy = copy
+        self.settings = settings
+        self.history = history
+        self.zoom = zoom
+        self.anyApp = anyApp
+    }
+
+    @MainActor public static func pasteboard(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+/// What a press did, so the window knows what to bring in line with chart 12.
+public enum KeyOutcome: Sendable, Equatable {
+    case unused         // no command, or the command changed nothing
+    case chart          // chart 12 moved: the window reconciles
+    case inspector      // the inspector moved: chart 12 follows it
+    case done           // an intent went out, or the app acted
+}
+
+/// The window's one key router. A press becomes a command through the KeyMap, and the command reaches
+/// the part of the window it drives by its name in the default table. Menu items run the same commands.
+@MainActor public final class KeyRouter {
+    public let model: ShellModel
+    public let inspector: InspectorController
+    public let board: AskBoard
+    public var actions: KeyActions
+    /// The current keys. Settings changes them.
+    public var keyMap: @MainActor () -> KeyMap
+
+    public init(model: ShellModel, inspector: InspectorController, board: AskBoard, actions: KeyActions = KeyActions()) {
+        self.model = model
+        self.inspector = inspector
+        self.board = board
+        self.actions = actions
+        keyMap = { .standard }
+    }
+
+    /// The view a press lands in.
+    public var view: KeyView { model.ui.isHistory ? .history : .graph }
+
+    /// A key of the window. A text field takes plain keys first.
+    @discardableResult
+    public func press(_ chord: KeyChord, typing: Bool = false) -> KeyOutcome {
+        if typing, !chord.isCommand { return .unused }
+        guard let command = keyMap().command(for: chord, in: view) else { return .unused }
+        return run(command)
+    }
+
+    /// A command, from a key, a menu item or a toolbar button.
+    @discardableResult
+    public func run(_ command: KeyCommand) -> KeyOutcome {
+        switch command.spec.target {
+        case .permission: return board.press(command.name, on: focus) ? .done : .unused
+        case .copy: return copy()
+        case .settings:
+            actions.settings()
+            return .done
+        case .anyApp:
+            actions.anyApp(command)
+            return .done
+        case .inspector: return inspector.handle(command.name, focused: model.ui.focusedNode) ? .inspector : step(command)
+        case .chart: return step(command)
+        }
+    }
+
+    /// What K9 to K11 act on: the focused card, else the focused node.
+    public var focus: KeyFocus {
+        guard case .card(let id) = model.ui.focus else { return KeyFocus(node: model.ui.focusedNode) }
+        return KeyFocus(card: id, node: model.ui.focusedNode)
+    }
+
+    private func step(_ command: KeyCommand) -> KeyOutcome {
+        let moved = model.handle(.key(command.name))
+        if let factor = Self.zoom(command) { actions.zoom(factor) }
+        let used = command.spec.scope == .history && actions.history(command)
+        if moved { return .chart }
+        return used ? .done : .unused
+    }
+
+    private func copy() -> KeyOutcome {
+        guard let id = model.ui.focusedNode, let node = model.world.nodes[id] else { return .unused }
+        actions.copy(CopyText.of(node))
+        return .done
+    }
+
+    static func zoom(_ command: KeyCommand) -> CGFloat? {
+        switch command {
+        case .zoomIn: ShortcutMetrics.zoomStep
+        case .zoomOut: 1 / ShortcutMetrics.zoomStep
+        default: nil
+        }
+    }
+}
+
+/// What K15 copies: the name, or the path of an artifact or a process.
+public enum CopyText {
+    public static func of(_ node: Node) -> String {
+        switch node.kind {
+        case .artifact: node.facts.path ?? node.name
+        case .process: node.facts.path ?? node.facts.folder ?? node.name
+        default: node.name
+        }
+    }
+}
