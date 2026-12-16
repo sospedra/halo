@@ -103,7 +103,8 @@ final class ContractTests: XCTestCase {
         let start = harness.events.count
         let recorded = try Fixture.busyDay()
         var mapper = HookMapper()
-        let expected = recorded.flatMap { mapper.map($0.payload, at: $0.at, route: $0.viaCommand ? .command(Launch()) : .http) }
+        var fallbacks = ReadingFallbacks()
+        let expected = fallbacks.pass(recorded.flatMap { mapper.map($0.payload, at: $0.at, route: $0.viaCommand ? .command(Launch()) : .http) })
         let held = try await post(recorded, to: harness)
         try await harness.waitFor("every hook", timeout: .seconds(10)) { $0.count - start >= expected.count }
         for request in held {

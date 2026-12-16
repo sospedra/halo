@@ -5,6 +5,20 @@ import XCTest
 
 /// C8: the status line payload becomes context, cost, lines and one usageWindow per window present.
 final class StatusTapTests: XCTestCase {
+    /// Decision 9.20: the hook server serves the tap on /t/<token>, and the payload maps to readings of its session.
+    func test_C8_statusTapRouteMapsToReadings() async throws {
+        let harness = try ProviderHarness()
+        try await harness.start()
+        let payload = try Data(contentsOf: Fixture.measured.appending(path: "statusline.json"))
+        XCTAssertEqual(try harness.http.send("POST", "/t/wrong", body: payload).status, 404)
+        XCTAssertEqual(try harness.http.send("POST", "/t/\(harness.token)", body: payload).status, 204)
+        let session = NodeID("claude-code/session/31805965-778b-41b3-bf82-ce20a43537cf")
+        try await harness.waitFor("the tap readings") { $0.contains { $0.subject == session && $0.kind == .measured(.context(0.09)) } }
+        let readings = harness.events.filter { $0.subject == session && $0.id.raw.hasPrefix("tap:") }.map(\.kind)
+        XCTAssertEqual(readings, [.measured(.context(0.09)), .measured(.cost(Decimal(string: "0.005048")!)), .measured(.lines(LineChange(added: 0, removed: 0)))])
+        await harness.stop()
+    }
+
     static let at = Date(timeIntervalSince1970: 1_797_445_000)
     static let session = NodeID("claude-code/session/31805965-778b-41b3-bf82-ce20a43537cf")
 

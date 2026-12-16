@@ -31,7 +31,7 @@ final class SetupTests: XCTestCase {
             try ProviderHarness.write(Self.personal, to: paths.settingsFile)
         }
         let steps = await harness.provider.setupSteps()
-        XCTAssertEqual(steps.map(\.id), ["hooks"])
+        XCTAssertEqual(steps.map(\.id), ["hooks", "statusLine"])
         XCTAssertTrue(try XCTUnwrap(steps.first).change.contains("/h/\(harness.token)"))
         try await harness.provider.apply(try XCTUnwrap(steps.first))
         let written = try settings(harness)
@@ -52,7 +52,7 @@ final class SetupTests: XCTestCase {
         XCTAssertFalse(all.contains { $0["onFailure"] != nil })
         XCTAssertTrue(entries(written, "PreToolUse").contains { $0["command"] as? String == "guard.sh" })
         let after = await harness.provider.setupSteps()
-        XCTAssertEqual(after, [])
+        XCTAssertEqual(after.map(\.id), ["statusLine"])
     }
 
     func test_C1_revertedHooksStepRemovesOnlyHalosEntries() async throws {
@@ -73,7 +73,7 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(Array(hooks.keys), ["PreToolUse"])
         XCTAssertEqual(entries(reverted, "PreToolUse").map { $0["command"] as? String }, ["guard.sh"])
         let steps = await harness.provider.setupSteps()
-        XCTAssertEqual(steps.map(\.id), ["hooks"])
+        XCTAssertEqual(steps.map(\.id), ["hooks", "statusLine"])
     }
 
     func test_C1_linkStateFollowsTheHooksThePolicyAndTheServer() async throws {

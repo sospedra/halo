@@ -52,14 +52,25 @@ public struct ClaudeCodeProvider: AgentProvider {
 
     // MARK: - Setup
 
-    /// The steps not applied yet. Only the hooks step exists in this phase.
+    /// The steps not applied yet: the hooks, then the status line tap.
     public func setupSteps() async -> [SetupStep] {
         let settings = SettingsFile.read(options.paths.settingsFile)
-        guard !HookEntries.installed(in: settings, port: entryPort, token: options.token) else { return [] }
-        return [HookEntries.step(port: entryPort, token: options.token)]
+        let hooks = HookEntries.installed(in: settings, port: entryPort, token: options.token)
+            ? nil : HookEntries.step(port: entryPort, token: options.token)
+        return [hooks, statusLine.step()].compactMap { $0 }
+    }
+
+    /// The status line step, on the settings file and Halo's config of the same home folder.
+    var statusLine: StatusLineSetup {
+        let home = options.paths.claudeFolder.deletingLastPathComponent()
+        var setup = StatusLineSetup(settingsFile: options.paths.settingsFile, configFile: HaloConfig.file(home: home))
+        setup.port = entryPort
+        setup.token = options.token
+        return setup
     }
 
     public func apply(_ step: SetupStep) async throws {
+        if step.id == StatusLineSetup.stepID { return try statusLine.apply(step) }
         guard step.id == HookEntries.stepID else { throw SetupError.unknownStep(step.id) }
         let file = options.paths.settingsFile
         let settings = SettingsFile.read(file)

@@ -203,4 +203,50 @@ final class TranscriptTests: XCTestCase {
         XCTAssertEqual(tokenIDs(second), ["msg:msg_6/measured.tokens"])
         await second.stop()
     }
+
+    /// Decision 9.20: the first scan streams, newest first. A FIFO stands in for a slow older transcript:
+    /// the scan waits on it until the test writes, and by then the newest session has appeared.
+    func test_firstScanStreamsNewestSessionFirst() async throws {
+        let sessions = ["newest": "aaaa0000-0000-4000-8000-0000000000f1", "slow": "bbbb0000-0000-4000-8000-0000000000f2",
+                        "oldest": "cccc0000-0000-4000-8000-0000000000f3"]
+        let node = { (name: String) in NodeID("claude-code/session/\(sessions[name] ?? "")") }
+        let now = Date()
+        var fifo = URL(filePath: "/")
+        let harness = try ProviderHarness { paths in
+            let folder = paths.projectsFolders[0].appending(path: "-Users-dev-code-lantern")
+            let file = { (name: String) in folder.appending(path: "\(sessions[name] ?? "").jsonl") }
+            try ProviderHarness.write(try Self.assistant(1, session: sessions["newest"] ?? ""), to: file("newest"))
+            try ProviderHarness.write(try Self.assistant(2, session: sessions["oldest"] ?? ""), to: file("oldest"))
+            fifo = file("slow")
+            XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
+            for (name, age) in [("newest", 0.0), ("slow", 3_600.0), ("oldest", 7_200.0)] {
+                try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-age)], ofItemAtPath: file(name).path)
+            }
+        }
+        harness.begin()
+        try await harness.waitFor("the newest session") { $0.contains { $0.subject == node("newest") && $0.kind.name == "appeared" } }
+        XCTAssertFalse(harness.events.contains { $0.kind == .lifecycle(.caughtUp) })
+        XCTAssertFalse(harness.events.contains { $0.subject == node("oldest") })
+        try await Self.release(fifo)
+        try await harness.waitFor("the first scan") { $0.contains { $0.kind == .lifecycle(.caughtUp) } }
+        let newest = try XCTUnwrap(harness.events.firstIndex { $0.subject == node("newest") })
+        let oldest = try XCTUnwrap(harness.events.firstIndex { $0.subject == node("oldest") })
+        let done = try XCTUnwrap(harness.events.firstIndex { $0.kind == .lifecycle(.caughtUp) })
+        XCTAssertLessThan(newest, oldest)
+        XCTAssertLessThan(oldest, done)
+        await harness.stop()
+    }
+
+    /// Opens the FIFO for writing once the scan reads it, writes one line and closes it.
+    static func release(_ fifo: URL) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        var descriptor = open(fifo.path, O_WRONLY | O_NONBLOCK)
+        while descriptor < 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+            descriptor = open(fifo.path, O_WRONLY | O_NONBLOCK)
+        }
+        guard descriptor >= 0 else { return XCTFail("the scan never opened the slow transcript") }
+        _ = Array("{}\n".utf8).withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
+        close(descriptor)
+    }
 }

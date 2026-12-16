@@ -4,6 +4,47 @@ import HaloKit
 import XCTest
 
 final class DecideTests: XCTestCase {
+    /// Decision 9.20: the provider notes each request's rule suggestion, so allowAlways sends it back to Claude Code.
+    func test_allowAlwaysCarriesTheRuleSuggestion() async throws {
+        let harness = try ProviderHarness()
+        try await harness.start()
+        try await HeldRequest.hook(harness)
+        _ = try harness.post(Fixture.hook("PreToolUse"))
+        let suggestions: [[String: Any]] = [
+            ["type": "addDirectories", "directories": ["/Users/dev/code/lantern"], "destination": "session"],
+            ["type": "addRules", "rules": [["toolName": "Bash", "ruleContent": "touch:*"]], "behavior": "allow", "destination": "localSettings"],
+        ]
+        let request = try Fixture.hook("PermissionRequest").edited(["session_id": Self.lanternSession, "permission_suggestions": suggestions])
+        let reply = harness.postHeld(request)
+        try await harness.waitFor("blocked") { $0.contains { $0.kind.name == "blocked" } }
+        let id = try XCTUnwrap(harness.events.lazy.compactMap(\.permissionID).first)
+        let result = await harness.provider.perform(.decide(id, .allowAlways))
+        XCTAssertEqual(result, .done)
+        let verdict = try Verdict(await reply.value)
+        XCTAssertEqual(verdict.behavior, "allow")
+        let updates = try XCTUnwrap(verdict.decision["updatedPermissions"] as? [[String: Any]])
+        XCTAssertEqual(updates.map { $0["type"] as? String }, ["addRules"])
+        let rules = try XCTUnwrap(updates.first?["rules"] as? [[String: Any]])
+        XCTAssertEqual(rules.first?["ruleContent"] as? String, "touch:*")
+        await harness.stop()
+    }
+
+    /// Contract C-2: the request and the Permission the reducer keeps carry the compact tool input.
+    func test_permissionCarriesCompactToolInput() throws {
+        var mapper = HookMapper()
+        let at = Date(timeIntervalSince1970: 1_797_445_000)
+        var events = mapper.map(try Fixture.hook("PreToolUse"), at: at)
+        events += mapper.map(try Fixture.hook("PermissionRequest").edited(["session_id": Self.lanternSession]), at: at.addingTimeInterval(1))
+        let compact = #"{"command":"touch perm-probe.txt && echo made","description":"Create perm-probe.txt and print confirmation"}"#
+        let request = try XCTUnwrap(events.lazy.compactMap { event -> PermissionRequest? in
+            guard case .blocked(.permission(let request)) = event.kind else { return nil }
+            return request
+        }.first)
+        XCTAssertEqual(request.input, compact)
+        let world = events.reduce(World(at: .distantPast)) { reduce($0, $1).0 }
+        XCTAssertEqual(world.permissions[request.id]?.input, compact)
+    }
+
     static let lanternSession = "34ad9b6b-5874-4e57-9661-f3773dbdfe8e"
 
     /// R3 and M6: Allow on a notification reaches Claude Code within 200 ms. The notification surface turns the

@@ -24,6 +24,9 @@ struct HookRouter: HTTPHandler {
             let body = try await request.bodyData
             inbox.yield(.hook(Delivery(raw: body, at: at, route: .command(Self.launch(request)), hold: nil)))
             return HTTPResponse(statusCode: .noContent)
+        case (.POST, "t"):
+            inbox.yield(.status(try await request.bodyData, at: at))
+            return HTTPResponse(statusCode: .noContent)
         case (.GET, "h"):
             return HTTPResponse(statusCode: .ok, body: Data("ok".utf8))
         default:

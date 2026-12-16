@@ -60,6 +60,7 @@ final class Sources: @unchecked Sendable {
     private let signals: Signals
     private var roots: [URL]
     private var live = false
+    private let cancelled = Locked(false)
     private var sockets: [Int32: String] = [:]
     private var active: [String: VnodeWatch] = [:]
     private var activeOrder: [String] = []
@@ -128,6 +129,11 @@ final class Sources: @unchecked Sendable {
         }
     }
 
+    /// Stops the first scan before its next file, when the provider stops while it scans.
+    func cancelScan() {
+        cancelled.write { $0 = true }
+    }
+
     /// Adds a projects folder, such as the one of a process that sets CLAUDE_CONFIG_DIR.
     func add(projects folder: URL) {
         queue.async {
@@ -149,6 +155,7 @@ final class Sources: @unchecked Sendable {
     private func index(_ root: URL) {
         let since = options.now().addingTimeInterval(-options.window)
         for (url, _) in Self.recent(in: root, since: since) {
+            guard !cancelled.read({ $0 }) else { break }
             guard let file = TranscriptPath(url, under: roots) else { continue }
             read(file)
         }

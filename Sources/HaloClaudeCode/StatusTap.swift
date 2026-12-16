@@ -67,16 +67,16 @@ public enum StatusTap {
 // MARK: - The fallbacks (C8)
 
 /// The C8 fallbacks. Every event of the provider passes through them. For a node the tap has not reached,
-/// they add estimates: context from the last transcript usage over the model's window, cost from the
-/// tokens at the model's prices, and lines from the Edit and Write calls that succeeded.
-/// A session's cost holds its subagents' messages, as the tap's total does.
+/// they add estimates: context from the last transcript usage over the model's window, the cost of each
+/// message at the model's prices, and lines from the Edit and Write calls that succeeded.
+/// A subagent's messages count on its session, as the tap's total does. The reducer adds each
+/// `estimatedCost` until a real cost arrives (decision 9.19).
 public struct ReadingFallbacks: Sendable {
     enum Part: String, Sendable { case context, cost, lines }
 
     struct Tally: Sendable {
         var model: String?
         var last: TokenCount?              // the node's newest message usage
-        var spent: Decimal = 0             // its messages at their model's prices, its subagents' included
         var waiting: [TokenCount] = []     // messages read before the node's model was known
         var lines = LineChange(added: 0, removed: 0)
         var covered: Set<Part> = []        // the parts the tap reports for this node
@@ -131,8 +131,7 @@ public struct ReadingFallbacks: Sendable {
 
     mutating func tokensRead(_ tokens: TokenCount, _ event: Event) -> [Event] {
         tallies[event.subject, default: Tally()].last = tokens
-        let priced = price(tokens, of: event.subject)
-        return contextEstimate(event) + (priced ? costEstimate(event) : [])
+        return contextEstimate(event) + costEstimate(price(tokens, of: event.subject), event)
     }
 
     /// Claude Code names the model after the usage of the same message, so waiting messages get priced here.
@@ -140,19 +139,17 @@ public struct ReadingFallbacks: Sendable {
         tallies[event.subject, default: Tally()].model = model
         let waiting = tallies[event.subject]?.waiting ?? []
         tallies[event.subject]?.waiting = []
-        let priced = waiting.map { price($0, of: event.subject) }.contains(true)
-        return contextEstimate(event) + (priced ? costEstimate(event) : [])
+        let costs = waiting.compactMap { price($0, of: event.subject) }
+        return contextEstimate(event) + costEstimate(costs.isEmpty ? nil : costs.reduce(0, +), event)
     }
 
-    /// Adds one message to its session's cost. False when the model is unknown, or not in the table.
-    mutating func price(_ tokens: TokenCount, of node: NodeID) -> Bool {
+    /// One message at its model's prices. Nil while the model is unknown, or when it is not in the table.
+    mutating func price(_ tokens: TokenCount, of node: NodeID) -> Decimal? {
         guard let model = tallies[node]?.model else {
             tallies[node, default: Tally()].waiting.append(tokens)
-            return false
+            return nil
         }
-        guard let cost = Models.cost(of: tokens, model: model) else { return false }
-        tallies[session(of: node), default: Tally()].spent += cost
-        return true
+        return Models.cost(of: tokens, model: model)
     }
 
     func contextEstimate(_ event: Event) -> [Event] {
@@ -162,11 +159,11 @@ public struct ReadingFallbacks: Sendable {
         return [estimate(.context(context), on: event.subject, after: event)]
     }
 
-    func costEstimate(_ event: Event) -> [Event] {
+    /// The estimated cost of the messages just priced, on their session.
+    func costEstimate(_ cost: Decimal?, _ event: Event) -> [Event] {
         let node = session(of: event.subject)
-        let tally = tallies[node] ?? Tally()
-        guard !tally.covered.contains(.cost), tally.spent > 0 else { return [] }
-        return [estimate(.cost(tally.spent), on: node, after: event)]
+        guard let cost, cost > 0, tallies[node]?.covered.contains(.cost) != true else { return [] }
+        return [estimate(.estimatedCost(cost), on: node, after: event)]
     }
 
     // MARK: Lines

@@ -156,11 +156,16 @@ final class ProviderHarness: @unchecked Sendable {
 
     /// Starts the provider and waits until it reports its first scan done (decision 9.17).
     func start() async throws {
+        begin()
+        try await waitFor("the first scan") { events in events.contains { $0.kind == .lifecycle(.caughtUp) } }
+    }
+
+    /// Starts the provider without waiting for its first scan.
+    func begin() {
         let stream = provider.events()
         consumer = Task { [weak self] in
             for await event in stream { self?.record(event) }
         }
-        try await waitFor("the first scan") { events in events.contains { $0.kind == .lifecycle(.caughtUp) } }
     }
 
     private func record(_ event: Event) {

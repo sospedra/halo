@@ -56,9 +56,10 @@ final class FallbackTests: XCTestCase {
 
         // Context: input and cache tokens of the last message over Haiku 5.5's window of 1,000,000.
         XCTAssertEqual(last(passed, "context", on: Self.node), .context(Double(2 + 35_870 + 391) / 1_000_000))
-        // Cost: two messages at 0.1, 0.5, 0.01 and 0.125 dollars per million tokens.
+        // Cost: each message at 0.1, 0.5, 0.01 and 0.125 dollars per million tokens. The reducer adds them.
         let message = Decimal(string: "0.000497275")!
-        XCTAssertEqual(last(passed, "cost", on: Self.node), .cost(message * 2))
+        let costs = estimates(passed).filter { $0.0 == Self.node && "\($0.1)".hasPrefix("estimatedCost") }.map(\.1)
+        XCTAssertEqual(costs, [.estimatedCost(message), .estimatedCost(message)])
         XCTAssertEqual(passed.filter { !$0.id.raw.contains("/estimate.") }.map(\.id), provided.map(\.id))
     }
 
@@ -96,8 +97,8 @@ final class FallbackTests: XCTestCase {
         ])
 
         XCTAssertEqual(last(passed, "context", on: agent), .context(1))
-        XCTAssertEqual(last(passed, "cost", on: Self.node), .cost(2))
-        XCTAssertNil(last(passed, "cost", on: agent))
+        XCTAssertEqual(last(passed, "estimatedCost", on: Self.node), .estimatedCost(2))
+        XCTAssertNil(last(passed, "estimatedCost", on: agent))
     }
 
     func test_C8_linesFallbackSumsTheWritesThatSucceeded() throws {

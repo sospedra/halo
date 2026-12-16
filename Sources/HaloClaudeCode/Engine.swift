@@ -17,6 +17,7 @@ enum Input: Sendable {
     case roster([RosterEntry], at: Date)
     case link(LinkFacts, at: Date)
     case caughtUp(at: Date)
+    case status(Data, at: Date)          // POST /t/<token>, the status line tap (C8)
 }
 
 /// State the running loop shares with the provider's synchronous calls.
@@ -33,6 +34,7 @@ final class Shared: Sendable {
 struct Loop: Sendable {
     var ledger = Ledger()
     var link: LinkFacts?
+    var fallbacks = ReadingFallbacks()
 }
 
 /// Runs the sources, folds every input over the ledger through the mapping table, and sends the events out in order.
@@ -48,29 +50,40 @@ final class Engine: Sendable {
         (inbox, feed) = AsyncStream.makeStream(of: Input.self)
     }
 
-    /// The boot order of § Storage and restart: catch up on sockets and transcripts, read the roster,
-    /// then open the hook server and watch every source.
+    /// The loop runs from the start, so the first scan streams its events while it reads (decision 9.20).
     func run(into output: AsyncStream<Event>.Continuation) async {
         let signals = Signals(settings: { [weak self] in self?.refreshLink() }, roster: { [weak self] in self?.readRoster() })
         let sources = Sources(options: options, feed: feed, signals: signals)
         shared.inbox.write { $0 = feed }
         shared.sources.write { $0 = sources }
-        await sources.catchUp()
-        if let entries = await rosterEntries() { feed.yield(.roster(entries, at: options.now())) }
-        let server = await openServer()
-        refreshLink()
-        feed.yield(.caughtUp(at: options.now()))
-        sources.start()
+        let boot = Task { await self.boot(sources) }
         var loop = Loop()
         for await input in inbox {
-            for event in step(input, &loop) { output.yield(event) }
+            let events = step(input, &loop)
+            for event in loop.fallbacks.pass(events) { output.yield(event) }
         }
+        sources.cancelScan()
+        boot.cancel()
+        let server = await boot.value
         shared.holds.passAll()
         await sources.stop()
         await server?.stop()
         shared.port.write { $0 = nil }
         shared.sources.write { $0 = nil }
         output.finish()
+    }
+
+    /// The boot order of § Storage and restart: catch up on sockets and transcripts, newest first, read the
+    /// roster, then open the hook server, report the first scan done and watch every source.
+    private func boot(_ sources: Sources) async -> HookServer? {
+        await sources.catchUp()
+        if let entries = await rosterEntries() { feed.yield(.roster(entries, at: options.now())) }
+        guard !Task.isCancelled else { return nil }
+        let server = await openServer()
+        refreshLink()
+        feed.yield(.caughtUp(at: options.now()))
+        sources.start()
+        return server
     }
 
     /// Runs `claude agents --json --all` off the loop and hands its entries to the loop.
@@ -111,6 +124,7 @@ final class Engine: Sendable {
         case .roster(let entries, let at): settle(Mapping.roster(entries, at: at, &loop.ledger), loop.ledger)
         case .link(let facts, let at): take(facts, at: at, &loop)
         case .caughtUp(let at): Mapping.caughtUp(at: at)
+        case .status(let raw, let at): StatusTap.events(raw, at: at)
         }
     }
 
@@ -131,6 +145,7 @@ final class Engine: Sendable {
         }
         hook.firstUUID = TranscriptHead.firstUUID(forCopy: hook)
         let draft = Mapping.map(hook, &ledger)
+        SuggestionBook.shared.note(draft.events)
         keep(delivery.hold, for: draft.held)
         if let pid = hook.launch?.pid { shared.sources.read { $0 }?.watch(pid: pid) }
         guard let session = hook.session else { return settle([draft], ledger) }
