@@ -70,9 +70,9 @@ final class Sources: @unchecked Sendable {
         self.onSettings = onSettings
         self.onRoster = onRoster
         offsets = OffsetBook(file: options.paths.offsetsFile)
-        roots = options.paths.projectsFolders.map { $0.resolvingSymlinksInPath() }
-        settingsPath = options.paths.settingsFile.resolvingSymlinksInPath().path
-        rosterPath = options.paths.rosterFile.resolvingSymlinksInPath().path
+        roots = options.paths.projectsFolders.map(Self.resolved)
+        settingsPath = Self.resolved(options.paths.settingsFile).standardizedFileURL.path
+        rosterPath = Self.resolved(options.paths.rosterFile).standardizedFileURL.path
     }
 
     // MARK: - Life
@@ -108,6 +108,14 @@ final class Sources: @unchecked Sendable {
         }
     }
 
+    /// A path with symbolic links resolved, also for a file that does not exist yet. FSEvents reports
+    /// `/private/var/...` where Foundation says `/var/...`, so paths compare in their standardized form.
+    static func resolved(_ url: URL) -> URL {
+        let existing = FolderWatch.nearestExisting(url)
+        let rest = url.standardizedFileURL.pathComponents.dropFirst(existing.standardizedFileURL.pathComponents.count)
+        return rest.reduce(existing.resolvingSymlinksInPath()) { $0.appending(path: $1) }
+    }
+
     private func onQueue(_ work: @escaping @Sendable () -> Void) async {
         await withCheckedContinuation { continuation in
             queue.async {
@@ -120,7 +128,7 @@ final class Sources: @unchecked Sendable {
     /// Adds a projects folder, such as the one of a process that sets CLAUDE_CONFIG_DIR.
     func add(projects folder: URL) {
         queue.async {
-            let root = folder.resolvingSymlinksInPath()
+            let root = Self.resolved(folder)
             guard !self.roots.contains(root) else { return }
             self.roots.append(root)
             self.index(root)
@@ -177,7 +185,7 @@ final class Sources: @unchecked Sendable {
     }
 
     private func watchFiles() {
-        let claude = options.paths.claudeFolder.resolvingSymlinksInPath()
+        let claude = Self.resolved(options.paths.claudeFolder)
         let outside = roots.filter { !$0.path.hasPrefix(claude.path + "/") }
         for root in [claude] + outside { watchTree(root) }
     }
@@ -205,7 +213,7 @@ final class Sources: @unchecked Sendable {
     private func changed(_ paths: [String]) {
         var settings = false
         var roster = false
-        for path in paths {
+        for path in paths.map({ URL(filePath: $0).standardizedFileURL.path }) {
             settings = settings || path == settingsPath
             roster = roster || path == rosterPath
             guard let file = TranscriptPath(URL(filePath: path), under: roots), active[file.path] == nil else { continue }

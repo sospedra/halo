@@ -1,0 +1,168 @@
+import Foundation
+import HaloClaudeCode
+import HaloKit
+import XCTest
+
+final class SetupTests: XCTestCase {
+    let start = Date(timeIntervalSince1970: 1_797_445_000)
+
+    static let httpEvents = [
+        "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionDenied",
+        "Notification", "Stop", "StopFailure", "Interrupt", "SubagentStart", "SubagentStop", "TeammateIdle",
+        "TaskCreated", "TaskCompleted", "PreCompact", "PostCompact", "CwdChanged",
+    ]
+
+    static let personal = Data(#"{"model":"opus","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"guard.sh"}]}]}}"#.utf8)
+
+    func settings(_ harness: ProviderHarness) throws -> [String: Any] {
+        let data = try Data(contentsOf: harness.paths.settingsFile)
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    func entries(_ settings: [String: Any], _ event: String) -> [[String: Any]] {
+        let groups = (settings["hooks"] as? [String: Any])?[event] as? [[String: Any]] ?? []
+        return groups.flatMap { $0["hooks"] as? [[String: Any]] ?? [] }
+    }
+
+    func test_C1_hooksStepAddsEveryEntryAndKeepsTheRest() async throws {
+        var setup = ProviderHarness.Setup()
+        setup.port = 47811
+        let harness = try ProviderHarness(setup) { paths in
+            try ProviderHarness.write(Self.personal, to: paths.settingsFile)
+        }
+        let steps = await harness.provider.setupSteps()
+        XCTAssertEqual(steps.map(\.id), ["hooks"])
+        XCTAssertTrue(try XCTUnwrap(steps.first).change.contains("/h/\(harness.token)"))
+        try await harness.provider.apply(try XCTUnwrap(steps.first))
+        let written = try settings(harness)
+        XCTAssertEqual(written["model"] as? String, "opus")
+        let url = "http://127.0.0.1:47811/h/\(harness.token)"
+        for event in Self.httpEvents {
+            let halo = entries(written, event).filter { $0["url"] as? String == url }
+            XCTAssertEqual(halo.count, 1, event)
+            XCTAssertEqual(halo.first?["timeout"] as? Int, 2, event)
+        }
+        XCTAssertEqual(entries(written, "PermissionRequest").first?["timeout"] as? Int, 600)
+        let start = entries(written, "SessionStart")
+        XCTAssertEqual(start.count, 1)
+        XCTAssertEqual(start.first?["type"] as? String, "command")
+        XCTAssertEqual(start.first?["async"] as? Bool, true)
+        XCTAssertTrue((start.first?["command"] as? String ?? "").contains("/s/\(harness.token)?pid=$PPID"))
+        let all = (Self.httpEvents + ["PermissionRequest", "SessionStart"]).flatMap { entries(written, $0) }
+        XCTAssertFalse(all.contains { $0["onFailure"] != nil })
+        XCTAssertTrue(entries(written, "PreToolUse").contains { $0["command"] as? String == "guard.sh" })
+        let after = await harness.provider.setupSteps()
+        XCTAssertEqual(after, [])
+    }
+
+    func test_C1_revertedHooksStepRemovesOnlyHalosEntries() async throws {
+        var setup = ProviderHarness.Setup()
+        setup.port = 47811
+        let harness = try ProviderHarness(setup) { paths in
+            try ProviderHarness.write(Self.personal, to: paths.settingsFile)
+        }
+        let listed = await harness.provider.setupSteps()
+        let step = try XCTUnwrap(listed.first)
+        try await harness.provider.apply(step)
+        try await harness.provider.apply(step)
+        XCTAssertEqual(entries(try settings(harness), "Stop").count, 1)
+        try await harness.provider.apply(step.reverted)
+        let reverted = try settings(harness)
+        XCTAssertEqual(reverted["model"] as? String, "opus")
+        let hooks = try XCTUnwrap(reverted["hooks"] as? [String: Any])
+        XCTAssertEqual(Array(hooks.keys), ["PreToolUse"])
+        XCTAssertEqual(entries(reverted, "PreToolUse").map { $0["command"] as? String }, ["guard.sh"])
+        let steps = await harness.provider.setupSteps()
+        XCTAssertEqual(steps.map(\.id), ["hooks"])
+    }
+
+    func test_C1_linkStateFollowsTheHooksThePolicyAndTheServer() async throws {
+        let harness = try ProviderHarness()
+        try await harness.start()
+        let links: () -> [StatePath] = { harness.events.compactMap { event -> StatePath? in
+            guard case .providerChanged(let link) = event.kind else { return nil }
+            return link
+        } }
+        XCTAssertEqual(links(), ["hookless"])
+        XCTAssertEqual(harness.provider.capabilities, [.start, .resume, .subagents, .cost])
+        let missing = await harness.provider.setupSteps()
+        try await harness.provider.apply(try XCTUnwrap(missing.first))
+        try await harness.waitFor("hooked") { _ in links().last == "hooked" }
+        XCTAssertFalse(harness.provider.capabilities.contains(.interrupt))
+        XCTAssertTrue(harness.provider.capabilities.isSuperset(of: [.permissions, .chat, .tasks, .notifications]))
+        let checks = await harness.provider.health()
+        XCTAssertEqual(checks.map(\.passed), [true, true, true, true])
+        try ProviderHarness.write(Self.personal, to: harness.paths.settingsFile)
+        try await harness.waitFor("hookless again") { _ in links().last == "hookless" }
+        try ProviderHarness.write(Data(#"{"allowManagedHooksOnly": true}"#.utf8), to: harness.paths.managedSettingsFile)
+        let again = await harness.provider.setupSteps()
+        try await harness.provider.apply(try XCTUnwrap(again.first))
+        let blocked = await harness.provider.health()
+        XCTAssertEqual(blocked.first { $0.name == "hook policy" }?.passed, false)
+        XCTAssertEqual(harness.provider.capabilities, [.start, .resume, .subagents, .cost])
+        await harness.stop()
+    }
+
+    func test_C1_noClaudeCodeMeansAbsent() async throws {
+        var setup = ProviderHarness.Setup()
+        setup.claudeFolder = false
+        let harness = try ProviderHarness(setup)
+        try await harness.start()
+        XCTAssertTrue(harness.events.contains { $0.kind == .providerChanged("absent") })
+        XCTAssertEqual(harness.provider.capabilities, [])
+        await harness.stop()
+    }
+
+    /// Decision 9.5: PermissionRequest carries no tool_use_id. It pairs with the newest open call of the same agent.
+    func test_C1_permissionPairsWithTheNewestOpenCallOfItsAgent() throws {
+        var mapper = HookMapper()
+        let session = "34ad9b6b-5874-4e57-9661-f3773dbdfe8e"
+        let input: [String: Any] = ["command": "touch perm-probe.txt && echo made", "description": "Create perm-probe.txt and print confirmation"]
+        _ = mapper.map(try Fixture.hook("PreToolUse").edited(["tool_input": input, "tool_use_id": "toolu_older"]), at: start)
+        _ = mapper.map(try Fixture.hook("PreToolUse").edited(["tool_input": input, "tool_use_id": "toolu_newer"]), at: start)
+        let rules: [[String: Any]] = [
+            ["type": "addDirectories", "directories": ["/Users/dev/code/lantern"], "destination": "session"],
+            ["type": "addRules", "rules": [["toolName": "Bash", "ruleContent": "touch:*"]], "behavior": "allow", "destination": "localSettings"],
+        ]
+        let request = try Fixture.hook("PermissionRequest").edited(["session_id": session, "permission_suggestions": rules])
+        let blocked = mapper.map(request, at: start).compactMap { event -> PermissionRequest? in
+            guard case .blocked(.permission(let request)) = event.kind else { return nil }
+            return request
+        }
+        XCTAssertEqual(blocked.map(\.call.id), [ToolCallID("toolu_newer")])
+        XCTAssertEqual(blocked.first?.id, PermissionID("claude-code/permission/toolu_newer"))
+        let suggestion = try XCTUnwrap(blocked.first?.suggestion)
+        XCTAssertTrue(suggestion.contains("addRules"))
+        XCTAssertFalse(suggestion.contains("addDirectories"))
+    }
+
+    /// Decision 9.4 keys a block by session and agent: the session's own hooks leave a subagent's request held.
+    func test_C1_subagentPermissionWaitsForThatSubagent() throws {
+        var mapper = HookMapper()
+        _ = mapper.map(try Fixture.hook("SubagentStart"), at: start)
+        _ = mapper.map(try Fixture.hook("PreToolUse-subagent-Bash"), at: start)
+        let request = try Fixture.hook("PermissionRequest").edited([
+            "session_id": "34ad9b6b-5874-4e57-9661-f3773dbdfe8e", "agent_id": "a19836570621268e9",
+            "tool_input": ["command": "echo from-subagent", "description": "Echo from-subagent text"],
+        ])
+        let blocked = mapper.map(request, at: start)
+        XCTAssertEqual(blocked.last?.subject, NodeID("claude-code/subagent/a19836570621268e9"))
+        XCTAssertEqual(blocked.last?.kind.name, "blocked")
+        let main = mapper.map(try Fixture.hook("PreToolUse"), at: start)
+        XCTAssertFalse(main.contains { $0.kind == .unblocked })
+        let own = mapper.map(try Fixture.hook("PreToolUse-subagent-Bash").edited(["tool_use_id": "toolu_next"]), at: start)
+        XCTAssertEqual(own.first?.kind, .unblocked)
+        XCTAssertEqual(own.first?.subject, NodeID("claude-code/subagent/a19836570621268e9"))
+    }
+
+    /// Decision 9.11: a subagent's result is a turn of the session, not a person's prompt.
+    func test_C1_subagentResultStartsATurnWithoutAPromptHash() throws {
+        var mapper = HookMapper()
+        _ = mapper.map(try Fixture.hook("SubagentStart"), at: start)
+        let result = mapper.map(try Fixture.hook("UserPromptSubmit-task-notification"), at: start)
+        guard case .turnStarted(let turn)? = result.last?.kind else { return XCTFail("no turn") }
+        XCTAssertEqual(turn.summary, "Agent \"Run echo subagent probe\" finished")
+        XCTAssertNil(turn.hash)
+        XCTAssertEqual(turn.from, NodeID("claude-code/subagent/a19836570621268e9"))
+    }
+}
