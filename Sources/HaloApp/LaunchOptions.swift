@@ -1,0 +1,32 @@
+import Foundation
+
+/// The flags of one app run. An unknown argument, such as one macOS adds, is skipped.
+///
+/// 1. `--dev`: port 47601 and the data folder Halo-dev, so it runs beside an installed Halo.
+/// 2. `--replay <file>`: FixtureProvider alone replays the log at 10x on a temporary database.
+/// 3. `--snapshot <png>`: writes the window content to the file once the World has loaded.
+/// 4. `--quit-after <seconds>`: quits that long after launch. A snapshot then waits for the quit.
+struct LaunchOptions: Equatable {
+    var dev = false
+    var replay: URL?
+    var snapshot: URL?
+    var quitAfter: Duration?
+
+    init(arguments: [String]) {
+        var rest = arguments.dropFirst()
+        while let flag = rest.popFirst() {
+            switch flag {
+            case "--dev": dev = true
+            case "--replay": replay = rest.popFirst().map(Self.file)
+            case "--snapshot": snapshot = rest.popFirst().map(Self.file)
+            case "--quit-after": quitAfter = rest.popFirst().flatMap(Double.init).map { .seconds($0) }
+            default: continue
+            }
+        }
+    }
+
+    /// A relative path counts from the folder the app was started in.
+    private static func file(_ path: String) -> URL {
+        URL(filePath: (path as NSString).expandingTildeInPath, relativeTo: .currentDirectory()).absoluteURL.standardizedFileURL
+    }
+}
