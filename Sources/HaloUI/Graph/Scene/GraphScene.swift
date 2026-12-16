@@ -1,0 +1,157 @@
+import HaloKit
+import SpriteKit
+
+/// The graph: one transparent SpriteKit scene with color fields, lines, nodes and labels.
+/// It reads a World and the layout buffer, and nothing else. When nothing moves it closes its frame gate.
+@MainActor public final class GraphScene: SKScene {
+    public let gate = FrameGate()
+    public let layout: ForceLayout
+    public var looks: any LookSource
+    public var options: GraphOptions { didSet { if options != oldValue { redraw(changed: true) } } }
+    /// The wall clock. Captions count time from it between events. Tests pass a fixed one.
+    public var wallClock: () -> Date = { Date() }
+    public internal(set) var world = World(at: .distantPast)
+    /// Patches applied, and frames drawn.
+    public private(set) var patchCount = 0
+    public internal(set) var frameCount = 0
+    public var focused: NodeID? { didSet { if focused != oldValue { redraw(changed: true) } } }
+    public internal(set) var hovered: NodeID?
+    /// A click, a hover of 400 ms, an Option click and a secondary click on a node, for the window to act on.
+    public var onSelect: ((NodeID?) -> Void)?
+    public var onHover: ((NodeID?) -> Void)?
+    public var onReference: ((NodeID) -> Void)?
+    public var onMenu: ((NodeID, NSEvent) -> Void)?
+
+    let store: TextureStore
+    let timeline = Timeline()
+    let rig = CameraRig()
+    let fields = FieldLayer()
+    let lineLayer = SKNode()
+    let nodeLayer = SKNode()
+    let labels = ProjectLabelLayer()
+    var sprites: [NodeID: NodeSprite] = [:]
+    var lines: [EdgeID: LineSprite] = [:]
+    var drawings: [NodeID: NodeDrawing] = [:]
+    var lineLooks: [EdgeID: LineLook] = [:]
+    var positions: [NodeID: CGPoint] = [:]
+    var activity = ActivityMeter()
+    var topology = LayoutTopology()
+    var orbits: [NodeID: NodeID] = [:]
+    var layoutVersion = -1
+    var awaitingLayout = false
+    var receivedAt = Date()
+    var animating: [NodeSprite] = []
+    var followed: NodeID?
+    var gesture = Gesture.none
+    var refreshTimer: Timer?
+
+    public init(size: CGSize, looks: any LookSource, layout: ForceLayout = ForceLayout(), scale: CGFloat = 2) {
+        self.looks = looks
+        self.layout = layout
+        options = GraphOptions()
+        store = TextureStore(scale: scale)
+        super.init(size: size)
+        backgroundColor = .clear
+        scaleMode = .fill
+        anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        fields.zPosition = -100
+        lineLayer.zPosition = -10
+        labels.zPosition = 20
+        for layer in [fields, lineLayer, nodeLayer, labels, rig.node] { addChild(layer) }
+        camera = rig.node
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// Pixels per point of the textures. The view sets it to its screen's scale.
+    public var textureScale: CGFloat {
+        get { store.scale }
+        set {
+            guard newValue != store.scale else { return }
+            store.scale = newValue
+            rebuildSprites()
+        }
+    }
+
+    // MARK: - The World
+
+    /// Shows a whole World, such as the first one from the hub.
+    public func show(_ next: World) {
+        let previous = world
+        world = next
+        receivedAt = wallClock()
+        redraw(changed: true, previous: previous)
+    }
+
+    /// Applies one patch from the hub.
+    public func apply(_ patch: WorldPatch) {
+        for id in patch.touchedNodes { activity.record(id, at: patch.at) }
+        patchCount += 1
+        show(world.applying(patch))
+    }
+
+    /// Counts recent events into the activity bars, such as the last 70 s of history at launch.
+    public func record(_ events: [Event]) {
+        activity.record(events)
+        redraw(changed: false)
+    }
+
+    /// The display time: World.at plus the wall time since it arrived.
+    var now: Date { world.at.addingTimeInterval(max(0, wallClock().timeIntervalSince(receivedAt))) }
+
+    func context() -> DrawingContext {
+        var context = DrawingContext(world: world, now: now)
+        context.options = options
+        context.zoom = rig.pose.zoom
+        context.hovered = hovered
+        context.focused = focused
+        context.labelledBranches = Set(projectLabels().filter { $0.lines.count > 1 }.map(\.project))
+        activity.prune(before: context.now)
+        for node in world.nodes.values where node.kind == .session || node.kind == .teammate {
+            context.activity[node.id] = activity.bars(node.id, now: context.now)
+        }
+        return context
+    }
+
+    func projectLabels() -> [ProjectLabelLayer.Label] {
+        let sessions = world.nodes.values.filter { $0.kind == .session || $0.kind == .teammate }
+        return ProjectLabelLayer.labels(world, sessions: sessions)
+    }
+
+    /// Rebuilds every drawing from the World. Opens the gate when anything changed.
+    func redraw(changed: Bool, previous: World? = nil) {
+        let context = context()
+        var next: [NodeID: NodeDrawing] = [:]
+        for node in world.nodes.values { next[node.id] = NodeDrawing.make(node, looks.look(of: node), in: context) }
+        let nodesChanged = next != drawings
+        syncNodes(next)
+        syncLines(context, previous: previous)
+        syncLayers(context)
+        syncLayout()
+        if changed || nodesChanged { open() }
+    }
+
+    func open() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+        gate.set(open: true)
+    }
+
+    // MARK: - Reading
+
+    /// What a node draws now, or nil when it is not on the graph.
+    public func drawing(of id: NodeID) -> NodeDrawing? { drawings[id] }
+    /// What a line draws now.
+    public func line(of id: EdgeID) -> LineDrawing? { lines[id]?.drawing }
+    /// The swell of a line now: its position along the line and its gain, or nil when none runs.
+    public func swell(of id: EdgeID) -> (position: Double, gain: Double)? {
+        guard let swell = lines[id]?.swell, swell.gain > 0 else { return nil }
+        return swell
+    }
+    /// Where a node is in the scene.
+    public func position(of id: NodeID) -> CGPoint? { positions[id] }
+    /// The camera.
+    public var pose: CameraPose { rig.pose }
+    /// How many color fields draw.
+    public var fieldCount: Int { fields.count }
+}

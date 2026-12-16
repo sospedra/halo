@@ -1,0 +1,196 @@
+import HaloKit
+import SpriteKit
+
+/// The sprites of one node: glow, body, state dot, name, captions and badge.
+@MainActor final class NodeSprite: SKNode {
+    let id: NodeID
+    private(set) var drawing: NodeDrawing?
+    private let glow = SKSpriteNode()
+    private let softDot = SKSpriteNode()
+    private let body = SKSpriteNode()
+    private let dot = SKSpriteNode()
+    private let label = SKSpriteNode()
+    private let captions = SKNode()
+    private let badge = SKSpriteNode()
+    private var bars: [SKSpriteNode] = []
+    /// Extra glow while a delivered message arrives, 0...1.
+    var arrival = 0.0 { didSet { updateGlow(breath: 1) } }
+    /// Captions keep their on-screen size below zoom 1.
+    var captionScale: CGFloat = 1 { didSet { captions.setScale(captionScale) } }
+
+    init(id: NodeID) {
+        self.id = id
+        super.init()
+        for (sprite, depth) in [(glow, -2.0), (softDot, 0.5), (body, 0), (dot, 1), (label, 2), (badge, 3)] {
+            sprite.zPosition = depth
+            addChild(sprite)
+        }
+        captions.zPosition = 10
+        addChild(captions)
+        glow.colorBlendFactor = 1
+        softDot.alpha = 0.85
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func show(_ next: NodeDrawing, store: TextureStore) {
+        guard next != drawing else { return }
+        drawing = next
+        showBody(next, store)
+        showGlow(next, store)
+        showDot(next, store)
+        showName(next, store)
+        showCaptions(next, store)
+        showBadge(next, store)
+        showBars(next, store)
+    }
+
+    private func set(_ sprite: SKSpriteNode, _ sized: Sized?) {
+        sprite.isHidden = sized == nil
+        guard let sized else { return }
+        sprite.texture = sized.texture
+        sprite.size = sized.size
+    }
+
+    private func showBody(_ drawing: NodeDrawing, _ store: TextureStore) {
+        switch drawing.shape {
+        case .session, .sleeping, .dormant:
+            set(body, store.sessionBody(drawing))
+            body.alpha = 1
+        default:
+            set(body, store.shape(drawing))
+            body.alpha = drawing.bodyOpacity
+        }
+    }
+
+    private func showGlow(_ drawing: NodeDrawing, _ store: TextureStore) {
+        guard drawing.glow > 0, let tones = drawing.tones else {
+            glow.isHidden = true
+            return
+        }
+        let isSession = drawing.shape == .session || drawing.shape == .sleeping
+        let geometry = SessionGeometry(ringRadius: drawing.radius)
+        let radius = isSession ? geometry.glowRadius : drawing.radius * 1.2
+        set(glow, store.glow(radius: radius, blur: isSession ? geometry.glowBlur : SessionGeometry(ringRadius: 12).glowBlur))
+        glow.color = tones.light.mix(tones.deep, ShapeMetrics.glowMix).nsColor
+        updateGlow(breath: 1)
+    }
+
+    /// Sets the glow opacity. `breath` scales it while the needs-you glow breathes.
+    func updateGlow(breath: Double) {
+        guard let drawing else { return }
+        glow.alpha = CGFloat(min(1, drawing.glow * breath + arrival * (1 - drawing.glow)))
+    }
+
+    private func showDot(_ drawing: NodeDrawing, _ store: TextureStore) {
+        guard let style = drawing.dot, drawing.shape == .session || drawing.shape == .sleeping else {
+            dot.isHidden = true
+            softDot.isHidden = true
+            return
+        }
+        let geometry = SessionGeometry(ringRadius: drawing.radius)
+        let radius = geometry.dotRadius * style.scale
+        let seat = polar(geometry.ringRadius, SessionGeometry.gapCenter)
+        dot.position = seat
+        softDot.position = seat
+        set(dot, style == .working ? store.spectrum(radius: radius) : store.dot(radius: radius, tone: Self.tone(style)))
+        softDot.isHidden = style != .working
+        if style == .working { set(softDot, store.softSpectrum(radius: geometry.dotRadius * DotStyle.workingHalo)) }
+    }
+
+    static func tone(_ style: DotStyle) -> Tone {
+        switch style {
+        case .working: Tokens.State.working[1]
+        case .needsYou: Tokens.State.needsYou
+        case .error: Tokens.State.error
+        case .idle: Tokens.State.idle
+        }
+    }
+
+    private func showName(_ drawing: NodeDrawing, _ store: TextureStore) {
+        guard let line = drawing.name else {
+            label.isHidden = true
+            return
+        }
+        if let radius = drawing.nameRadius {
+            set(label, store.curvedName(line, radius: radius))
+            label.position = .zero
+        } else {
+            set(label, store.caption(line))
+            label.position = CGPoint(x: 0, y: -(drawing.radius + NodeSprite.gap + label.size.height / 2))
+        }
+    }
+
+    static let gap = CGFloat(ShapeMetrics.textGap)
+
+    /// Where the first caption line starts, under the name or under the shape.
+    private func captionTop(_ drawing: NodeDrawing) -> CGFloat {
+        if let radius = drawing.nameRadius, let line = drawing.name { return -(CGFloat(radius) + line.style.size * 0.3 + NodeSprite.gap) }
+        if drawing.name != nil { return label.position.y - label.size.height / 2 - TypeScale.captionLeading }
+        return -(CGFloat(drawing.radius) + NodeSprite.gap)
+    }
+
+    private func showCaptions(_ drawing: NodeDrawing, _ store: TextureStore) {
+        captions.removeAllChildren()
+        var top: CGFloat = 0
+        for line in drawing.captions {
+            guard let sized = store.caption(line) else { continue }
+            let sprite = SKSpriteNode(texture: sized.texture, size: sized.size)
+            sprite.position = CGPoint(x: 0, y: top - sized.size.height / 2)
+            captions.addChild(sprite)
+            top -= sized.size.height - 2 + TypeScale.captionLeading
+        }
+        captions.position = CGPoint(x: 0, y: captionTop(drawing))
+    }
+
+    private func showBadge(_ drawing: NodeDrawing, _ store: TextureStore) {
+        badge.isHidden = !drawing.badge
+        guard drawing.badge else { return }
+        set(badge, store.badge())
+        badge.position = CGPoint(x: drawing.radius, y: drawing.radius)
+    }
+
+    /// Three bars inside a process. They move while it runs.
+    private func showBars(_ drawing: NodeDrawing, _ store: TextureStore) {
+        let wanted = drawing.shape == .process ? 3 : 0
+        while bars.count < wanted {
+            let bar = SKSpriteNode(texture: store.plain(), color: Tokens.Node.mark.nsColor, size: .zero)
+            bar.colorBlendFactor = 1
+            bar.zPosition = 1
+            bar.anchorPoint = CGPoint(x: 0.5, y: 0)
+            bars.append(bar)
+            addChild(bar)
+        }
+        while bars.count > wanted { bars.removeLast().removeFromParent() }
+        placeBars(phase: 0)
+    }
+
+    private func placeBars(phase: Double) {
+        guard let drawing else { return }
+        let side = drawing.radius * 2
+        let width = max(1.3, side * 0.1)
+        let base = [0.45, 0.8, 0.6]
+        for (index, bar) in bars.enumerated() {
+            let wave = drawing.animates ? 0.25 * sin(phase + Double(index) * 2.1) : 0
+            bar.size = CGSize(width: width, height: side * 0.5 * (base[index] + wave))
+            bar.position = CGPoint(x: (Double(index) - 1) * width * 1.8, y: -side * 0.25)
+        }
+    }
+
+    /// The continuous motion of this frame: the spectrum turns, the needs-you glow breathes, process bars run.
+    func tick(_ time: TimeInterval) {
+        guard let drawing, drawing.animates else { return }
+        let turn = -2 * Double.pi * time / Motion.spectrumTurn
+        dot.zRotation = turn
+        softDot.zRotation = turn
+        if drawing.dot == .needsYou { updateGlow(breath: Self.breath(time) / DotStyle.needsYou.glowOpacity) }
+        if drawing.shape == .process { placeBars(phase: time * 6) }
+    }
+
+    /// The needs-you glow: between 0.24 and 0.40 every 2.4 s.
+    static func breath(_ time: TimeInterval) -> Double {
+        let range = Motion.breathRange
+        let wave = 0.5 - 0.5 * cos(2 * .pi * time / Motion.breathPeriod)
+        return range.lowerBound + (range.upperBound - range.lowerBound) * wave
+    }
+}

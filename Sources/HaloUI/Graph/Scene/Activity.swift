@@ -1,0 +1,37 @@
+import Foundation
+import HaloKit
+
+/// Counts events per node in 10 s buckets, for the seven activity bars of a session.
+struct ActivityMeter {
+    private var times: [NodeID: [Date]] = [:]
+    static let window = SessionGeometry.barSeconds * Double(SessionGeometry.barCount)
+
+    mutating func record(_ id: NodeID, at time: Date) {
+        times[id, default: []].append(time)
+    }
+
+    mutating func record(_ events: [Event]) {
+        for event in events { record(event.subject, at: event.at) }
+    }
+
+    /// Drops what is older than the seven bars.
+    mutating func prune(before now: Date) {
+        let cutoff = now.addingTimeInterval(-Self.window)
+        times = times.compactMapValues { list in
+            let kept = list.filter { $0 > cutoff }
+            return kept.isEmpty ? nil : kept
+        }
+    }
+
+    /// Seven values in 0...1, oldest first, newest on the right, scaled to the busiest bucket.
+    func bars(_ id: NodeID, now: Date) -> [Double] {
+        var counts = [Double](repeating: 0, count: SessionGeometry.barCount)
+        for time in times[id] ?? [] {
+            let age = now.timeIntervalSince(time)
+            guard age >= 0, age < Self.window else { continue }
+            counts[SessionGeometry.barCount - 1 - Int(age / SessionGeometry.barSeconds)] += 1
+        }
+        let busiest = counts.max() ?? 0
+        return busiest > 0 ? counts.map { $0 / busiest } : counts
+    }
+}
