@@ -1,5 +1,7 @@
+import AppKit
 import HaloKit
 import HaloUI
+import SwiftUI
 import XCTest
 
 /// The force layout, the orbit, pinning and the camera.
@@ -143,5 +145,158 @@ import XCTest
         let center = try XCTUnwrap(scene.position(of: subagent.id))
         XCTAssertEqual(scene.node(at: CGPoint(x: center.x + 13.5, y: center.y)), subagent.id)
         XCTAssertNil(scene.node(at: CGPoint(x: center.x + 14.5, y: center.y)))
+    }
+
+    // MARK: - Labels and clusters
+
+    func test_busyWorldHasNoOverlappingLabels() throws {
+        let world = try Scenes.world("busy")
+        let (scene, _) = try Scenes.fitted(world, events: try Scenes.recentEvents(before: world.at))
+        let marks = scene.marks()
+        XCTAssertTrue(marks.contains { $0.kind == .captions }, "the fitted busy world shows captions")
+        XCTAssertEqual(Set(marks.compactMap(\.project)).count, 4, "one label per project")
+        XCTAssertEqual(Self.overlaps(marks, world), [])
+    }
+
+    func test_crowdedWorldStaysReadable() throws {
+        let world = try Scenes.world(file: "3e/crowded.json")
+        let (scene, _) = try Scenes.fitted(world)
+        let marks = scene.marks()
+        XCTAssertEqual(Self.overlaps(marks, world), [])
+        let projects = Set(world.nodes.values.map(\.project))
+        XCTAssertEqual(projects.count, 12)
+        let boxes = try projects.map { project in (project, try XCTUnwrap(Self.box(of: project, marks, world))) }
+        for (index, a) in boxes.enumerated() {
+            for b in boxes[(index + 1)...] {
+                XCTAssertFalse(a.1.intersects(b.1), "\(a.0.raw) and \(b.0.raw) share space")
+            }
+        }
+        for project in projects { try assertCompact(project, scene, world, marks) }
+        print("CROWDED zoom=\(scene.pose.zoom)")
+        XCTAssertGreaterThanOrEqual(scene.pose.zoom, 0.4, "the fit shows names at a readable size")
+    }
+
+    /// Cards beside auth-statechart, which asks, and beside sessions in other parts of the sky. Each card keeps clear
+    /// of every node and every piece of text, of the other cards, and of the toolbar and usage capsule.
+    /// A card beside web-perf, in the busiest corner, finds no clear spot: it still covers neither its own node
+    /// nor another card, and it leaves the card of auth-statechart clear.
+    func test_cardsAvoidNodesAndEachOther() throws {
+        let world = try Scenes.world("busy")
+        let (scene, _) = try Scenes.fitted(world, events: try Scenes.recentEvents(before: world.at))
+        let board = AskBoard(looks: TestLooks(), world: world)
+        let row = try XCTUnwrap(board.requests.first)
+        XCTAssertEqual(world.nodes[row.node]?.name, "auth-statechart")
+        let size = NSHostingView(rootView: NodeCard(row: row, now: world.at, actions: AskActions(send: { _ in })).fixedSize()).fittingSize
+        XCTAssertGreaterThan(size.height, 100)
+        let view = ViewSpace(scene: scene)
+        let marks = scene.marks().map { (mark: $0, frame: view.rect($0.frame)) }
+        let room = CardPlacement.room(in: CGRect(origin: .zero, size: scene.size))
+        let apart = try cards(["auth-statechart", "halo-core", "wishlist-sync"], size, view, marks.map(\.frame), room, world)
+        for card in apart {
+            XCTAssertFalse(marks.contains { $0.frame.insetBy(dx: 0.5, dy: 0.5).intersects(card.frame) }, "the card of \(card.name) covers the graph")
+        }
+        let crowded = try cards(["auth-statechart", "web-perf"], size, view, marks.map(\.frame), room, world)
+        XCTAssertFalse(marks.contains { $0.frame.insetBy(dx: 0.5, dy: 0.5).intersects(crowded[0].frame) }, "the asking card stays clear")
+        for card in crowded {
+            let own = marks.filter { $0.mark.node == card.node }
+            XCTAssertFalse(own.contains { $0.frame.intersects(card.frame) }, "the card of \(card.name) covers its own node")
+        }
+    }
+
+    /// Places cards beside the named sessions, and checks what every placement keeps: the room, no other card, a spot beside its node.
+    private func cards(
+        _ names: [String], _ size: CGSize, _ view: ViewSpace, _ obstacles: [CGRect], _ room: CGRect, _ world: World
+    ) throws -> [(name: String, node: NodeID, frame: CGRect)] {
+        let requests = try names.map { name in
+            let node = try XCTUnwrap(world.nodes.values.first { $0.name == name })
+            return CardPlacement.Request(node: node.id, anchor: try view.anchor(node.id), size: size)
+        }
+        let frames = CardPlacement.place(requests, avoiding: obstacles, in: room).map(\.frame)
+        for (index, frame) in frames.enumerated() {
+            XCTAssertTrue(room.contains(frame), "the card of \(names[index]) stays clear of the chrome")
+            for other in frames[(index + 1)...] { XCTAssertFalse(frame.intersects(other), "the card of \(names[index]) covers another card") }
+            let anchor = requests[index].anchor
+            let gap = max(frame.minX - anchor.center.x, anchor.center.x - frame.maxX, frame.minY - anchor.center.y, anchor.center.y - frame.maxY)
+            XCTAssertLessThanOrEqual(gap, anchor.radius + Metrics.Card.nodeGap + 6 * 32, "the card of \(names[index]) sits beside its node")
+        }
+        return zip(names, zip(requests, frames)).map { ($0, $1.0.node, $1.1) }
+    }
+
+    /// A project's sessions sit nearer their own centroid than any other's, its label sits right over them,
+    /// and its dormant sessions sit further out than its live ones.
+    private func assertCompact(_ project: ProjectID, _ scene: GraphScene, _ world: World, _ marks: [GraphMark]) throws {
+        let sessions = world.nodes.values.filter { $0.kind == .session && $0.project == project }
+        let points = try sessions.map { try XCTUnwrap(scene.position(of: $0.id)) }
+        let center = Self.centroid(points)
+        for (session, point) in zip(sessions, points) {
+            let own = hypot(point.x - center.x, point.y - center.y)
+            for other in Set(world.nodes.values.map(\.project)).subtracting([project]) {
+                let theirs = Self.centroid(try world.nodes.values.filter { $0.kind == .session && $0.project == other }.map { try XCTUnwrap(scene.position(of: $0.id)) })
+                XCTAssertLessThan(own, hypot(point.x - theirs.x, point.y - theirs.y), "\(session.name) strays from \(project.raw)")
+            }
+        }
+        let label = try XCTUnwrap(marks.first { $0.project == project }).frame
+        let tops = marks.filter { mark in mark.kind == .shape && sessions.contains { $0.id == mark.node } }.map(\.frame)
+        let top = try XCTUnwrap(tops.map(\.maxY).max())
+        XCTAssertTrue((0...20).contains(label.minY - top), "the label of \(project.raw) sits right over its sessions")
+        let span = try XCTUnwrap(tops.map(\.minX).min())...XCTUnwrap(tops.map(\.maxX).max())
+        XCTAssertTrue(span.contains(label.midX), "the label of \(project.raw) is centered on its sessions")
+        let live = zip(sessions, points).filter { $0.0.state != "dormant" }.map { hypot($0.1.x - center.x, $0.1.y - center.y) }
+        let dormant = zip(sessions, points).filter { $0.0.state == "dormant" }.map { hypot($0.1.x - center.x, $0.1.y - center.y) }
+        guard !live.isEmpty, !dormant.isEmpty else { return }
+        XCTAssertLessThan(live.reduce(0, +) / Double(live.count), dormant.reduce(0, +) / Double(dormant.count), "\(project.raw) keeps dormant sessions at its edge")
+    }
+
+    /// Every pair of marks of two different owners whose frames meet, by name.
+    static func overlaps(_ marks: [GraphMark], _ world: World) -> [String] {
+        var found: [String] = []
+        for (index, a) in marks.enumerated() {
+            for b in marks[(index + 1)...] where owner(a) != owner(b) {
+                guard a.frame.insetBy(dx: 0.5, dy: 0.5).intersects(b.frame.insetBy(dx: 0.5, dy: 0.5)) else { continue }
+                found.append("\(describe(a, world)) and \(describe(b, world))")
+            }
+        }
+        return found.sorted()
+    }
+
+    static func owner(_ mark: GraphMark) -> String { mark.node?.raw ?? "project " + (mark.project?.raw ?? "") }
+
+    static func describe(_ mark: GraphMark, _ world: World) -> String {
+        let name = mark.node.flatMap { world.nodes[$0]?.name } ?? mark.project?.raw ?? "?"
+        return "\(name) \(mark.kind)"
+    }
+
+    /// The box of everything a project draws: its nodes, their text and its label.
+    static func box(of project: ProjectID, _ marks: [GraphMark], _ world: World) -> CGRect? {
+        let mine = marks.filter { mark in mark.project == project || mark.node.flatMap { world.nodes[$0]?.project } == project }
+        guard let first = mine.first?.frame else { return nil }
+        return mine.dropFirst().reduce(first) { $0.union($1.frame) }
+    }
+
+    static func centroid(_ points: [CGPoint]) -> CGPoint {
+        let count = CGFloat(max(points.count, 1))
+        return CGPoint(x: points.map(\.x).reduce(0, +) / count, y: points.map(\.y).reduce(0, +) / count)
+    }
+}
+
+/// The space of the view that shows a scene, with the origin at the top left, as the card layer sees it.
+@MainActor struct ViewSpace {
+    let scene: GraphScene
+
+    func point(_ point: CGPoint) -> CGPoint {
+        let pose = scene.pose
+        return CGPoint(x: (point.x - pose.center.x) * pose.zoom + scene.size.width / 2, y: scene.size.height / 2 - (point.y - pose.center.y) * pose.zoom)
+    }
+
+    func rect(_ rect: CGRect) -> CGRect {
+        let a = point(CGPoint(x: rect.minX, y: rect.maxY))
+        return CGRect(x: a.x, y: a.y, width: rect.width * scene.pose.zoom, height: rect.height * scene.pose.zoom)
+    }
+
+    /// A node's center and hit radius, as GraphAnchors gives them.
+    func anchor(_ id: NodeID) throws -> NodeAnchor {
+        let center = point(try XCTUnwrap(scene.position(of: id)))
+        let ring = CGFloat(try XCTUnwrap(scene.drawing(of: id)).radius)
+        return NodeAnchor(center: center, radius: max(ring * scene.pose.zoom, Metrics.hitArea / 2))
     }
 }

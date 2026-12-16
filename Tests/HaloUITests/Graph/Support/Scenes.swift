@@ -19,6 +19,31 @@ import HaloUI
         return events.filter { $0.at <= moment && moment.timeIntervalSince($0.at) < 70 }
     }
 
+    static func world(file: String) throws -> World {
+        let data = try Data(contentsOf: Checkout.fixtures.appending(path: file))
+        return try HaloJSON.decoder().decode(World.self, from: data)
+    }
+
+    /// A scene that settled, fitted the window, and settled again at the fitted zoom, as the window shows it
+    /// once the stream is quiet. Fitting changes the caption scale, so the layout makes room twice.
+    static func fitted(_ world: World, events: [Event] = []) throws -> (GraphScene, Headless) {
+        let scene = scene(world)
+        scene.record(events)
+        guard let headless = Headless(scene: scene) else { throw CocoaError(.featureUnsupported) }
+        var time = 0.0
+        for _ in 0..<3 {
+            scene.layout.settle()
+            headless.frame(at: time)
+            scene.fit(animated: false)
+            time += 1
+            headless.frame(at: time)
+            time += 1
+        }
+        scene.layout.settle()
+        headless.frame(at: time)
+        return (scene, headless)
+    }
+
     /// A scene on a World, with a wall clock that stands still, so captions read World.at.
     static func scene(_ world: World, options: GraphOptions = GraphOptions(), background: Bool = false) -> GraphScene {
         let scene = GraphScene(size: board, looks: ChartLooks(), layout: ForceLayout(runsInBackground: background))
