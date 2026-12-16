@@ -88,25 +88,69 @@ final class ProviderHarness: @unchecked Sendable {
     private var seen: [Event] = []
     private var consumer: Task<Void, Never>?
 
-    init(port: UInt16 = 0, roster: @escaping @Sendable (URL) async -> Data? = { _ in nil },
-         prepare: (URL) throws -> Void = { _ in }) throws {
-        folder = FileManager.default.temporaryDirectory.appending(path: "halo-1c-\(UUID().uuidString)")
+    /// The options a harness runs with.
+    struct Setup {
+        var port: UInt16 = 0
+        var roster: @Sendable (URL) async -> Data? = { _ in nil }
+        var now: @Sendable () -> Date = Date.init
+        var folder: URL?               // reuse the folders of an earlier harness
+        var claudeFolder = true        // create ~/.claude
+        var binary = false             // create an executable claude command, never run: the roster is injected
+        var offsets = false            // keep transcript offsets in a file
+    }
+
+    init(_ setup: Setup = Setup(), prepare: (ClaudePaths) throws -> Void = { _ in }) throws {
+        folder = setup.folder ?? FileManager.default.temporaryDirectory.appending(path: "halo-1c-\(UUID().uuidString)")
         let claude = folder.appending(path: ".claude")
-        try FileManager.default.createDirectory(at: claude.appending(path: "projects"), withIntermediateDirectories: true)
-        try prepare(folder)
         paths = ClaudePaths(
             claudeFolder: claude, settingsFile: claude.appending(path: "settings.json"),
             managedSettingsFile: folder.appending(path: "managed-settings.json"),
             projectsFolders: [claude.appending(path: "projects")], sessionsFolder: claude.appending(path: "sessions"),
             socketFolders: [folder.appending(path: "socks")], rosterFile: claude.appending(path: "daemon/roster.json"),
-            binaries: [folder.appending(path: "bin/claude")]
+            binaries: [folder.appending(path: "bin/claude")],
+            offsetsFile: setup.offsets ? folder.appending(path: "offsets.json") : nil
         )
-        provider = ClaudeCodeProvider(options: ClaudeCodeOptions(paths: paths, port: port, token: token, roster: roster))
+        try Self.make(paths, setup)
+        try prepare(paths)
+        let options = ClaudeCodeOptions(paths: paths, port: setup.port, token: token, now: setup.now, roster: setup.roster)
+        provider = ClaudeCodeProvider(options: options)
+    }
+
+    private static func make(_ paths: ClaudePaths, _ setup: Setup) throws {
+        let manager = FileManager.default
+        if setup.claudeFolder {
+            try manager.createDirectory(at: paths.projectsFolders[0], withIntermediateDirectories: true)
+            try manager.createDirectory(at: paths.sessionsFolder, withIntermediateDirectories: true)
+        }
+        guard setup.binary else { return }
+        try manager.createDirectory(at: paths.binaries[0].deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\nexit 1\n".utf8).write(to: paths.binaries[0])
+        try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: paths.binaries[0].path)
+    }
+
+    /// A transcript file of a session in the folder of a project.
+    func transcript(_ session: String, project: String = "-Users-dev-code-lantern") -> URL {
+        paths.projectsFolders[0].appending(path: "\(project)/\(session).jsonl")
+    }
+
+    static func write(_ data: Data, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url)
+    }
+
+    static func append(_ data: Data, to url: URL) throws {
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: data)
+        try handle.close()
     }
 
     deinit {
+        guard keepFolder == false else { return }
         try? FileManager.default.removeItem(at: folder)
     }
+
+    var keepFolder = false
 
     var events: [Event] { lock.withLock { seen } }
 
