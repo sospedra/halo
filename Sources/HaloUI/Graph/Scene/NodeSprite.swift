@@ -119,30 +119,35 @@ import SpriteKit
             label.position = .zero
         } else {
             set(label, store.caption(line))
-            label.position = CGPoint(x: 0, y: -(drawing.radius + NodeSprite.gap + label.size.height / 2))
+            label.position = CGPoint(x: 0, y: NodeText.nameCenter(drawing, height: label.size.height))
         }
     }
 
-    static let gap = CGFloat(ShapeMetrics.textGap)
+    static let gap = NodeText.gap
 
     /// Where the first caption line starts, under the name or under the shape.
     private func captionTop(_ drawing: NodeDrawing) -> CGFloat {
-        if let radius = drawing.nameRadius, let line = drawing.name { return -(CGFloat(radius) + line.style.size * 0.3 + NodeSprite.gap) }
-        if drawing.name != nil { return label.position.y - label.size.height / 2 - TypeScale.captionLeading }
-        return -(CGFloat(drawing.radius) + NodeSprite.gap)
+        let straight = drawing.nameRadius == nil && !label.isHidden
+        return NodeText.captionTop(drawing, nameHeight: straight ? label.size.height : nil)
     }
 
     private func showCaptions(_ drawing: NodeDrawing, _ store: TextureStore) {
         captions.removeAllChildren()
-        var top: CGFloat = 0
-        for line in drawing.captions {
-            guard let sized = store.caption(line) else { continue }
-            let sprite = SKSpriteNode(texture: sized.texture, size: sized.size)
-            sprite.position = CGPoint(x: 0, y: top - sized.size.height / 2)
+        let sized = drawing.captions.compactMap { store.caption($0) }
+        let centers = NodeText.lines(sized.map(\.size.height)).centers
+        for (line, center) in zip(sized, centers) {
+            let sprite = SKSpriteNode(texture: line.texture, size: line.size)
+            sprite.position = CGPoint(x: 0, y: center)
             captions.addChild(sprite)
-            top -= sized.size.height - 2 + TypeScale.captionLeading
         }
         captions.position = CGPoint(x: 0, y: captionTop(drawing))
+    }
+
+    /// The frames of the straight name and of the caption block, in the sprite's own space, as they draw now.
+    var textFrames: (name: CGRect?, captions: CGRect?) {
+        let name = label.isHidden || drawing?.nameRadius != nil ? nil : label.frame
+        let block = captions.children.isEmpty ? nil : captions.calculateAccumulatedFrame()
+        return (name, block)
     }
 
     private func showBadge(_ drawing: NodeDrawing, _ store: TextureStore) {

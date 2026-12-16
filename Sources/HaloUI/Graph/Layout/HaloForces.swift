@@ -26,22 +26,33 @@ struct KineticBuffers {
     }
 }
 
-/// Sessions repel each other with a many-body force of strength -400, as in d3: on velocity, falling with distance.
-/// The sessions of one project pull toward their centroid. The whole graph pulls weakly toward the origin.
-/// Grape's own many-body force divides by each node's mass and moves positions, so it keeps the light,
-/// even repulsion among all nodes, and this force carries the strong one between sessions.
+/// One session as the cluster force sees it: its node, its project's group, and whether it is dormant.
+struct ClusterMember {
+    let index: Int
+    let group: Int
+    let resting: Bool
+
+    /// A dormant session feels a share of the pull and carries a share of the charge.
+    var pull: Double { resting ? LayoutTuning.restingPull : 1 }
+    var charge: Double { resting ? LayoutTuning.restingCharge : 1 }
+}
+
+/// Sessions repel each other with a many-body force of strength -400, as in d3: on velocity, falling with distance,
+/// up to a range, as d3's distanceMax. Dormant sessions carry a share of the charge. Sessions of different projects repel at a share of it: the overlap resolver keeps projects apart by their boxes,
+/// so far charge only spreads them. The sessions of one project pull toward their centroid, dormant ones less,
+/// and the whole graph pulls weakly toward the origin. Grape's own many-body force divides by each node's mass
+/// and moves positions, so it keeps the light, even repulsion among all nodes, and this force carries the strong one.
 struct ClusterForce: ForceProtocol {
     typealias Vector = SIMD2<Double>
 
-    /// The indices of the sessions of each project.
-    let groups: [[Int]]
-    /// The indices of every session.
-    var sessions: [Int] { groups.flatMap { $0 } }
+    let members: [ClusterMember]
+    let groups: Int
     let pull: Double
     let gravity: Double
     private var buffers: KineticBuffers?
 
-    init(groups: [[Int]], pull: Double, gravity: Double) {
+    init(members: [ClusterMember], groups: Int, pull: Double, gravity: Double) {
+        self.members = members
         self.groups = groups
         self.pull = pull
         self.gravity = gravity
@@ -50,72 +61,59 @@ struct ClusterForce: ForceProtocol {
     func apply(to kinetics: inout Kinetics2D) {
         guard let buffers else { return }
         let alpha = kinetics.alpha
-        repel(sessions, buffers, alpha)
-        for group in groups where !group.isEmpty {
-            pullTogether(group, buffers, alpha)
-        }
+        repel(buffers, alpha)
+        pullTogether(buffers, alpha)
     }
 
-    private func repel(_ members: [Int], _ buffers: KineticBuffers, _ alpha: Double) {
+    private func repel(_ buffers: KineticBuffers, _ alpha: Double) {
         let strength = LayoutMetrics.sessionCharge * alpha
+        let range = LayoutTuning.chargeRange * LayoutTuning.chargeRange
         for (offset, a) in members.enumerated() {
             for b in members[(offset + 1)...] {
-                let delta = buffers.position[b] - buffers.position[a]
+                let delta = buffers.position[b.index] - buffers.position[a.index]
                 let squared = max((delta * delta).sum(), 1)
-                let push = delta * (strength / squared)
-                buffers.velocity[b] -= push
-                buffers.velocity[a] += push
+                guard squared < range else { continue }
+                let share = (a.group == b.group ? 1 : LayoutTuning.crossProjectCharge) * a.charge * b.charge
+                let push = delta * (strength * share / squared)
+                buffers.velocity[b.index] -= push
+                buffers.velocity[a.index] += push
             }
         }
     }
 
-    private func pullTogether(_ group: [Int], _ buffers: KineticBuffers, _ alpha: Double) {
-        var centroid = Vector.zero
-        for index in group { centroid += buffers.position[index] }
-        centroid /= Double(group.count)
-        for index in group {
-            let position = buffers.position[index]
-            let toCenter = Vector(-position.x, -position.y * LayoutMetrics.aspect)
-            buffers.velocity[index] += (centroid - position) * pull * alpha + toCenter * gravity * alpha
+    /// A live session pulls toward the centroid of its project, a dormant one toward the live core, so the dormant
+    /// ones ring the live ones. The gravity moves a whole project toward the origin by its centroid,
+    /// so it never leans a cluster's dormant sessions to the side that faces the middle.
+    private func pullTogether(_ buffers: KineticBuffers, _ alpha: Double) {
+        let centers = centroids(buffers)
+        for member in members {
+            let position = buffers.position[member.index]
+            let whole = centers.all[member.group]
+            let toCenter = Vector(-whole.x, -whole.y * LayoutMetrics.aspect)
+            let target = member.resting ? centers.core[member.group] : whole
+            let toGroup = (target - position) * pull * member.pull
+            buffers.velocity[member.index] += (toGroup + toCenter * gravity) * alpha
         }
     }
 
-    mutating func bindKinetics(_ kinetics: Kinetics2D) { buffers = KineticBuffers(kinetics) }
-    func dispose() {}
-}
-
-/// The text under a session, and the nodes that keep out of it.
-struct CaptionBlock {
-    let owner: Int
-    let box: CGRect
-    let others: [(index: Int, radius: Double)]
-}
-
-/// Keeps nodes out of the captions under each session, so the collide force at R + 28 can stay as the spec gives it.
-/// A node inside a caption box moves sideways, toward the nearer edge.
-struct CaptionForce: ForceProtocol {
-    typealias Vector = SIMD2<Double>
-
-    let blocks: [CaptionBlock]
-    private var buffers: KineticBuffers?
-
-    init(blocks: [CaptionBlock]) { self.blocks = blocks }
-
-    func apply(to kinetics: inout Kinetics2D) {
-        guard let buffers else { return }
-        for block in blocks { clear(block, buffers) }
-    }
-
-    private func clear(_ block: CaptionBlock, _ buffers: KineticBuffers) {
-        let center = buffers.position[block.owner]
-        for other in block.others {
-            let offset = buffers.position[other.index] - center
-            let inside = offset.y < block.box.maxY + other.radius && offset.y > block.box.minY - other.radius
-            let reach = Double(block.box.width) / 2 + other.radius
-            guard inside, abs(offset.x) < reach else { continue }
-            let side: Double = offset.x < 0 ? -1 : 1
-            buffers.velocity[other.index].x += side * (reach - abs(offset.x)) * LayoutMetrics.captionPush
+    /// The core of each project: the centroid of its live sessions, or of all of them when every one is dormant.
+    /// Dormant sessions pull toward the live core, so they ring it. And the centroid of all its sessions.
+    private func centroids(_ buffers: KineticBuffers) -> (core: [Vector], all: [Vector]) {
+        var live = [Vector](repeating: .zero, count: groups)
+        var liveCounts = [Double](repeating: 0, count: groups)
+        var all = [Vector](repeating: .zero, count: groups)
+        var counts = [Double](repeating: 0, count: groups)
+        for member in members {
+            let position = buffers.position[member.index]
+            all[member.group] += position
+            counts[member.group] += 1
+            guard !member.resting else { continue }
+            live[member.group] += position
+            liveCounts[member.group] += 1
         }
+        let whole = all.indices.map { counts[$0] > 0 ? all[$0] / counts[$0] : .zero }
+        let core = whole.indices.map { liveCounts[$0] > 0 ? live[$0] / liveCounts[$0] : whole[$0] }
+        return (core, whole)
     }
 
     mutating func bindKinetics(_ kinetics: Kinetics2D) { buffers = KineticBuffers(kinetics) }
@@ -130,13 +128,11 @@ struct HaloForces: ForceProtocol {
     var charge: Kinetics2D.ManyBodyForce
     var collide: Kinetics2D.CollideForce
     var cluster: ClusterForce
-    var captions: CaptionForce
 
     func apply(to kinetics: inout Kinetics2D) {
         link.apply(to: &kinetics)
         charge.apply(to: &kinetics)
         cluster.apply(to: &kinetics)
-        captions.apply(to: &kinetics)
         collide.apply(to: &kinetics)
     }
 
@@ -145,7 +141,6 @@ struct HaloForces: ForceProtocol {
         charge.bindKinetics(kinetics)
         collide.bindKinetics(kinetics)
         cluster.bindKinetics(kinetics)
-        captions.bindKinetics(kinetics)
     }
 
     func dispose() {

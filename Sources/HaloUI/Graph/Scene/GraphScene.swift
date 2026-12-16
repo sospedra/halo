@@ -23,6 +23,7 @@ import SpriteKit
     public var onMenu: ((NodeID, NSEvent) -> Void)?
 
     let store: TextureStore
+    let footprints = FootprintMaker()
     let timeline = Timeline()
     let rig = CameraRig()
     let fields = FieldLayer()
@@ -114,8 +115,11 @@ import SpriteKit
         return context
     }
 
+    /// One label per project with a session on the graph.
     func projectLabels() -> [ProjectLabelLayer.Label] {
-        let sessions = world.nodes.values.filter { $0.kind == .session || $0.kind == .teammate }
+        let sessions = world.nodes.values.filter { node in
+            (node.kind == .session || node.kind == .teammate) && node.owner == nil && looks.look(of: node) != .gone
+        }
         return ProjectLabelLayer.labels(world, sessions: sessions)
     }
 

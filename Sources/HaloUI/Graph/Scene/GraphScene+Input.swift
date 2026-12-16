@@ -50,12 +50,14 @@ extension GraphScene {
     }
 
     /// Captions show or hide at zoom 0.6 and 1.25, and keep their size below zoom 1.
+    /// The layout keeps room for them at their new size.
     func zoomChanged(from before: CGFloat) {
         let after = rig.pose.zoom
         for sprite in sprites.values { sprite.captionScale = captionScale }
         labels.place(boxes(), scale: captionScale)
         let marks = [Metrics.captionZoom, Metrics.detailZoom]
         if marks.contains(where: { (before < $0) != (after < $0) }) { redraw(changed: true) }
+        syncLayout()
         open()
     }
 

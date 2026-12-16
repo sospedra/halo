@@ -125,9 +125,9 @@ extension GraphScene {
         labels.show(projectLabels(), store: store)
     }
 
-    /// Sends the layout what changed: the nodes and links, or only the orbits.
+    /// Sends the layout what changed: the nodes, links and footprints, or only the orbits.
     func syncLayout() {
-        let next = Topology.make(world, drawings)
+        let next = Topology.make(world, layoutDrawings(), layoutText())
         if next != topology {
             topology = next
             layout.load(next)
@@ -139,6 +139,25 @@ extension GraphScene {
             layout.orbit(nextOrbits)
             awaitingLayout = true
         }
+    }
+
+    /// The drawings the layout keeps room for. A hover shows more text for a moment, and the graph does not move for it.
+    func layoutDrawings() -> [NodeID: NodeDrawing] {
+        guard let hovered, let node = world.nodes[hovered] else { return drawings }
+        var context = context()
+        context.hovered = nil
+        var calm = drawings
+        calm[hovered] = NodeDrawing.make(node, looks.look(of: node), in: context)
+        return calm
+    }
+
+    /// The caption scale the layout reserves, rounded up, and the size of each project label at it.
+    func layoutText() -> LayoutText {
+        let step = LayoutTuning.scaleStep
+        let scale = ceil(captionScale / step) * step
+        var labels: [ProjectID: CGSize] = [:]
+        for label in projectLabels() { labels[label.project] = footprints.label(label.lines, scale: scale) }
+        return LayoutText(scale: scale, footprints: footprints, labels: labels)
     }
 
     /// New textures for every sprite, after the texture scale changes.

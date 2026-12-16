@@ -1,14 +1,22 @@
 import Foundation
 import HaloKit
 
+/// What the layout needs to know of the text: the caption scale it reserves, the sizes of the text, and the project labels.
+struct LayoutText {
+    let scale: CGFloat
+    let footprints: FootprintMaker
+    let labels: [ProjectID: CGSize]
+}
+
 /// Builds what the layout needs from the World and the node drawings.
 enum Topology {
-    static func make(_ world: World, _ drawings: [NodeID: NodeDrawing]) -> LayoutTopology {
+    static func make(_ world: World, _ drawings: [NodeID: NodeDrawing], _ text: LayoutText) -> LayoutTopology {
         var topology = LayoutTopology()
         let ids = drawings.keys.sorted { order(world.nodes[$0], world.nodes[$1]) }
-        topology.nodes = ids.compactMap { id in world.nodes[id].flatMap { node(for: $0, drawings[id]) } }
+        topology.nodes = ids.compactMap { id in world.nodes[id].flatMap { node(for: $0, drawings[id], text) } }
         topology.links = world.edges.values.sorted { $0.id.raw < $1.id.raw }.compactMap { link(for: $0, drawings) }
         topology.projects = Array(Set(topology.nodes.compactMap(\.project))).sorted { $0.raw < $1.raw }
+        topology.labels = text.labels.filter { topology.projects.contains($0.key) }
         return topology
     }
 
@@ -20,34 +28,25 @@ enum Topology {
         return (a?.id.raw ?? "") < (b?.id.raw ?? "")
     }
 
-    static func node(for node: Node, _ drawing: NodeDrawing?) -> LayoutNode? {
+    static func node(for node: Node, _ drawing: NodeDrawing?, _ text: LayoutText) -> LayoutNode? {
         guard let drawing, !drawing.isGone else { return nil }
-        guard isAgent(node) else {
-            var owned = LayoutNode(id: node.id, radius: drawing.hitRadius + ShapeDetail.ownedClearance, charge: LayoutMetrics.ownedChargeShare)
-            owned.owner = node.owner
-            return owned
-        }
-        let session = node.owner == nil
-        var layout = LayoutNode(
-            id: node.id,
-            radius: drawing.radius + (session ? LayoutMetrics.sessionClearance : ShapeDetail.ownedClearance),
-            charge: session ? 1 : LayoutMetrics.ownedChargeShare
-        )
-        layout.project = session ? node.project : nil
+        var layout = base(node, drawing)
         layout.owner = node.owner
-        if session { layout.captions = captionBox(drawing) }
+        layout.cluster = node.project
+        layout.resting = drawing.shape == .dormant
+        layout.footprint = text.footprints.footprint(drawing, captionScale: text.scale).rounded(to: LayoutTuning.widthStep)
         return layout
     }
 
-    /// The text under a session: the curved name, then each caption line, as wide as the widest.
-    static func captionBox(_ drawing: NodeDrawing) -> CGRect? {
-        guard !drawing.captions.isEmpty else { return nil }
-        let widths = drawing.captions.map { TextRaster.measure($0.text, style: $0.style).width }
-        let lines = CGFloat(drawing.captions.count) * (TypeScale.caption + TypeScale.captionLeading + 2)
-        let top = CGFloat(drawing.radius)
-        let bottom = CGFloat(drawing.nameRadius ?? drawing.radius) + TypeScale.caption * 0.3 + CGFloat(ShapeMetrics.textGap) + lines
-        let width = widths.max() ?? 0
-        return CGRect(x: -width / 2, y: -bottom, width: width, height: bottom - top)
+    /// Sessions collide at R + 28 and pull toward their project. Owned things barely collide: a wider radius would
+    /// hold them past the R + 30 their link asks for, and the pair would drift. Their footprints keep them apart.
+    private static func base(_ node: Node, _ drawing: NodeDrawing) -> LayoutNode {
+        guard isAgent(node), node.owner == nil else {
+            return LayoutNode(id: node.id, radius: LayoutTuning.ownedCollide, charge: LayoutMetrics.ownedChargeShare)
+        }
+        var layout = LayoutNode(id: node.id, radius: drawing.radius + LayoutMetrics.sessionClearance, charge: 1)
+        layout.project = node.project
+        return layout
     }
 
     static func isAgent(_ node: Node) -> Bool {

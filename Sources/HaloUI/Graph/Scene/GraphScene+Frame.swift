@@ -38,24 +38,62 @@ extension GraphScene {
         follow()
     }
 
-    /// The box of each node, for the project labels.
+    /// The box of each node's shape in the scene, never smaller than its hit area.
     func boxes() -> [NodeID: CGRect] {
         var boxes: [NodeID: CGRect] = [:]
         for (id, drawing) in drawings where !drawing.isGone {
             guard let point = positions[id] else { continue }
-            let radius = CGFloat(drawing.radius) + NodeSprite.gap
-            boxes[id] = CGRect(x: point.x - radius, y: point.y - radius, width: 2 * radius, height: 2 * radius)
+            boxes[id] = Footprint.body(of: drawing).offsetBy(dx: point.x, dy: point.y)
         }
         return boxes
     }
 
-    /// The box of the whole graph, with room for the captions under each node.
+    /// The box of everything the graph draws: shapes, names, captions and project labels.
     public func contentBounds() -> CGRect? {
-        let all = boxes().values
-        guard let first = all.first else { return nil }
-        let box = all.dropFirst().reduce(first) { $0.union($1) }
-        let captions = CGFloat(3 * TypeScale.caption + 30)
-        return CGRect(x: box.minX, y: box.minY - captions, width: box.width, height: box.height + captions + 40)
+        let frames = marks().map(\.frame)
+        guard let first = frames.first else { return nil }
+        return frames.dropFirst().reduce(first) { $0.union($1) }
+    }
+
+    /// Every shape and every piece of text on the graph, as it draws now, in the scene's space.
+    public func marks() -> [GraphMark] {
+        var marks: [GraphMark] = []
+        for (id, sprite) in sprites {
+            guard let drawing = drawings[id], !drawing.isGone else { continue }
+            marks += nodeMarks(id, sprite, drawing)
+        }
+        marks += labels.frames().map { GraphMark(kind: .project, project: $0.project, frame: $0.frame) }
+        return marks
+    }
+
+    /// The frame of every mark in the space of the view that shows the scene, with the origin at the top left,
+    /// for the overlays that must not cover the graph, such as the node cards.
+    public func marksInView() -> [CGRect] {
+        guard let view else { return [] }
+        return marks().map { mark in
+            let a = convertPoint(toView: CGPoint(x: mark.frame.minX, y: mark.frame.minY))
+            let b = convertPoint(toView: CGPoint(x: mark.frame.maxX, y: mark.frame.maxY))
+            let ys = view.isFlipped ? (a.y, b.y) : (view.bounds.height - a.y, view.bounds.height - b.y)
+            return CGRect(x: min(a.x, b.x), y: min(ys.0, ys.1), width: abs(b.x - a.x), height: abs(ys.1 - ys.0))
+        }
+    }
+
+    private func nodeMarks(_ id: NodeID, _ sprite: NodeSprite, _ drawing: NodeDrawing) -> [GraphMark] {
+        let scale = sprite.xScale
+        let place = { (rect: CGRect) in
+            CGRect(x: sprite.position.x + rect.minX * scale, y: sprite.position.y + rect.minY * scale, width: rect.width * scale, height: rect.height * scale)
+        }
+        var marks = [GraphMark(kind: .shape, node: id, frame: place(Footprint.body(of: drawing)))]
+        let text = sprite.textFrames
+        if let line = drawing.name, let radius = drawing.nameRadius {
+            let measured = footprints.measure(line)
+            let arc = NodeText.arc(width: measured.width, ascent: measured.ascent, descent: measured.descent, radius: radius)
+            marks.append(GraphMark(kind: .name, node: id, frame: place(arc)))
+        } else if let name = text.name {
+            marks.append(GraphMark(kind: .name, node: id, frame: place(name)))
+        }
+        if let block = text.captions { marks.append(GraphMark(kind: .captions, node: id, frame: place(block))) }
+        return marks
     }
 
     /// The scene needs frames while anything moves: a timed change, the layout, a turning dot or a breathing glow.

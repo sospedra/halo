@@ -41,13 +41,30 @@ enum TextRaster {
         CTLineDraw(line, context)
     }
 
+    /// The size in points of the bitmap `image` draws for a line: the text, its symbol and a point of margin.
+    static func canvasSize(_ line: CaptionLine) -> CGSize {
+        canvasSize(line, measure(CTLineCreateWithAttributedString(attributed(line))), symbol: line.symbol.flatMap { symbolImage($0, line) })
+    }
+
+    private static func canvasSize(_ line: CaptionLine, _ size: CGSize, symbol: NSImage?) -> CGSize {
+        let symbolWidth = symbol.map { $0.size.width + symbolGap } ?? 0
+        return CGSize(width: ceil(size.width + symbolWidth) + 2, height: ceil(size.height) + 2)
+    }
+
+    /// The width, ascent and descent of a line as Core Text sets it, tracking included.
+    static func metrics(_ line: CaptionLine) -> (width: CGFloat, ascent: CGFloat, descent: CGFloat) {
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        let width = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attributed(line)), &ascent, &descent, nil)
+        return (CGFloat(width), ascent, descent)
+    }
+
     /// One caption line as a bitmap, with its size in points.
     static func image(_ line: CaptionLine, scale: CGFloat) -> (CGImage, CGSize)? {
         let ctLine = CTLineCreateWithAttributedString(attributed(line))
         let size = measure(ctLine)
         let symbol = line.symbol.flatMap { symbolImage($0, line) }
-        let symbolWidth = symbol.map { $0.size.width + symbolGap } ?? 0
-        let canvasSize = CGSize(width: ceil(size.width + symbolWidth) + 2, height: ceil(size.height) + 2)
+        let canvasSize = canvasSize(line, size, symbol: symbol)
         let image = Canvas(size: canvasSize, scale: scale).image { context in
             var descent: CGFloat = 0
             var ascent: CGFloat = 0

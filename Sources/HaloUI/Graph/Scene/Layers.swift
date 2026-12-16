@@ -48,8 +48,6 @@ import SpriteKit
     }
 
     private var labels: [ProjectID: (label: Label, node: SKNode)] = [:]
-    /// The space between the label and the top of its cluster.
-    static let lift: CGFloat = 14
 
     func show(_ next: [Label], store: TextureStore) {
         let keep = Set(next.map(\.project))
@@ -78,22 +76,28 @@ import SpriteKit
         return node
     }
 
-    /// Puts each label above the top of its cluster's nodes.
-    func place(_ bounds: [NodeID: CGRect], scale: CGFloat) {
+    /// Puts each label above the bodies of its project's sessions, as the layout keeps room for it.
+    /// A label with no session on the graph hides.
+    func place(_ bodies: [NodeID: CGRect], scale: CGFloat) {
         for (_, entry) in labels {
-            let boxes = entry.label.members.compactMap { bounds[$0] }
-            guard let first = boxes.first else { continue }
-            let box = boxes.dropFirst().reduce(first) { $0.union($1) }
-            entry.node.position = CGPoint(x: box.midX, y: box.maxY + Self.lift)
+            let origin = ClusterLabel.origin(over: entry.label.members.compactMap { bodies[$0] })
+            entry.node.isHidden = origin == nil
+            guard let origin else { continue }
+            entry.node.position = origin
             entry.node.setScale(scale)
         }
     }
 
-    /// The labels of a World: one per project with a session.
+    /// The frame of each label that shows, in the scene.
+    func frames() -> [(project: ProjectID, frame: CGRect)] {
+        labels.values.filter { !$0.node.isHidden }.map { ($0.label.project, $0.node.calculateAccumulatedFrame()) }
+    }
+
+    /// The labels of the sessions on the graph: one per project, with the project's sessions as members.
     static func labels(_ world: World, sessions: [Node]) -> [Label] {
         let byProject = Dictionary(grouping: sessions, by: \.project)
         return byProject.keys.sorted { $0.raw < $1.raw }.map { project in
-            let members = world.nodes.values.filter { $0.project == project }.map(\.id)
+            let members = (byProject[project] ?? []).map(\.id).sorted { $0.raw < $1.raw }
             return Label(project: project, lines: lines(project, byProject[project] ?? []), members: members)
         }
     }

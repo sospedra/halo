@@ -12,8 +12,12 @@ public struct LayoutNode: Sendable, Hashable {
     public var project: ProjectID?
     /// Set for owned things: a new one starts beside its owner.
     public var owner: NodeID?
-    /// The box of the text under a session, relative to its center. Other nodes keep out of it.
-    public var captions: CGRect?
+    /// The project whose box holds the node: every node of a project, sessions and what they own.
+    public var cluster: ProjectID?
+    /// A dormant session: it feels less of its project's pull, so it rests at the edge of the cluster.
+    public var resting = false
+    /// What the node covers, relative to its center. No other node's footprint overlaps it.
+    public var footprint: Footprint?
 
     /// A node with no project and no owner. Set them after.
     public init(id: NodeID, radius: Double, charge: Double) {
@@ -43,8 +47,10 @@ public struct LayoutTopology: Sendable, Hashable {
     public var links: [LayoutLink] = []
     /// Owned things that orbit their working owner, keyed by the owned node.
     public var orbits: [NodeID: NodeID] = [:]
-    /// Projects in the order their seeds take on the circle.
+    /// Projects in the order their seeds take on the sunflower.
     public var projects: [ProjectID] = []
+    /// The size of each project's label. It sits above the project's sessions, and the project's box holds it.
+    public var labels: [ProjectID: CGSize] = [:]
 
     public init() {}
 }

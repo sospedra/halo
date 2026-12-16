@@ -9,7 +9,9 @@ final class LayoutModel {
     private var index: [NodeID: Int] = [:]
     private var simulation: Simulation2D<HaloForces>?
     private var buffers: KineticBuffers?
-    private var orbits: [(owned: Int, owner: Int)] = []
+    private var resolver: OverlapResolver?
+    private var orbits: [(owned: Int, owner: Int, radius: Double)] = []
+    private var lengths: [OverlapResolver.Bond: Double] = [:]
     private var pins: [NodeID: Vector] = [:]
     private var version = 0
     private var dragging = false
@@ -42,19 +44,22 @@ final class LayoutModel {
         orbiting = next
         orbits = next.compactMap { owned, owner in
             guard let a = index[owned], let b = index[owner] else { return nil }
-            return (a, b)
+            return (a, b, lengths[OverlapResolver.Bond(a, b)] ?? LayoutMetrics.ownedLink)
         }.sorted { $0.owned < $1.owned }
         version += 1
     }
 
     private func build(_ topology: LayoutTopology, start: [Vector], alpha: Double) {
         let links = LinkTable(topology.links, index: index)
+        lengths = Dictionary(links.lengths.map { (OverlapResolver.Bond($0.key.source, $0.key.target), $0.value) }, uniquingKeysWith: { first, _ in first })
         let forces = HaloForces(
             link: Kinetics2D.LinkForce(stiffness: links.stiffness, originalLength: links.length),
             charge: Kinetics2D.ManyBodyForce(strength: LayoutMetrics.ownedCharge),
             collide: Kinetics2D.CollideForce(radius: .varied(Self.table(topology.nodes.map(\.radius)))),
-            cluster: ClusterForce(groups: groups(topology), pull: LayoutMetrics.projectPull, gravity: LayoutMetrics.centerPull),
-            captions: CaptionForce(blocks: blocks(topology))
+            cluster: ClusterForce(
+                members: members(topology), groups: topology.projects.count,
+                pull: LayoutMetrics.projectPull, gravity: LayoutMetrics.centerPull
+            )
         )
         let fixation = ids.map { pins[$0] }
         let made = Simulation(
@@ -64,46 +69,64 @@ final class LayoutModel {
         )
         simulation = made
         buffers = KineticBuffers(made.kinetics)
+        resolver = Self.resolver(topology, index: index, bonds: links.bonds)
     }
 
     private static func table(_ values: [Double]) -> (Int) -> Double {
         { values.indices.contains($0) ? values[$0] : 1 }
     }
 
-    /// One caption block per session: every other node keeps out of it.
-    private func blocks(_ topology: LayoutTopology) -> [CaptionBlock] {
-        topology.nodes.compactMap { node in
-            guard let box = node.captions, let owner = index[node.id] else { return nil }
-            let others = topology.nodes.filter { $0.id != node.id }
-            return CaptionBlock(owner: owner, box: box, others: others.compactMap(body))
+    /// The sessions of each project, by node index. Dormant ones feel less of the pull.
+    private func members(_ topology: LayoutTopology) -> [ClusterMember] {
+        let groups = Dictionary(topology.projects.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return topology.nodes.compactMap { node in
+            guard let project = node.project, let group = groups[project], let at = index[node.id] else { return nil }
+            return ClusterMember(index: at, group: group, resting: node.resting)
         }
     }
 
-    /// A node's index and the radius of what it draws: the collide radius less the clearance for a session.
-    private func body(_ node: LayoutNode) -> (index: Int, radius: Double)? {
-        guard let at = index[node.id] else { return nil }
-        return (at, node.project == nil ? node.radius : node.radius - LayoutMetrics.sessionClearance)
-    }
-
-    private func groups(_ topology: LayoutTopology) -> [[Int]] {
-        var groups: [ProjectID: [Int]] = [:]
-        for node in topology.nodes {
-            guard let project = node.project, let at = index[node.id] else { continue }
-            groups[project, default: []].append(at)
+    /// The footprints by node index, and each project's nodes, sessions and label.
+    static func resolver(_ topology: LayoutTopology, index: [NodeID: Int], bonds: [OverlapResolver.Bond: Double]) -> OverlapResolver {
+        let shapes = topology.nodes.map { node in
+            let weight = node.project != nil ? LayoutTuning.sessionWeight : 1
+            return OverlapResolver.Shape(parts: node.footprint?.parts ?? [], bounds: node.footprint?.bounds ?? .zero, weight: weight)
         }
-        return topology.projects.compactMap { groups[$0] }
+        let clusters = topology.projects.map { project in
+            let members = topology.nodes.filter { $0.cluster == project }
+            return OverlapResolver.Cluster(
+                members: members.compactMap { index[$0.id] },
+                sessions: members.filter { $0.project != nil }.compactMap { index[$0.id] },
+                owned: members.filter { $0.project == nil }.compactMap { index[$0.id] },
+                label: topology.labels[project]
+            )
+        }
+        return OverlapResolver(shapes: shapes, clusters: clusters, bonds: bonds)
     }
 
     /// One tick: the forces while alpha is above its minimum, then the orbit.
+    /// Footprints part after every tick: a few passes while the forces cool, one while things orbit,
+    /// and until everything is clear when the forces come to rest.
     func step() {
         guard let simulation, let buffers else { return }
+        let wasCooling = cooling
         simulation.tick()
         let angle = Motion.orbitSpeed / LayoutMetrics.ticksPerSecond
         for orbit in orbits where buffers.fixation[orbit.owned] == nil {
-            let center = buffers.position[orbit.owner]
-            buffers.position[orbit.owned] = center + Self.rotate(buffers.position[orbit.owned] - center, by: angle)
+            buffers.position[orbit.owned] = Self.turn(buffers.position[orbit.owned], around: buffers.position[orbit.owner], by: angle, toward: orbit.radius)
         }
+        resolver?.resolve(buffers, passes: wasCooling ? LayoutTuning.passes : 1)
+        if wasCooling, !cooling { resolver?.resolve(buffers, passes: LayoutTuning.finalPasses) }
         version += 1
+    }
+
+    /// One step of an orbit. The radius eases back to the link length, so a footprint that pushes an orbiting
+    /// thing out of its way only bends its path for a moment.
+    static func turn(_ point: Vector, around center: Vector, by angle: Double, toward radius: Double) -> Vector {
+        let offset = rotate(point - center, by: angle)
+        let length = (offset * offset).sum().squareRoot()
+        guard length > 0 else { return point }
+        let eased = length + (radius - length) * LayoutTuning.orbitReturn
+        return center + offset * (eased / length)
     }
 
     static func rotate(_ vector: Vector, by angle: Double) -> Vector {
@@ -176,6 +199,23 @@ struct LinkTable {
         return .varied { edge, _ in lengths[edge] ?? LayoutMetrics.ownedLink }
     }
 
+    /// The share of a push each linked pair's higher index takes, as the link force splits its own:
+    /// the target moves by the source's degree over the sum of both degrees, as in d3.
+    var bonds: [OverlapResolver.Bond: Double] {
+        var degree: [Int: Double] = [:]
+        for edge in edges {
+            degree[edge.source, default: 0] += 1
+            degree[edge.target, default: 0] += 1
+        }
+        var bonds: [OverlapResolver.Bond: Double] = [:]
+        for edge in edges {
+            let source = degree[edge.source] ?? 1
+            let target = source / (source + (degree[edge.target] ?? 1))
+            bonds[OverlapResolver.Bond(edge.source, edge.target)] = edge.target > edge.source ? target : 1 - target
+        }
+        return bonds
+    }
+
     /// As in d3: one over the smaller degree of the two ends, times the link's own stiffness.
     var stiffness: Kinetics2D.LinkStiffness {
         let stiffnesses = stiffnesses
@@ -186,7 +226,8 @@ struct LinkTable {
     }
 }
 
-/// Where new nodes start: beside their owner, near their project's sessions, or on the project's seat of a circle.
+/// Where new nodes start: beside their owner, at the edge of their project's sessions,
+/// or on a sunflower around the project's seat, live sessions first, so dormant ones start outside.
 struct Seeds {
     let topology: LayoutTopology
     let known: [NodeID: Vector]
@@ -194,9 +235,7 @@ struct Seeds {
     func positions() -> [NodeID: Vector] {
         let present = Set(topology.nodes.map(\.id))
         var placed = known.filter { present.contains($0.key) }
-        for node in topology.nodes where placed[node.id] == nil && node.owner == nil {
-            placed[node.id] = session(node, placed)
-        }
+        for project in topology.projects { seat(project, &placed) }
         for _ in 0..<3 {
             for node in topology.nodes where placed[node.id] == nil {
                 guard let owner = node.owner, let center = placed[owner] else { continue }
@@ -207,17 +246,34 @@ struct Seeds {
         return placed
     }
 
-    private func session(_ node: LayoutNode, _ placed: [NodeID: Vector]) -> Vector {
-        let peers = topology.nodes.filter { $0.project == node.project && $0.id != node.id }.compactMap { placed[$0.id] }
-        if !peers.isEmpty { return peers.reduce(.zero, +) / Double(peers.count) + jitter(node.id, LayoutMetrics.subagentLink) }
-        return anchor(node.project) + jitter(node.id, LayoutMetrics.ownedLink)
+    /// The new sessions of a project: on a sunflower around its seat, or around the sessions it already has.
+    private func seat(_ project: ProjectID, _ placed: inout [NodeID: Vector]) {
+        let sessions = topology.nodes.filter { $0.project == project }
+        let fresh = sessions.filter { placed[$0.id] == nil && !$0.resting } + sessions.filter { placed[$0.id] == nil && $0.resting }
+        guard !fresh.isEmpty else { return }
+        let peers = sessions.compactMap { placed[$0.id] }
+        guard !peers.isEmpty else {
+            let center = anchor(project)
+            for (rank, node) in fresh.enumerated() { placed[node.id] = center + Self.sunflower(rank, step: LayoutTuning.sessionStep) }
+            return
+        }
+        let centroid = peers.reduce(.zero, +) / Double(peers.count)
+        let spread = peers.map { (($0 - centroid) * ($0 - centroid)).sum().squareRoot() }.max() ?? 0
+        for node in fresh { placed[node.id] = centroid + jitter(node.id, spread + LayoutTuning.sessionStep) }
     }
 
-    /// Each project takes a seat on a circle, in the order of `topology.projects`.
-    private func anchor(_ project: ProjectID?) -> Vector {
-        guard let project, let seat = topology.projects.firstIndex(of: project) else { return .zero }
-        let angle = 2 * Double.pi * Double(seat) / Double(max(topology.projects.count, 1)) + .pi / 4
-        return Vector(cos(angle) * LayoutMetrics.aspect, sin(angle)) * LayoutMetrics.seedRadius
+    /// Each project takes a seat on a sunflower, in the order of `topology.projects`, wider than tall.
+    private func anchor(_ project: ProjectID) -> Vector {
+        guard let seat = topology.projects.firstIndex(of: project) else { return .zero }
+        let point = Self.sunflower(seat, step: LayoutTuning.projectStep, offset: 0.5)
+        return Vector(point.x * LayoutMetrics.aspect, point.y)
+    }
+
+    /// The seat of a rank on a sunflower: the radius grows with the square root of the rank, the angle by the golden angle.
+    static func sunflower(_ rank: Int, step: Double, offset: Double = 0) -> Vector {
+        let radius = step * (Double(rank) + offset).squareRoot()
+        let angle = Double(rank) * LayoutTuning.goldenAngle + .pi / 4
+        return Vector(cos(angle), sin(angle)) * radius
     }
 
     /// A fixed offset of a given length, with an angle from the node's ID.
