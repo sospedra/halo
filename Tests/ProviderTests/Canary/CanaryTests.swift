@@ -124,13 +124,13 @@ final class CanaryTests: XCTestCase {
             let socket = paths.socketFolders[0].appending(path: "\(Self.pid).sock")
             try ProviderHarness.write(Data(), to: socket)
             let record: [String: Any] = [
-                "pid": Self.pid, "sessionId": Self.session, "cwd": "/Users/dev/code/meridian", "kind": "interactive",
+                "pid": Self.pid, "sessionId": Self.session, "cwd": "/private/tmp/meridian", "kind": "interactive",
                 "messagingSocketPath": socket.path,
             ]
             try ProviderHarness.write(try JSONSerialization.data(withJSONObject: record), to: paths.sessionsFolder.appending(path: "\(Self.pid).json"))
         }
-        let transcript = harness.transcript(Self.session, project: "-Users-dev-code-meridian")
-        let head = #"{"type":"user","uuid":"a1","cwd":"/Users/dev/code/meridian","message":{"role":"user","content":"hi"}}"#
+        let transcript = harness.transcript(Self.session, project: "-private-tmp-meridian")
+        let head = #"{"type":"user","uuid":"a1","cwd":"/private/tmp/meridian","message":{"role":"user","content":"hi"}}"#
         try ProviderHarness.write(Data((head + "\n").utf8), to: transcript)
         try await harness.start()
         addTeardownBlock { await harness.stop() }

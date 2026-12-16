@@ -1,11 +1,8 @@
 import Darwin
 import Foundation
 
-/// The scripted session of scripts/canary: what it must fire, and the names of its two sessions.
+/// The scripted session of scripts/canary: what its two sessions must fire together.
 enum CanaryPlan {
-    static let receiver = "canary-r"
-    static let sender = "canary-s"
-
     static let expected: [CanaryExpectation] = [
         CanaryExpectation("SessionStart"),
         CanaryExpectation("UserPromptSubmit"),
@@ -46,7 +43,8 @@ enum CanaryTool {
         case "wait": return wait(options)
         case "deliver": return deliver(options)
         case "report": return report(options)
-        default: return fail("usage: canary-tool settings|record|wait|deliver|report --work <folder> ...")
+        case "transcripts": return transcripts(options)
+        default: return fail("usage: canary-tool settings|record|wait|deliver|report|transcripts --work <folder> ...")
         }
     }
 
@@ -127,18 +125,37 @@ enum CanaryTool {
         return CanaryInbox(socket: socket, token: token, transcript: transcript)
     }
 
-    /// report --work <folder> --fixtures <Fixtures/0b>: prints every difference and every failed check.
-    /// Exits 0 only when nothing breaks Halo's mapping.
+    /// report --work <folder> --fixtures <Fixtures/0b> --sender <name> --receiver <name>: prints every difference
+    /// and every failed check. Exits 0 only when nothing breaks Halo's mapping.
     static func report(_ options: CanaryOptions) -> Int32 {
-        guard let work = options.work, let fixtures = options["fixtures"].map({ URL(filePath: $0) }) else {
-            return fail("report needs --work and --fixtures")
+        guard let work = options.work, let fixtures = options["fixtures"].map({ URL(filePath: $0) }),
+              let sender = options["sender"], let receiver = options["receiver"] else {
+            return fail("report needs --work, --fixtures, --sender and --receiver")
         }
         let recording = CanaryRecording(file: work.appending(path: "hooks.jsonl"))
         let baseline = CanaryFixtures.samples(in: fixtures)
         guard !baseline.isEmpty else { return fail("no fixtures in \(fixtures.path)") }
-        let findings = CanaryReport.findings(recording, baseline: baseline, delivery: delivery(in: work))
+        let peer = CanaryPeerCheck(sender: sender, receiver: receiver)
+        let findings = CanaryReport.findings(recording, baseline: baseline, peer: peer) + deliveryFindings(in: work)
         CanaryReport.print(findings, recording: recording, baseline: baseline)
         return findings.contains(where: \.breaks) ? 1 : 0
+    }
+
+    /// transcripts --work <folder>: the folder of each transcript the run's sessions wrote, one per line.
+    static func transcripts(_ options: CanaryOptions) -> Int32 {
+        guard let work = options.work else { return fail("transcripts needs --work") }
+        let recording = CanaryRecording(file: work.appending(path: "hooks.jsonl"))
+        let sessions = Set(recording.records.compactMap(\.session))
+        let folders = Set(sessions.compactMap { recording.transcript(of: $0)?.deletingLastPathComponent().path })
+        folders.sorted().forEach { print($0) }
+        return 0
+    }
+
+    static func deliveryFindings(in work: URL) -> [CanaryFinding] {
+        guard let delivery = delivery(in: work) else {
+            return [CanaryFinding(kind: .failedCheck, subject: "inbox delivery", detail: "no delivery ran", breaks: true)]
+        }
+        return delivery.finding.map { [$0] } ?? []
     }
 
     static func delivery(in work: URL) -> CanaryDelivery? {
@@ -148,12 +165,9 @@ enum CanaryTool {
 
 /// Every finding of one run, and how the report prints them.
 enum CanaryReport {
-    static func findings(_ recording: CanaryRecording, baseline: [CanarySample], delivery: CanaryDelivery?) -> [CanaryFinding] {
+    static func findings(_ recording: CanaryRecording, baseline: [CanarySample], peer: CanaryPeerCheck) -> [CanaryFinding] {
         let shapes = CanaryCompare(fixtures: baseline).findings(for: recording.samples, expecting: CanaryPlan.expected)
-        let peer = CanaryPeerCheck(sender: CanaryPlan.sender, receiver: CanaryPlan.receiver).findings(in: recording)
-        let inbox = delivery.map { $0.finding.map { [$0] } ?? [] }
-            ?? [CanaryFinding(kind: .failedCheck, subject: "inbox delivery", detail: "no delivery ran", breaks: true)]
-        return shapes + recording.launchFindings() + peer + inbox
+        return shapes + recording.launchFindings() + peer.findings(in: recording)
     }
 
     static func print(_ findings: [CanaryFinding], recording: CanaryRecording, baseline: [CanarySample]) {
