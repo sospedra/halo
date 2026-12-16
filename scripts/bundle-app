@@ -62,6 +62,7 @@ cat >"$APP/Contents/Info.plist" <<PLIST
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSAppleEventsUsageDescription</key><string>Halo brings the terminal tab of a session to the front.</string>
   <key>SUPublicEDKey</key><string>$SPARKLE_KEY</string>
+  <key>SUFeedURL</key><string>https://github.com/sospedra/halo/releases/latest/download/appcast.xml</string>
 </dict>
 </plist>
 PLIST
