@@ -4,30 +4,48 @@ import HaloFixtures
 import HaloKit
 import HaloRuntime
 import HaloSystem
+import HaloUI
 
 extension SQLiteStore: Journal {}
 
-/// The core of one run: the runtime on its parts, and the hub that every surface reads.
+/// The core of one run: the runtime on its parts, the hub every surface reads, and the services around it.
 /// This is the only place that names the providers and the system adapters.
-struct Core {
+@MainActor final class Core {
     let runtime: Runtime
     let hub: LocalHub
     let place: DataPlace
+    let options: LaunchOptions
+    /// The notifier chain of a bundled run: router, then answers, then the system.
+    let router: NoticeRouter?
+    let answers: AnsweringNotifier?
+    let system: UserNotifier?
+    private let tracker: DarwinProcessTracker?
+    private var socket: HubSocket?
+    private var services: [Task<Void, Never>] = []
 
-    static func make(_ options: LaunchOptions) throws -> Core {
+    init(_ options: LaunchOptions) throws {
         let place = DataPlace.of(options)
-        let store = try SQLiteStore(at: place.database)
-        var parts = Runtime.Parts(reduce: HaloKit.reduce, journal: store, scheduler: SystemScheduler())
-        parts.providers = ProviderRegistry(try providers(options, place))
+        let registry = ProviderRegistry(try Self.providers(options, place))
+        let system = Self.systemNotifier(options)
+        let answers = system.map { AnsweringNotifier($0) }
+        let router = answers.map { NoticeRouter($0) }
+        var parts = Runtime.Parts(reduce: HaloKit.reduce, journal: try SQLiteStore(at: place.database), scheduler: SystemScheduler())
+        parts.providers = registry
         parts.terminals = options.replay == nil ? AppleTerminals.bridges() : []
-        if let notifier = notifier(options) { parts.notifier = notifier }
-        let runtime = Runtime(parts)
-        return Core(runtime: runtime, hub: LocalHub(runtime), place: place)
+        if let router { parts.notifier = router }
+        runtime = Runtime(parts)
+        hub = LocalHub(runtime)
+        self.place = place
+        self.options = options
+        self.system = system
+        self.answers = answers
+        self.router = router
+        tracker = options.replay == nil ? DarwinProcessTracker { registry.owner(of: $0) != nil } : nil
     }
 
     /// A replay runs on FixtureProvider alone. Every other run reads Claude Code, hookless until a setup step is approved.
     private static func providers(_ options: LaunchOptions, _ place: DataPlace) throws -> [any AgentProvider] {
-        if let log = options.replay { return [FixtureProvider(log: log, speed: .times(10))] }
+        if let log = options.replay { return [FixtureProvider(log: log, speed: options.speed)] }
         let config = try AppConfig.load(from: place.config)
         var paths = ClaudePaths.standard(home: .homeDirectory)
         paths.offsetsFile = place.offsets
@@ -36,13 +54,39 @@ struct Core {
     }
 
     /// The notification center needs an app bundle. A replay posts nothing.
-    private static func notifier(_ options: LaunchOptions) -> (any Notifier)? {
+    private static func systemNotifier(_ options: LaunchOptions) -> UserNotifier? {
         guard options.replay == nil, Bundle.main.bundleURL.pathExtension == "app" else { return nil }
         return UserNotifier.system()
     }
 
-    /// Drains the runtime the way chart 10 quits, then removes a temporary data folder.
+    /// Restores the World, then starts the processes, the readings and the hub socket of a live run.
+    func start() async throws {
+        try await runtime.start()
+        if let system { _ = await system.authorize() }
+        guard options.replay == nil else { return }
+        startServices()
+    }
+
+    private func startServices() {
+        let runtime = runtime
+        if let tracker { services.append(Task { await ProcessFeed(runtime: runtime, tracker: tracker).run() }) }
+        let readings = Readings(source: Git()) { await runtime.feed($0) }
+        let patches = runtime.patches()
+        services.append(Task { await readings.run(world: await runtime.world, patches: patches) })
+        let socket = HubSocket(hub: hub, path: place.folder.appending(path: "hub.sock").path)
+        do {
+            try socket.start()
+            self.socket = socket
+        } catch {
+            Console.error("Halo could not serve hub.sock: \(error)")
+        }
+    }
+
+    /// Drains the runtime the way chart 10 quits, stops the services, then removes a temporary data folder.
     func stop() async {
+        for service in services { service.cancel() }
+        tracker?.stop()
+        socket?.stop()
         await runtime.stop()
         place.clean()
     }
