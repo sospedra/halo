@@ -4,11 +4,12 @@ import HaloKit
 /// The runtime path from a process sighting to the events of chart 3 (§ Process ownership).
 ///
 /// 1. A new process takes its owner from the providers' `owner(of:)`, else from its parent.
-/// 2. A process whose PID is an agent's own is that agent. It gets no node, and its children do.
-/// 3. A node stands for one job: a child of an agent, or a process whose parent is outside the tracked tree,
-///    such as a daemonized server. Its descendants fold into it and add their ports to it.
-///    A folded process whose parent exits becomes a node of its own.
-/// 4. A process waits while its owner is not in the World, or while the PID of its session is unknown.
+/// 2. A process whose PID is its session's own is that agent. It gets no node, and its children do.
+/// 3. A node stands for one job: a child of an agent, or an orphan that launchd adopted, such as a daemonized
+///    server. Its descendants of the same owner fold into it and add their ports to it.
+///    When a process exits, launchd adopts its children, so a folded child becomes a node of its own.
+/// 4. A process waits while its owner is not in the World, and while its parent is outside the tracked tree
+///    until its session's PID says it is the agent itself.
 ///
 /// Every event comes from provider "system", about a node "system/process/<pid>".
 public struct ProcessFeed: Sendable {
@@ -114,10 +115,9 @@ struct ProcessBook {
 
     /// Decides every waiting process whose owner and parent are known now, parents first.
     mutating func settle(in world: World) -> [ProcessNote] {
-        let agents = Self.agentPIDs(in: world)
         var notes: [ProcessNote] = []
         for pid in waitingParentsFirst() {
-            guard let entry = entries[pid], let decision = decision(for: entry, agents, world) else { continue }
+            guard let entry = entries[pid], let decision = decision(for: entry, in: world) else { continue }
             notes += assign(decision, to: pid, in: world)
         }
         return notes
@@ -151,13 +151,14 @@ struct ProcessBook {
     }
 
     /// A node exits with its status. A folded process takes its ports off its node.
-    /// The folded children of the process become nodes of their own.
+    /// launchd adopts the children of the process, so its folded children become nodes of their own.
     private mutating func exited(_ pid: Int32, status: Int32, in world: World) -> [ProcessNote] {
         guard let entry = entries[pid] else { return [] }
         let holder = target(of: pid)
-        let orphans = entries.filter { $0.value.sighting.parent == pid && $0.value.role == .folded }.keys.sorted()
+        let children = entries.filter { $0.value.sighting.parent == pid }.keys.sorted()
+        for child in children { entries[child]?.sighting.parent = 1 }
         entries[pid] = nil
-        var notes = orphans.flatMap { makeNode($0, in: world) }
+        var notes = children.filter { entries[$0]?.role == .folded }.flatMap { makeNode($0, in: world) }
         if case .node(let id) = entry.role {
             published[id] = nil
             notes.append(ProcessNote(subject: id, kind: .exited(status: status)))
@@ -169,13 +170,16 @@ struct ProcessBook {
 
     // MARK: - Decisions
 
-    private func decision(for entry: Entry, _ agents: Set<Int32>, _ world: World) -> Decision? {
-        if agents.contains(entry.sighting.pid) { return .agent }
+    /// A process folds only into a parent of the same owner. A parent of another owner, or outside the tracked tree,
+    /// leaves it waiting: it is an agent whose session's PID has not arrived yet, such as a claude started by a Bash call.
+    private func decision(for entry: Entry, in world: World) -> Decision? {
         guard world.nodes[entry.owner] != nil else { return nil }
+        if Self.sessionPID(above: entry.owner, in: world) == entry.sighting.pid { return .agent }
         let parent = entry.sighting.parent ?? 0
-        if let above = entries[parent] { return Self.decision(under: above.role) }
-        if parent <= 1 { return .node }
-        return Self.decision(pid: entry.sighting.pid, sessionPID: Self.sessionPID(above: entry.owner, in: world))
+        if let above = entries[parent], above.owner == entry.owner || above.role == .agent {
+            return Self.decision(under: above.role)
+        }
+        return parent <= 1 ? .node : nil
     }
 
     static func decision(under role: Role) -> Decision? {
@@ -184,12 +188,6 @@ struct ProcessBook {
         case .agent: .node
         case .node, .folded: .folded
         }
-    }
-
-    /// A process whose parent is outside the tracked tree is the session's own process, or a job that lost its parent.
-    static func decision(pid: Int32, sessionPID: Int32?) -> Decision? {
-        guard let sessionPID else { return nil }
-        return sessionPID == pid ? .agent : .node
     }
 
     private mutating func assign(_ decision: Decision, to pid: Int32, in world: World) -> [ProcessNote] {
@@ -299,14 +297,6 @@ struct ProcessBook {
     }
 
     // MARK: - Agents
-
-    static func agentPIDs(in world: World) -> Set<Int32> {
-        Set(world.nodes.values.filter { isAgent($0.kind) }.compactMap(\.facts.pid))
-    }
-
-    static func isAgent(_ kind: NodeKind) -> Bool {
-        kind == .session || kind == .subagent || kind == .teammate
-    }
 
     /// The PID of the session above an agent: the agent itself, or the owner at the top of its chain.
     static func sessionPID(above agent: NodeID, in world: World) -> Int32? {
