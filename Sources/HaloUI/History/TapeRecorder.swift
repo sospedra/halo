@@ -45,22 +45,28 @@ struct TapeRecorder {
     private var projects: [NodeID: ProjectID] = [:]
     private var owners: [NodeID: NodeID] = [:]
     private var calls: [ToolCallID: ToolCall] = [:]
+    /// The sessions, subagents and teammates the pass knows. Only their events run through the reducer.
+    private var agents: Set<NodeID> = []
 
-    init(start: World, at moment: Date, looks: any LookSource, calendar: Calendar) {
-        world = start
-        self.looks = looks
-        clock = HistoryClock(calendar: calendar)
-        usage = UsageRecorder(calendar: calendar, start: start, at: moment)
-        for node in start.nodes.values.sorted(by: { $0.since < $1.since }) { see(node, at: moment) }
+    init(_ input: HistoryTape.Input) {
+        world = input.start.agentsOnly
+        looks = input.looks
+        clock = HistoryClock(calendar: input.calendar)
+        usage = UsageRecorder(calendar: input.calendar, start: input.start, at: input.interval.start)
+        for node in input.start.nodes.values.sorted(by: { $0.since < $1.since }) { see(node, at: input.interval.start) }
     }
 
     static func isLane(_ kind: NodeKind) -> Bool { kind == .session || kind == .teammate }
+    static func isAgent(_ kind: NodeKind) -> Bool { isLane(kind) || kind == .subagent }
 
     var projectsByLane: [NodeID: ProjectID] { projects }
 
     // MARK: - One event
 
+    /// An agent's event runs through the reducer. Any other event only adds its row, its mark or its reading,
+    /// because no chart of an agent reads it, and the reducer runs faster on the agents alone.
     mutating func record(_ event: Event) {
+        guard folds(event) else { return observe(event) }
         let before = world
         let (after, effects) = HaloKit.reduce(world, event)
         world = after
@@ -74,6 +80,17 @@ struct TapeRecorder {
         usage.record(event, before: before.nodes[event.subject], after: lane == event.subject ? after.nodes[event.subject] : nil)
     }
 
+    private func folds(_ event: Event) -> Bool {
+        if case .appeared(let seed) = event.kind { return Self.isAgent(seed.kind) }
+        return agents.contains(event.subject)
+    }
+
+    private mutating func observe(_ event: Event) {
+        if case .appeared(let seed) = event.kind, let owner = seed.owner { owners[event.subject] = owner }
+        note(event)
+        usage.record(event, before: nil, after: nil)
+    }
+
     private mutating func follow(_ patch: WorldPatch, at time: Date) {
         for node in patch.nodes { see(node, at: time) }
         for id in patch.removedNodes { close(id, at: time) }
@@ -83,6 +100,7 @@ struct TapeRecorder {
     private mutating func see(_ node: Node, at time: Date) {
         names[node.id] = node.name
         if let owner = node.owner { owners[node.id] = owner }
+        if Self.isAgent(node.kind) { agents.insert(node.id) }
         guard Self.isLane(node.kind) else { return }
         if projects[node.id] == nil { order.append(node.id) }
         projects[node.id] = node.project
@@ -306,5 +324,15 @@ extension TokenCount {
     /// Input and output, with the cache when asked. Cache tokens are off by default, because they dwarf the rest.
     func total(cache: Bool) -> Int {
         input + output + (cache ? cacheRead + cacheWrite : 0)
+    }
+}
+
+extension World {
+    /// The agents and the lines between them: what the charts of agents read.
+    var agentsOnly: World {
+        var copy = self
+        copy.nodes = nodes.filter { TapeRecorder.isAgent($0.value.kind) }
+        copy.edges = edges.filter { copy.nodes[$0.value.from] != nil && copy.nodes[$0.value.to] != nil }
+        return copy
     }
 }

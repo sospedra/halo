@@ -10,9 +10,9 @@ final class HistoryTapeTests: XCTestCase {
     func tape(_ range: HistoryRange = .today) throws -> HistoryTape {
         let hub = try ArchiveHub.busyDay()
         let interval = range.interval(now: Self.now, calendar: .utc)
-        let input = HistoryTape.Input(
-            range: range, interval: interval, start: World(at: .distantPast), events: hub.events, looks: ChartLooks(), calendar: .utc
-        )
+        var input = HistoryTape.Input(range: range, interval: interval, start: World(at: .distantPast))
+        input.events = hub.events
+        input.calendar = .utc
         return HistoryTape.make(input)
     }
 

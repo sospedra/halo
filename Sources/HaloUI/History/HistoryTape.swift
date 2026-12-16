@@ -9,7 +9,7 @@ public struct HistoryTape: Sendable {
     public var interval: DateInterval
     /// The span the axis draws.
     public var axis: DateInterval
-    /// Every event of the range, in the order the hub gave them.
+    /// Every event of the range, oldest first.
     public var events: [Event] = []
     public var lanes: [Lane] = []
     public var arcs: [LaneArc] = []
@@ -30,17 +30,16 @@ public struct HistoryTape: Sendable {
         public var interval: DateInterval
         /// The World at the start of the interval.
         public var start: World
-        public var events: [Event]
-        public var looks: any LookSource
-        public var calendar: Calendar
+        /// The World at its end. Names and finishes read from it, so lanes match the graph.
+        public var end: World?
+        public var events: [Event] = []
+        public var looks: any LookSource = ChartLooks()
+        public var calendar = Calendar.current
 
-        public init(range: HistoryRange, interval: DateInterval, start: World, events: [Event], looks: any LookSource, calendar: Calendar) {
+        public init(range: HistoryRange, interval: DateInterval, start: World) {
             self.range = range
             self.interval = interval
             self.start = start
-            self.events = events
-            self.looks = looks
-            self.calendar = calendar
         }
     }
 
@@ -49,16 +48,16 @@ public struct HistoryTape: Sendable {
 
     /// One pass of the reducer over the range. An event at the very start is already in the World at the start.
     public static func make(_ input: Input) -> HistoryTape {
-        var recorder = TapeRecorder(start: input.start, at: input.interval.start, looks: input.looks, calendar: input.calendar)
+        var recorder = TapeRecorder(input)
         let events = input.events.filter { $0.at > input.interval.start && $0.at <= input.interval.end }
         for (index, event) in events.enumerated() {
             if index % checkEvery == 0, Task.isCancelled { break }
             recorder.record(event)
         }
-        let world = recorder.world
+        let world = input.end ?? recorder.world
         let segments = recorder.segments(endingAt: input.interval.end)
         var tape = HistoryTape(range: input.range, interval: input.interval, axis: input.interval)
-        tape.events = events
+        tape.events = events.sorted { $0.at < $1.at }
         tape.rows = rows(recorder, world).sorted { $0.at < $1.at }
         tape.lanes = lanes(recorder, segments, world)
         let shown = Set(tape.lanes.map(\.id))
@@ -77,7 +76,8 @@ public struct HistoryTape: Sendable {
         for id in ids { if let project = projects[id], rank[project] == nil { rank[project] = rank.count } }
         let lanes = ids.map { id in
             Lane(
-                id: id, name: recorder.names[id] ?? id.raw, finish: world.colors[id], project: projects[id] ?? ProjectID(""),
+                id: id, name: world.nodes[id]?.name ?? recorder.names[id] ?? id.raw, finish: world.colors[id] ?? recorder.world.colors[id],
+                project: projects[id] ?? ProjectID(""),
                 segments: segments[id] ?? [], marks: recorder.marks[id] ?? []
             )
         }
@@ -90,7 +90,7 @@ public struct HistoryTape: Sendable {
             pieces.map { piece in
                 switch piece {
                 case .text(let words): words
-                case .name(let id): names[id] ?? world.nodes[id]?.name ?? "a session"
+                case .name(let id): world.nodes[id]?.name ?? names[id] ?? "a session"
                 }
             }.joined()
         }
@@ -142,7 +142,9 @@ public struct HistoryTape: Sendable {
 
     /// The events of the seconds before a moment, for the activity bars.
     public func events(within seconds: TimeInterval, before moment: Date) -> [Event] {
-        events.filter { $0.at <= moment && moment.timeIntervalSince($0.at) < seconds }
+        let start = events.partitioningIndex { moment.timeIntervalSince($0.at) < seconds }
+        let end = events.partitioningIndex { $0.at > moment }
+        return start < end ? Array(events[start..<end]) : []
     }
 }
 

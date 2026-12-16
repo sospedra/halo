@@ -340,7 +340,11 @@ public final class HistoryController {
 
     private func read(_ interval: DateInterval) async {
         guard let start = try? await hub.world(at: interval.start), let events = try? await hub.events(in: interval, about: nil) else { return }
-        let input = HistoryTape.Input(range: range, interval: interval, start: start, events: events, looks: model.looks, calendar: options.calendar)
+        var input = HistoryTape.Input(range: range, interval: interval, start: start)
+        input.end = try? await hub.world(at: interval.end)
+        input.events = events
+        input.looks = model.looks
+        input.calendar = options.calendar
         let work = Task.detached(priority: .userInitiated) { HistoryTape.make(input) }
         let tape = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled else { return }
