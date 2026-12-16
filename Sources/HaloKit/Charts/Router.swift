@@ -96,7 +96,7 @@ enum Router {
         case .toolEnded(let id, _): Derive.ended(id, event, &scope)
         case .blocked(let blocker): Derive.blocked(blocker, event, &scope)
         case .measured(let reading): Derive.measured(reading, event, &scope)
-        case .linked(let to, let kind, let note): Derive.linked(to, kind, note, event, &scope)
+        case .linked: Derive.linked(event, &scope)
         case .messageSent(let end): Derive.sent(end, event, &scope)
         case .usageWindow(let window): Derive.window(window, event, &scope)
         case .intent(let intent, _): Intents.route(intent, event, &scope)
@@ -129,8 +129,8 @@ enum Router {
         case .unblocked: return [subject].compactMap { $0 } + asks(world) { $0.node == event.subject }
         case .turnEnded, .slept, .vanished, .exited: return [subject].compactMap { $0 }
         case .ended: return ending(event.subject, world)
-        case .messageReceived(let end): return end.peer.map { [message(from: $0, to: event.subject, end, world)] } ?? []
-        case .messageRefused(let end): return end.peer.map { [message(from: event.subject, to: $0, end, world)] } ?? []
+        case .messageReceived(let end): return end.peer.map { [message(EdgeID(from: $0, to: event.subject, kind: .talks), end)] } ?? []
+        case .messageRefused(let end): return end.peer.map { [message(EdgeID(from: event.subject, to: $0, kind: .talks), end)] } ?? []
         case .providerChanged: return [Target(chart: Charts.providerLink, slot: .link(event.provider), lazy: true)] + asks(world) {
             world.nodes[$0.node]?.provider == event.provider
         }
@@ -157,8 +157,8 @@ enum Router {
             .map { Target(chart: Charts.permission, slot: .permission($0.id)) }
     }
 
-    static func message(from: NodeID, to: NodeID, _ end: MessageEnd, _ world: World) -> Target {
-        Target(chart: Charts.message, slot: .message(EdgeID(from: from, to: to, kind: .talks), hash: end.hash))
+    static func message(_ edge: EdgeID, _ end: MessageEnd) -> Target {
+        Target(chart: Charts.message, slot: .message(edge, hash: end.hash))
     }
 
     /// An ended agent ends every agent it owns. Then each server it called checks whether every caller ended.

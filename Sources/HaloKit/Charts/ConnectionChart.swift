@@ -50,13 +50,13 @@ enum Conn {
     }
 
     static let link: Act = { scope, event in
-        scope.world.link(caller(scope, event), scope.id, .uses, at: event.at)
+        scope.world.link(Edge(from: caller(scope, event), to: scope.id, kind: .uses, last: event.at))
         return []
     }
 
     static let count: Act = { scope, event in
         scope.world.nodes[scope.id]?.facts.calls += 1
-        scope.world.bump(scope.world.link(caller(scope, event), scope.id, .uses, at: event.at), at: event.at)
+        scope.world.count(Edge(from: caller(scope, event), to: scope.id, kind: .uses, last: event.at))
         return []
     }
 

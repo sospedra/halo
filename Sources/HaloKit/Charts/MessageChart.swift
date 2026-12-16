@@ -43,6 +43,7 @@ public enum Msg {
 
     static let failed: Act = { scope, _ in
         guard let id = edge(scope), let line = scope.world.edges[id] else { return [] }
-        return [scope.notice(.deliveryFailed, "failed", about: line.from, body: "Not delivered: \(line.note ?? "")")]
+        let body = "Not delivered: \(line.note ?? "")"
+        return [scope.notice(Notice(id: NoticeID("\(scope.instance)/failed"), kind: .deliveryFailed, title: "", body: body, node: line.from))]
     }
 }

@@ -7,12 +7,18 @@ import Foundation
 extension World {
     static let hour: TimeInterval = 3600
 
-    /// The edge between two nodes, made when it is missing.
+    /// The edge, made when it is missing. `edge.last` is the time of the event.
     @discardableResult
-    mutating func link(_ from: NodeID, _ to: NodeID, _ kind: EdgeKind, at: Date) -> EdgeID {
-        let id = EdgeID(from: from, to: to, kind: kind)
-        if edges[id] == nil { edges[id] = Edge(from: from, to: to, kind: kind, last: at) }
-        return id
+    mutating func link(_ edge: Edge) -> EdgeID {
+        if edges[edge.id] == nil { edges[edge.id] = edge }
+        return edge.id
+    }
+
+    /// One more event on the edge, made when it is missing.
+    @discardableResult
+    mutating func count(_ edge: Edge) -> EdgeID {
+        bump(link(edge), at: edge.last)
+        return edge.id
     }
 
     /// One more event on the edge.

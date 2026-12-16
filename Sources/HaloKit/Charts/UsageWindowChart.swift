@@ -82,7 +82,8 @@ enum Usage {
             guard rank(window.state) < level.rank, !window.notified.contains(level.state),
                   scope.isOn("usage.\(level.state)", default: true) else { return [] }
             scope.world.usage[index].notified.insert(level.state)
-            return [scope.notice(.usage, level.state, about: nil, body: body(window, level, event.at))]
+            let id = NoticeID("\(scope.instance)/\(level.state)")
+            return [scope.notice(Notice(id: id, kind: .usage, title: "", body: body(window, level, event.at)))]
         }
     }
 

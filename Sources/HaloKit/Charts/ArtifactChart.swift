@@ -41,12 +41,12 @@ enum Art {
     static let write: Act = { scope, event in
         let writer = agent(scope, event)
         let kind: EdgeKind = writer == scope.node?.owner ? .owns : .uses
-        scope.world.bump(scope.world.link(writer, scope.id, kind, at: event.at), at: event.at)
+        scope.world.count(Edge(from: writer, to: scope.id, kind: kind, last: event.at))
         return []
     }
 
     static let read: Act = { scope, event in
-        scope.world.bump(scope.world.link(agent(scope, event), scope.id, .uses, at: event.at), at: event.at)
+        scope.world.count(Edge(from: agent(scope, event), to: scope.id, kind: .uses, last: event.at))
         return []
     }
 }

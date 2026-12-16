@@ -11,7 +11,7 @@ enum Derive {
             node.hints = seed.hints
             scope.world.nodes[id] = node
             if let owner = seed.owner, scope.world.nodes[owner] != nil {
-                scope.world.bump(scope.world.link(owner, id, .owns, at: event.at), at: event.at)
+                scope.world.count(Edge(from: owner, to: id, kind: .owns, last: event.at))
             }
         } else {
             scope.world.nodes[id]?.hints.merge(seed.hints)
@@ -39,7 +39,8 @@ enum Derive {
     /// The call leaves flight. Its agent, its request, its server and the files it touched each take the event.
     static func ended(_ id: ToolCallID, _ event: Event, _ scope: inout Scope) -> [Effect] {
         let agent = holder(of: id, from: event.subject, in: scope.world) ?? event.subject
-        let call = scope.world.nodes[agent]?.inFlight.first { $0.id == id }
+        var call = scope.world.nodes[agent]?.inFlight.first { $0.id == id }
+        call?.by = agent
         scope.world.nodes[agent]?.inFlight.removeAll { $0.id == id }
         scope.call = call
         defer { scope.call = nil }
@@ -52,7 +53,7 @@ enum Derive {
             effects += Router.run(Target.node(node, in: scope.world), event, &scope)
         }
         guard case .ok = event.toolOutcome else { return effects }
-        return effects + call.paths.flatMap { touched($0, call, agent, event, &scope) }
+        return effects + call.paths.flatMap { touched($0, event, &scope) }
     }
 
     /// The agent whose calls hold `id`: the subject, or an agent it owns.
@@ -63,14 +64,17 @@ enum Derive {
 
     /// A file a call read or wrote. A known artifact takes the event. Otherwise the touch is recorded,
     /// and a write that passes the filter makes a new artifact owned by the writer.
-    static func touched(_ path: String, _ call: ToolCall, _ agent: NodeID, _ event: Event, _ scope: inout Scope) -> [Effect] {
-        guard call.verb == .write || call.verb == .read, let writer = scope.world.nodes[agent] else { return [] }
+    static func touched(_ path: String, _ event: Event, _ scope: inout Scope) -> [Effect] {
+        guard let call = scope.call, let agent = call.by, call.verb == .write || call.verb == .read,
+              let writer = scope.world.nodes[agent] else { return [] }
         let id = NodeID("\(event.provider.raw)/artifact/\(path)")
         if scope.world.nodes[id] != nil { return Router.run(Target.node(id, in: scope.world), event, &scope) }
         let before = scope.world.paths[path] ?? []
         let sessions = before.union([scope.world.root(of: agent)])
         scope.world.paths[path] = sessions
-        guard call.verb == .write, Files.qualifies(path, created: before.isEmpty, sessions: sessions.count, scope.text(Files.key)) else { return [] }
+        guard call.verb == .write, Files.qualifies(path, (before: before.count, after: sessions.count), scope.text(Files.key)) else {
+            return []
+        }
         scope.world.paths[path] = nil
         var node = Node(id: id, kind: .artifact, provider: event.provider, owner: agent, project: writer.project,
                         name: Namer.lastComponent(path), state: "", since: event.at)
@@ -101,10 +105,10 @@ enum Derive {
         return Router.run(Target.node(event.subject, in: scope.world), event, &scope)
     }
 
-    static func linked(_ to: NodeID, _ kind: EdgeKind, _ note: String?, _ event: Event, _ scope: inout Scope) -> [Effect] {
-        guard scope.world.nodes[event.subject] != nil, scope.world.nodes[to] != nil else { return [] }
-        let edge = scope.world.link(event.subject, to, kind, at: event.at)
-        scope.world.bump(edge, at: event.at)
+    static func linked(_ event: Event, _ scope: inout Scope) -> [Effect] {
+        guard case .linked(let to, let kind, let note) = event.kind, scope.world.nodes[event.subject] != nil,
+              scope.world.nodes[to] != nil else { return [] }
+        let edge = scope.world.count(Edge(from: event.subject, to: to, kind: kind, last: event.at))
         if let note { scope.world.edges[edge]?.note = note }
         return []
     }
@@ -112,7 +116,7 @@ enum Derive {
     /// A message starts a new instance of chart 6 on the `talks` edge from the sender to its peer.
     static func sent(_ end: MessageEnd, _ event: Event, _ scope: inout Scope) -> [Effect] {
         guard let peer = end.peer, scope.world.nodes[event.subject] != nil, scope.world.nodes[peer] != nil else { return [] }
-        let edge = scope.world.link(event.subject, peer, .talks, at: event.at)
+        let edge = scope.world.link(Edge(from: event.subject, to: peer, kind: .talks, last: event.at))
         scope.world.touch(edge, at: event.at)
         scope.world.edges[edge]?.hash = end.hash
         scope.world.edges[edge]?.note = end.summary
@@ -133,7 +137,7 @@ enum Intents {
     static func route(_ intent: Intent, _ event: Event, _ scope: inout Scope) -> [Effect] {
         switch intent {
         case .decide(let id, _): return Router.run(Target(chart: Charts.permission, slot: .permission(id)), event, &scope)
-        case .send(let node, let text, let mentions): return send(node, Chat.expand(text, mentions: mentions, in: scope.world), event, &scope)
+        case .send: return send(event, &scope)
         case .start(let project, let prompt, let name):
             return provider(of: project, scope.world).map { [.command($0, .start(project, prompt: prompt, name: name))] } ?? []
         case .resume(let node, let prompt): return command(node, .resume(node, prompt: prompt), scope.world)
@@ -161,8 +165,8 @@ enum Intents {
     }
 
     /// A refused message with the same text is retried. Any other text starts a new instance of chart 11.
-    static func send(_ node: NodeID, _ text: String, _ event: Event, _ scope: inout Scope) -> [Effect] {
-        guard scope.world.nodes[node] != nil else { return [] }
+    static func send(_ event: Event, _ scope: inout Scope) -> [Effect] {
+        guard let (node, text) = Chat.sent(event, in: scope.world), scope.world.nodes[node] != nil else { return [] }
         let hash = Chat.hash(text)
         let retry = scope.world.sends.values.filter { $0.node == node && $0.hash == hash && $0.state == "refused" }
             .min { $0.id.raw < $1.id.raw }
@@ -241,14 +245,15 @@ enum Files {
     static let documents: Set<String> = ["md", "mdx", "txt", "html", "pdf", "png", "jpg", "svg", "csv", "json", "ipynb"]
 
     /// A document the session created, or a file two or more sessions touched.
-    static func qualifies(_ path: String, created: Bool, sessions: Int, _ mode: String?) -> Bool {
+    /// `sessions` counts the sessions that touched the file before this write, and with it.
+    static func qualifies(_ path: String, _ sessions: (before: Int, after: Int), _ mode: String?) -> Bool {
         switch mode {
         case "all": return true
         case "none": return false
         default:
             let name = path.split(separator: "/").last.map(String.init) ?? path
             let type = name.contains(".") ? name.split(separator: ".").last.map { $0.lowercased() } ?? "" : ""
-            return (created && documents.contains(type)) || sessions >= 2
+            return (sessions.before == 0 && documents.contains(type)) || sessions.after >= 2
         }
     }
 }

@@ -35,12 +35,14 @@ extension Scope {
 
     /// A notice about the node of this instance. The reducer drops it when Halo may not post it.
     func notice(_ kind: NoticeKind, _ key: String, body: String) -> Effect {
-        notice(kind, key, about: id, body: body)
+        notice(Notice(id: NoticeID("\(instance)/\(key)"), kind: kind, title: "", body: body, node: id))
     }
 
-    func notice(_ kind: NoticeKind, _ key: String, about node: NodeID?, body: String) -> Effect {
-        let title = node.flatMap { world.nodes[$0]?.name } ?? ""
-        return .notify(Notice(id: NoticeID("\(instance)/\(key)"), kind: kind, title: title, body: body, node: node))
+    /// The notice, titled with the name of the node it is about.
+    func notice(_ draft: Notice) -> Effect {
+        var notice = draft
+        notice.title = draft.node.flatMap { world.nodes[$0]?.name } ?? ""
+        return .notify(notice)
     }
 
     func setting(_ key: String) -> SettingValue? { world.settings[key] }

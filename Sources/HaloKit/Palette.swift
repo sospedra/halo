@@ -28,20 +28,29 @@ public enum Palette {
         var shared: [NodeID: Set<NodeID>] = [:]
         for edge in edges.values {
             guard let from = session(of: edge.from, in: nodes) else { continue }
-            switch edge.kind {
-            case .talks, .becomes:
-                guard let to = session(of: edge.to, in: nodes), to != from else { continue }
-                near[from, default: []].insert(to)
-                near[to, default: []].insert(from)
-            case .owns, .uses:
-                guard let target = nodes[edge.to], target.kind == .artifact || target.kind == .connection else { continue }
+            if let to = peer(edge, nodes), to != from {
+                join([from, to], &near)
+            } else if isShared(edge, nodes) {
                 shared[edge.to, default: []].insert(from)
             }
         }
-        for group in shared.values {
-            for id in group { near[id, default: []].formUnion(group.subtracting([id])) }
-        }
+        for group in shared.values { join(group, &near) }
         return near
+    }
+
+    /// The other session of a `talks` or `becomes` edge.
+    static func peer(_ edge: Edge, _ nodes: [NodeID: Node]) -> NodeID? {
+        edge.kind == .talks || edge.kind == .becomes ? session(of: edge.to, in: nodes) : nil
+    }
+
+    /// An edge into an artifact or a connection, which every session on it shares.
+    static func isShared(_ edge: Edge, _ nodes: [NodeID: Node]) -> Bool {
+        guard edge.kind == .owns || edge.kind == .uses, let kind = nodes[edge.to]?.kind else { return false }
+        return kind == .artifact || kind == .connection
+    }
+
+    static func join(_ group: Set<NodeID>, _ near: inout [NodeID: Set<NodeID>]) {
+        for id in group { near[id, default: []].formUnion(group.subtracting([id])) }
     }
 
     static func isSession(_ kind: NodeKind) -> Bool { kind == .session || kind == .teammate }
