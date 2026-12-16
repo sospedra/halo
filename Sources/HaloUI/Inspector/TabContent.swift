@@ -89,9 +89,10 @@ struct CallRow: View {
 
     private var result: String {
         let duration = call.duration.map { String(format: "%.1fs", $0) } ?? "running"
+        let lines = call.call.lines.map { PageText.lines($0) + PageText.separator } ?? ""
         switch call.outcome {
-        case .failed(let why): return duration + PageText.separator + why
-        case .ok, nil: return duration
+        case .failed(let why): return lines + duration + PageText.separator + why
+        case .ok, nil: return lines + duration
         }
     }
 }

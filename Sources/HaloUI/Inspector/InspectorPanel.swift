@@ -32,6 +32,7 @@ public struct InspectorPanel<Cards: View>: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Inspector, \(page.name)")
+            .onExitCommand { controller.composing ? controller.setComposing(false) : controller.close() }
         }
     }
 }
