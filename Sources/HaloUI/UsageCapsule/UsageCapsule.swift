@@ -1,0 +1,158 @@
+import HaloKit
+import SwiftUI
+
+/// The usage capsule at the bottom left of the window. It reads the World and redraws each minute,
+/// so the pace and the age of a reading stay current.
+public struct UsageCapsuleView: View {
+    private let world: World
+    private let options: UsageSummary.Options
+
+    public init(world: World, options: UsageSummary.Options = UsageSummary.Options()) {
+        self.world = world
+        self.options = options
+    }
+
+    public var body: some View {
+        TimelineView(.everyMinute) { context in
+            UsageCapsule(summary: .make(world, now: context.date, options: options))
+        }
+    }
+}
+
+/// The capsule for one summary. A part with no reading is left out. An empty summary draws nothing.
+public struct UsageCapsule: View {
+    public let summary: UsageSummary
+
+    public init(summary: UsageSummary) {
+        self.summary = summary
+    }
+
+    public var body: some View {
+        if !summary.isEmpty {
+            HStack(spacing: UsageCapsuleMetrics.spacing) {
+                ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                    if index > 0 { CapsuleDivider() }
+                    part
+                }
+            }
+            .padding(.horizontal, UsageCapsuleMetrics.padding.horizontal)
+            .padding(.vertical, UsageCapsuleMetrics.padding.vertical)
+            .haloGlass(Capsule())
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var parts: [AnyView] {
+        var parts: [AnyView] = []
+        if let gauge = summary.gauge { parts.append(AnyView(GaugePart(gauge: gauge))) }
+        if let week = summary.week { parts.append(AnyView(WeekPart(bar: week))) }
+        if summary.totals != nil || summary.counts != nil {
+            parts.append(AnyView(CapsuleLines(first: summary.totals, second: summary.counts)))
+        }
+        return parts
+    }
+}
+
+/// Two lines: a primary one and a secondary one under it.
+private struct CapsuleLines: View {
+    let first: String?
+    let second: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: UsageCapsuleMetrics.lineSpacing) {
+            if let first { Text(first).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color) }
+            if let second { Text(second).font(TextStyle.ui(TypeScale.caption, .regular).font).foregroundStyle(Tokens.Text.secondary.color) }
+        }
+        .lineLimit(1)
+    }
+}
+
+/// The 5-hour window: the ring gauge with its percent and pace tick, then its two lines.
+private struct GaugePart: View {
+    let gauge: UsageSummary.Gauge
+
+    var body: some View {
+        HStack(spacing: UsageCapsuleMetrics.spacing) {
+            CapsuleRing(gauge: gauge)
+            CapsuleLines(first: gauge.title, second: gauge.detail)
+        }
+    }
+}
+
+private struct CapsuleRing: View {
+    let gauge: UsageSummary.Gauge
+
+    var tone: Color {
+        switch gauge.tone {
+        case .normal: Tokens.Text.primary.color
+        case .warning: Tokens.State.needsYou.color
+        case .limited: Tokens.State.error.color
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Tokens.Node.track.color, lineWidth: UsageCapsuleMetrics.gaugeLine)
+            Circle()
+                .trim(from: 0, to: gauge.used)
+                .stroke(tone, style: StrokeStyle(lineWidth: UsageCapsuleMetrics.gaugeLine, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            if let pace = gauge.pace { PaceTick(share: pace) }
+            Text("\(Int((gauge.used * 100).rounded()))")
+                .font(TextStyle.mono(TypeScale.caption, .semibold).font)
+                .foregroundStyle(tone)
+        }
+        .frame(width: UsageCapsuleMetrics.gauge, height: UsageCapsuleMetrics.gauge)
+    }
+}
+
+/// A short radial mark on the ring at the elapsed share of the window.
+private struct PaceTick: View {
+    let share: Double
+
+    var body: some View {
+        GeometryReader { space in
+            let radius = space.size.width / 2
+            let reach = UsageCapsuleMetrics.gaugeLine / 2 + UsageCapsuleMetrics.paceTick
+            Path { path in
+                path.move(to: CGPoint(x: radius, y: reach * 2))
+                path.addLine(to: CGPoint(x: radius, y: 0))
+            }
+            .offset(y: -reach + UsageCapsuleMetrics.gaugeLine / 2)
+            .stroke(Tokens.Text.secondary.color, lineWidth: Metrics.hairlineWidth * 2)
+            .rotationEffect(.radians(share * 2 * .pi))
+        }
+    }
+}
+
+/// The week window: its title and percent over a thin bar.
+private struct WeekPart: View {
+    let bar: UsageSummary.Bar
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: UsageCapsuleMetrics.lineSpacing * 2) {
+            HStack {
+                Text(bar.title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
+                Spacer(minLength: UsageCapsuleMetrics.spacing)
+                Text(bar.value).font(TextStyle.mono(TypeScale.caption, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+            }
+            Capsule()
+                .fill(Tokens.Node.track.color)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Tokens.Text.primary.color)
+                        .frame(width: UsageCapsuleMetrics.weekBar.width * bar.used)
+                }
+                .frame(width: UsageCapsuleMetrics.weekBar.width, height: UsageCapsuleMetrics.weekBar.height)
+        }
+        .frame(width: UsageCapsuleMetrics.weekBar.width)
+    }
+}
+
+/// The hairline between two parts.
+private struct CapsuleDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Tokens.hairline.color)
+            .frame(width: UsageCapsuleMetrics.divider.width, height: UsageCapsuleMetrics.divider.height)
+    }
+}
