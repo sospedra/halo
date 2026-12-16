@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import HaloKit
 import HaloUI
@@ -290,3 +291,4 @@ import XCTest
         XCTAssertNil(panel.shown)
     }
 }
+#endif

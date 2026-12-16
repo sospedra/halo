@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import HaloKit
 import HaloUI
@@ -108,3 +109,4 @@ import XCTest
         XCTAssertEqual(KeyChord("⇧⌘C")?.shortcut, KeyboardShortcut("c", modifiers: [.shift, .command]))
     }
 }
+#endif

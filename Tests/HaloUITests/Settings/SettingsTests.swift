@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import HaloKit
 import HaloUI
@@ -182,3 +183,4 @@ extension SettingRow {
         return buttons
     }
 }
+#endif

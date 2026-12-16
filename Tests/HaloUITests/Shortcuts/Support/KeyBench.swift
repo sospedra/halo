@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import HaloKit
 import HaloUI
@@ -85,3 +86,4 @@ func keyEvent(_ characters: String, code: UInt16, _ flags: NSEvent.ModifierFlags
         characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
     )
 }
+#endif
