@@ -59,7 +59,7 @@ import HaloUI
         hub.live.nodes.values.first { $0.name == name }?.id
     }
 
-    static func at(_ time: String) -> Date {
+    nonisolated static func at(_ time: String) -> Date {
         ISO8601DateFormatter().date(from: "2026-12-15T\(time)Z") ?? .distantPast
     }
 }

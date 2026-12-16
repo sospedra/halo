@@ -146,7 +146,7 @@ public final class HistoryController {
     private func freeze(from live: Bool) {
         scene.wallClock = { HistoryController.stopped }
         guard live else { return refreshInspector() }
-        inspected = model.ui.inspected
+        inspected = inspected ?? model.ui.inspected
         seek(to: playhead)
     }
 
