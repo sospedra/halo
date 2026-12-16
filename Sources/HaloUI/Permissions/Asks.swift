@@ -1,0 +1,86 @@
+import Foundation
+import HaloKit
+
+/// One pending permission request, as every surface shows it.
+public struct AskRow: Identifiable, Sendable, Equatable {
+    public let id: PermissionID
+    public let node: NodeID
+    public let name: String          // the asking agent's name
+    public let finish: Finish?       // the finish of its dot
+    public let call: ToolCall
+    public let folder: String?       // the agent's working folder
+    public let rule: String?         // the risk rule that matched, for the Risky tag
+    public let since: Date
+    public var hint: String?         // a passing hint from chart 2, such as: this command needs a click
+
+    /// A risky request shows the Risky tag, offers no Always allow, and takes no ⌘↩.
+    public var isRisky: Bool { rule != nil }
+}
+
+/// A question or a plan approval. The agent asks it in its terminal, so its card has one button: Focus terminal.
+public struct WaitRow: Identifiable, Sendable, Equatable {
+    public var id: NodeID { node }
+    public let node: NodeID
+    public let name: String
+    public let finish: Finish?
+    public let call: ToolCall?
+    public let since: Date
+    public let hasTerminal: Bool
+}
+
+/// The rows of the four surfaces, read from a World through the published looks.
+public enum Asks {
+    /// Every pending request, oldest first.
+    public static func pending(_ world: World, _ looks: any AskLookSource, hints: [PermissionID: String] = [:]) -> [AskRow] {
+        world.permissions.values.filter { looks.look(of: $0) == .pending }
+            .sorted { ($0.since, $0.id.raw) < ($1.since, $1.id.raw) }
+            .map { row($0, world, hint: hints[$0.id]) }
+    }
+
+    /// The requests the terminal answered within the last few seconds, for the note on their cards.
+    public static func answeredElsewhere(_ world: World, _ looks: any AskLookSource, now: Date) -> [AskRow] {
+        world.permissions.values
+            .filter { looks.look(of: $0) == .answeredElsewhere && now.timeIntervalSince($0.since) < Motion.Card.elsewhereNote }
+            .sorted { $0.id.raw < $1.id.raw }
+            .map { row($0, world, hint: nil) }
+    }
+
+    /// Agents that need a person for something other than a permission: a question or a plan approval.
+    /// The call they wait on has no permission request in the World.
+    public static func waits(_ world: World, _ looks: any AskLookSource) -> [WaitRow] {
+        let asked = Set(world.permissions.values.map { AskedCall(node: $0.node, call: $0.call.id) })
+        return world.nodes.values
+            .filter { looks.look(of: $0) == .needsYou && !asked.contains(AskedCall(node: $0.id, call: $0.facts.tool?.id)) }
+            .sorted { ($0.since, $0.id.raw) < ($1.since, $1.id.raw) }
+            .map { wait($0, world) }
+    }
+
+    static func row(_ permission: Permission, _ world: World, hint: String?) -> AskRow {
+        let node = world.nodes[permission.node]
+        return AskRow(
+            id: permission.id, node: permission.node, name: node?.name ?? "", finish: finish(of: node, world),
+            call: permission.call, folder: node?.facts.folder ?? node?.project.raw, rule: rule(permission.risk),
+            since: permission.since, hint: hint
+        )
+    }
+
+    static func wait(_ node: Node, _ world: World) -> WaitRow {
+        WaitRow(node: node.id, name: node.name, finish: finish(of: node, world), call: node.facts.tool,
+                since: node.since, hasTerminal: node.facts.terminal != nil)
+    }
+
+    static func rule(_ risk: Risk) -> String? {
+        if case .high(let rule) = risk { rule } else { nil }
+    }
+
+    /// A subagent wears the finish of the session that owns it.
+    static func finish(of node: Node?, _ world: World) -> Finish? {
+        guard let node else { return nil }
+        return world.colors[node.id] ?? node.owner.flatMap { world.colors[$0] }
+    }
+
+    struct AskedCall: Hashable {
+        let node: NodeID
+        let call: ToolCallID?
+    }
+}
