@@ -127,6 +127,15 @@ final class DecideTests: XCTestCase {
         guard case .refused = late else { return XCTFail("expected refused, got \(late)") }
         await asked.harness.stop()
     }
+
+    /// With no hook entries the provider holds no request, so it offers no decision.
+    func test_C6_decideWithoutHooksIsUnsupported() async throws {
+        let harness = try ProviderHarness()
+        try await harness.start()
+        let result = await harness.provider.perform(.decide(PermissionID("claude-code/permission/toolu_x"), .allow(confirmed: true)))
+        XCTAssertEqual(result, .unsupported)
+        await harness.stop()
+    }
 }
 
 /// A PermissionRequest the provider holds over real HTTP, paired with its PreToolUse.
@@ -138,12 +147,20 @@ struct HeldRequest {
     static func open() async throws -> HeldRequest {
         let harness = try ProviderHarness()
         try await harness.start()
+        try await hook(harness)
         _ = try harness.post(Fixture.hook("PreToolUse"))
         let request = try Fixture.hook("PermissionRequest").edited(["session_id": DecideTests.lanternSession])
         let reply = harness.postHeld(request)
         try await harness.waitFor("blocked") { $0.contains { $0.kind.name == "blocked" } }
         let id = try XCTUnwrap(harness.events.lazy.compactMap(\.permissionID).first)
         return HeldRequest(harness: harness, reply: reply, id: id)
+    }
+
+    /// Applies the hooks step, so the link is hooked and the provider offers permissions.
+    static func hook(_ harness: ProviderHarness) async throws {
+        let steps = await harness.provider.setupSteps()
+        try await harness.provider.apply(try XCTUnwrap(steps.first { $0.id == "hooks" }))
+        try await harness.waitFor("hooked") { $0.last { $0.kind.name == "providerChanged" }?.kind == .providerChanged("hooked") }
     }
 }
 
