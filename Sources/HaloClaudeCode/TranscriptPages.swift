@@ -65,8 +65,15 @@ enum TranscriptPages {
         if let text = content?.string { return [TranscriptItem(id: uuid, at: at, role: role, text: text)] }
         let blocks = content?.array ?? []
         return blocks.enumerated().compactMap { index, block in
-            item(block, id: index == 0 ? uuid : "\(uuid).\(index)", at: at, role: role)
+            item(block, Stamp(id: index == 0 ? uuid : "\(uuid).\(index)", at: at, role: role))
         }
+    }
+
+    /// Where a row comes from: its id, its time and who wrote it.
+    struct Stamp {
+        let id: String
+        let at: Date
+        let role: TranscriptItem.Role
     }
 
     private static func belongs(_ value: JSONValue, _ filter: LineFilter) -> Bool {
@@ -77,14 +84,14 @@ enum TranscriptPages {
         }
     }
 
-    private static func item(_ block: JSONValue, id: String, at: Date, role: TranscriptItem.Role) -> TranscriptItem? {
+    private static func item(_ block: JSONValue, _ stamp: Stamp) -> TranscriptItem? {
         switch block.text("type") {
         case "text":
-            return TranscriptItem(id: id, at: at, role: role, text: block.text("text") ?? "")
+            return TranscriptItem(id: stamp.id, at: stamp.at, role: stamp.role, text: block.text("text") ?? "")
         case "tool_use":
             let tool = block.text("name") ?? "tool"
-            let call = ToolTable.call(id: block.text("id") ?? id, tool: tool, input: block["input"] ?? .object([:]), by: nil)
-            return TranscriptItem(id: id, at: at, role: .tool, text: call.summary, tool: call)
+            let call = ToolTable.call(id: block.text("id") ?? stamp.id, tool: tool, input: block["input"] ?? .object([:]))
+            return TranscriptItem(id: stamp.id, at: stamp.at, role: .tool, text: call.summary, tool: call)
         default:
             return nil
         }

@@ -14,6 +14,9 @@ enum EventKey {
     static func readingName(_ reading: Reading) -> String {
         switch reading {
         case .name: "name"
+        case .agentName: "agentName"
+        case .title: "title"
+        case .pid: "pid"
         case .model: "model"
         case .folder: "folder"
         case .branch: "branch"

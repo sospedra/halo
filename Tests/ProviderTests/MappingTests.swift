@@ -35,6 +35,20 @@ final class MappingTests: XCTestCase {
         XCTAssertEqual(stops.count, 31 + 1 + 1)
     }
 
+    /// The mapped busy day runs through HaloKit's reducer into one graph of sessions, subagents and files.
+    func test_R1_busyDayReducesToOneGraph() throws {
+        var world = World(at: .distantPast)
+        for event in try replayBusyDay() { world = reduce(world, event).0 }
+        let nodes = Array(world.nodes.values)
+        let count = { (kind: NodeKind, state: StatePath) in nodes.filter { $0.kind == kind && $0.state == state }.count }
+        XCTAssertEqual(count(.session, "dormant"), 25)
+        XCTAssertEqual(count(.session, "ended"), 1)
+        XCTAssertEqual(count(.subagent, "ended"), 2)
+        XCTAssertEqual(nodes.filter { $0.kind == .artifact }.count, 3)
+        let names = Set(nodes.filter { $0.kind == .session }.map(\.name))
+        XCTAssertTrue(names.isSuperset(of: ["lantern-int", "meridian-r", "lab-bg-lantern", "lantern-a"]))
+    }
+
     func test_toolVerbsFollowTheSecondTable() throws {
         var mapper = HookMapper()
         let names = ["Bash": ToolVerb.run, "Read": .read, "Edit": .write, "Write": .write, "NotebookEdit": .write,

@@ -1,6 +1,31 @@
 import Foundation
 import HaloKit
 
+/// One step of the mapping: the ledger it folds over, and the draft it writes.
+struct Fold: Sendable {
+    var ledger: Ledger
+    var draft: Draft
+
+    mutating func add(_ kind: EventKind, on node: NodeID) {
+        draft.add(kind, on: node)
+    }
+
+    /// Runs `body` on a fold that owns the ledger alone, so no row copies it.
+    static func run(_ ledger: inout Ledger, _ draft: Draft, _ body: (inout Fold) -> Void) -> Draft {
+        var fold = Fold(ledger: ledger, draft: draft)
+        ledger = Ledger()
+        body(&fold)
+        ledger = fold.ledger
+        return fold.draft
+    }
+}
+
+/// How a node is first seen: where it works and what names it.
+struct Sighting: Sendable {
+    var project: String?
+    var hints: NameHints
+}
+
 /// The whole knowledge of Claude Code that reaches the core (§ Mapping to events).
 /// Each row is a pure function: one input and the ledger in, zero or more events out. No I/O, no clock.
 enum Mapping {
@@ -11,7 +36,7 @@ enum Mapping {
         var node: NodeID { Nodes.session(session) }
     }
 
-    typealias HookRow = @Sendable (Context, inout Ledger, inout Draft) -> Void
+    typealias HookRow = @Sendable (Context, inout Fold) -> Void
 
     static let hookRows: [String: HookRow] = [
         "SessionStart": sessionStarted,
@@ -21,17 +46,17 @@ enum Mapping {
         "PostToolUse": toolSucceeded,
         "PostToolUseFailure": toolFailed,
         "PermissionRequest": permissionRequested,
-        "PermissionDenied": { _, _, _ in },     // the release step already sent unblocked
+        "PermissionDenied": { _, _ in },     // the release step already sent unblocked
         "Stop": turnStopped,
         "StopFailure": turnFailed,
-        "Interrupt": { context, ledger, draft in endTurn(context, .interrupted, &ledger, &draft) },
+        "Interrupt": { context, fold in endTurn(context, .interrupted, &fold) },
         "SubagentStart": subagentStarted,
         "SubagentStop": subagentStopped,
         "TeammateIdle": teammateIdle,
-        "TaskCreated": { context, ledger, draft in countTask(context, done: false, &ledger, &draft) },
-        "TaskCompleted": { context, ledger, draft in countTask(context, done: true, &ledger, &draft) },
-        "PreCompact": { context, _, draft in draft.add(.measured(.compacting(true)), on: context.node) },
-        "PostCompact": { context, _, draft in draft.add(.measured(.compacting(false)), on: context.node) },
+        "TaskCreated": { context, fold in countTask(context, done: false, &fold) },
+        "TaskCompleted": { context, fold in countTask(context, done: true, &fold) },
+        "PreCompact": { context, fold in fold.add(.measured(.compacting(true)), on: context.node) },
+        "PostCompact": { context, fold in fold.add(.measured(.compacting(false)), on: context.node) },
         "CwdChanged": folderChanged,
     ]
 
@@ -43,204 +68,213 @@ enum Mapping {
 
     static func map(_ hook: Hook, _ ledger: inout Ledger) -> Draft {
         let home = hook.agent.map(Nodes.subagent) ?? hook.session.map(Nodes.session) ?? Nodes.core
-        var draft = Draft(base: EventKey.base(hook), home: home, at: hook.at)
-        guard let session = hook.session else {
-            draft.add(.unknown(name: hook.name, payload: hook.raw), on: Nodes.core)
-            return draft
+        return Fold.run(&ledger, Draft(base: EventKey.base(hook), home: home, at: hook.at)) { fold in
+            guard let session = hook.session else {
+                return fold.add(.unknown(name: hook.name, payload: hook.raw), on: Nodes.core)
+            }
+            guard fold.ledger.presence(session) != .ended else { return }
+            let context = Context(hook: hook, session: session)
+            release(context, &fold)
+            guard admitSession(context, &fold), admitAgent(context, &fold) else { return }
+            let row = hookRows[hook.name] ?? unknownHook
+            row(context, &fold)
+            fold.ledger.sessions[session]?.lastSeen = hook.at
         }
-        guard ledger.presence(session) != .ended else { return draft }
-        let context = Context(hook: hook, session: session)
-        release(context, &ledger, &draft)
-        guard admitSession(context, &ledger, &draft), admitAgent(context, &ledger, &draft) else { return draft }
-        let row = hookRows[hook.name] ?? unknownHook
-        row(context, &ledger, &draft)
-        ledger.sessions[session]?.lastSeen = hook.at
-        return draft
     }
 
     // MARK: - Steps before every row
 
     /// Decision 9.4: a blocked agent gets unblocked before the next hook of the same session and agent maps.
-    static func release(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func release(_ context: Context, _ fold: inout Fold) {
         let hook = context.hook
         guard !reportOnlyHooks.contains(hook.name),
-              let held = ledger.sessions[context.session]?.holds.removeValue(forKey: hook.agentKey) else { return }
-        draft.add(.unblocked, on: ledger.node(session: context.session, agent: hook.agentKey))
-        draft.released.append(held)
+              let held = fold.ledger.sessions[context.session]?.holds.removeValue(forKey: hook.agentKey) else { return }
+        fold.add(.unblocked, on: fold.ledger.node(session: context.session, agent: hook.agentKey))
+        fold.draft.released.append(held)
     }
 
     /// Announces an unknown session, and again a session that vanished. False drops the hook.
-    static func admitSession(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) -> Bool {
+    static func admitSession(_ context: Context, _ fold: inout Fold) -> Bool {
         let hook = context.hook
         let ending = hook.name == "SessionEnd"
-        switch ledger.presence(context.session) {
+        switch fold.ledger.presence(context.session) {
         case nil:
             guard !ending else { return false }
-            draft.fresh = true
-            appear(context, &ledger, &draft)
+            fold.draft.fresh = true
+            announce(context.session, sighting(of: hook), &fold)
         case .gone:
             guard !ending || hook.body.text("reason") == "clear" else { return false }
-            if !ending { appear(context, &ledger, &draft) }
+            if !ending { announce(context.session, sighting(of: hook), &fold) }
         case .live, .ended:
             break
         }
-        note(context, &ledger, &draft)
+        note(context, &fold)
         return true
     }
 
-    static func appear(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
-        let hook = context.hook
-        let title = hook.body.text("session_title")
+    static func sighting(of hook: Hook) -> Sighting {
         let prompt = hook.name == "UserPromptSubmit" && !hook.isTaskNotification ? Line.first(hook.prompt) : nil
-        ledger.open(context.session, project: hook.cwd ?? "", at: hook.at)
-        if let title { _ = ledger.rename(context.session, to: title, rank: 2) }
-        let hints = NameHints(title: title, prompt: prompt, folder: Line.folderName(hook.cwd))
-        let project = ledger.sessions[context.session]?.project ?? ""
-        draft.add(.appeared(NodeSeed(kind: .session, project: ProjectID(project), hints: hints)), on: context.node)
+        let hints = NameHints(agent: hook.body.text("session_title"), prompt: prompt, folder: Line.folderName(hook.cwd))
+        return Sighting(project: hook.cwd, hints: hints)
     }
 
-    /// Keeps what every hook tells about its session: the transcript path and the current name.
-    static func note(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
+    /// Keeps what every hook tells about its session: the transcript path and the agent's current name.
+    static func note(_ context: Context, _ fold: inout Fold) {
         let hook = context.hook
-        if let path = hook.body.text("transcript_path") { ledger.sessions[context.session]?.transcript = path }
-        guard !draft.fresh, let title = hook.body.text("session_title"),
-              ledger.rename(context.session, to: title, rank: 2) else { return }
-        draft.add(.measured(.name(title)), on: context.node)
+        if let path = hook.body.text("transcript_path") { fold.ledger.sessions[context.session]?.transcript = path }
+        guard let name = hook.body.text("session_title") else { return }
+        label(context.session, .agentName(name), &fold)
     }
 
     /// Announces a subagent the first time one of its hooks arrives. False drops a hook of an agent that ended.
-    static func admitAgent(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) -> Bool {
+    static func admitAgent(_ context: Context, _ fold: inout Fold) -> Bool {
         guard let agent = context.hook.agent, !agentHooks.contains(context.hook.name) else { return true }
-        guard let record = ledger.agents[agent] else {
-            appearAgent(context, agent, &ledger, &draft)
+        guard let record = fold.ledger.agents[agent] else {
+            appearAgent(context, agent, &fold)
             return true
         }
         return !record.ended
     }
 
-    /// A subagent appears working: it exists only to run its task.
-    static func appearAgent(_ context: Context, _ agent: String, _ ledger: inout Ledger, _ draft: inout Draft) {
-        let launch = ledger.newestOpenCall(context.session, tool: "Agent")?.input.text("description")
+    /// Decision 9.15: a subagent appears working, so its tool calls run in live.working.
+    static func appearAgent(_ context: Context, _ agent: String, _ fold: inout Fold) {
+        let launch = fold.ledger.newestOpenCall(context.session, tool: "Agent")?.shape.input.text("description")
         let title = launch ?? context.hook.body.text("agent_type") ?? "subagent"
-        announceAgent(agent, of: context.session, title: title, &ledger, &draft)
+        announceAgent(AgentRecord(session: context.session, kind: .subagent), id: agent, title: title, &fold)
     }
 
-    static func announceAgent(_ agent: String, of session: String, title: String, _ ledger: inout Ledger, _ draft: inout Draft) {
-        let project = ledger.sessions[session]?.project ?? ""
-        ledger.agents[agent] = AgentRecord(session: session, kind: .subagent)
-        let hints = NameHints(title: title)
-        let seed = NodeSeed(kind: .subagent, project: ProjectID(project), owner: Nodes.session(session), hints: hints)
+    static func announceAgent(_ record: AgentRecord, id agent: String, title: String, _ fold: inout Fold) {
+        let project = fold.ledger.sessions[record.session]?.project ?? ""
+        fold.ledger.agents[agent] = record
+        let owner = Nodes.session(record.session)
+        let seed = NodeSeed(kind: .subagent, project: ProjectID(project), owner: owner, hints: NameHints(title: title))
         let node = Nodes.subagent(agent)
-        draft.add(.appeared(seed), on: node)
-        draft.add(.turnStarted(TurnStart(summary: title)), on: node)
+        fold.add(.appeared(seed), on: node)
+        fold.add(.turnStarted(TurnStart(summary: title)), on: node)
     }
 
     /// The node that made the hook: the session, or the subagent that runs inside it.
-    static func actor(_ context: Context, _ ledger: Ledger) -> NodeID {
-        ledger.node(session: context.session, agent: context.hook.agentKey)
+    static func actor(_ context: Context, _ fold: Fold) -> NodeID {
+        fold.ledger.node(session: context.session, agent: context.hook.agentKey)
     }
 
     // MARK: - Session rows
 
-    static func sessionStarted(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func sessionStarted(_ context: Context, _ fold: inout Fold) {
         let hook = context.hook
-        if let launch = hook.launch { remember(launch, of: context.session, &ledger) }
+        if let launch = hook.launch { remember(launch, of: context.session, &fold) }
         switch hook.body.text("source") {
-        case "compact": draft.add(.measured(.compacting(false)), on: context.node)
-        case "clear": linkClear(context, .started, &ledger, &draft)
-        case "fork": linkCopy(context, note: "fork", &ledger, &draft)
-        case "resume" where draft.fresh: linkCopy(context, note: "resumed", &ledger, &draft)
+        case "compact": fold.add(.measured(.compacting(false)), on: context.node)
+        case "clear": linkClear(context, .started, &fold)
+        case "fork": linkCopy(context, note: "fork", &fold)
+        case "resume" where fold.draft.fresh: linkCopy(context, note: "resumed", &fold)
         default: break
         }
     }
 
-    static func remember(_ launch: Launch, of session: String, _ ledger: inout Ledger) {
-        ledger.sessions[session]?.launch = launch
-        if let pid = launch.pid { ledger.pids[pid] = session }
+    static func remember(_ launch: Launch, of session: String, _ fold: inout Fold) {
+        if let pid = launch.pid { notePID(pid, of: session, &fold) }
+        guard let known = fold.ledger.sessions[session]?.launch else { return }
+        fold.ledger.sessions[session]?.launch.socket = launch.socket ?? known.socket
+        fold.ledger.sessions[session]?.launch.token = launch.token ?? known.token
     }
 
-    static func sessionEnded(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
-        guard context.hook.body.text("reason") == "clear" else { return vanish(context.session, &ledger, &draft) }
-        releaseAll(context.session, &ledger, &draft)
-        ledger.sessions[context.session]?.presence = .ended
-        draft.add(.ended, on: context.node)
-        linkClear(context, .ended, &ledger, &draft)
+    /// measured(.pid) when the session's process becomes known or changes.
+    static func notePID(_ pid: Int32, of session: String, _ fold: inout Fold) {
+        fold.ledger.pids[pid] = session
+        guard let record = fold.ledger.sessions[session], record.launch.pid != pid else { return }
+        fold.ledger.sessions[session]?.launch.pid = pid
+        fold.add(.measured(.pid(pid)), on: Nodes.session(session))
+    }
+
+    /// A name line or field, as its own reading, when it changes. `.name` is the name the person set,
+    /// `.agentName` the agent's current name, `.title` the generated title (decision 9.9).
+    static func label(_ session: String, _ reading: Reading, _ fold: inout Fold) {
+        guard fold.ledger.relabel(session, reading) else { return }
+        fold.add(.measured(reading), on: Nodes.session(session))
+    }
+
+    static func sessionEnded(_ context: Context, _ fold: inout Fold) {
+        guard context.hook.body.text("reason") == "clear" else { return vanish(context.session, &fold) }
+        releaseAll(context.session, &fold)
+        fold.ledger.sessions[context.session]?.presence = .ended
+        fold.add(.ended, on: context.node)
+        linkClear(context, .ended, &fold)
     }
 
     /// Decision 9.4 for a session that goes: every agent it blocked gets unblocked first.
-    static func releaseAll(_ session: String, _ ledger: inout Ledger, _ draft: inout Draft) {
-        for (agent, held) in (ledger.sessions[session]?.holds ?? [:]).sorted(by: { $0.key < $1.key }) {
-            draft.add(.unblocked, on: ledger.node(session: session, agent: agent))
-            draft.released.append(held)
+    static func releaseAll(_ session: String, _ fold: inout Fold) {
+        for (agent, held) in (fold.ledger.sessions[session]?.holds ?? [:]).sorted(by: { $0.key < $1.key }) {
+            fold.add(.unblocked, on: fold.ledger.node(session: session, agent: agent))
+            fold.draft.released.append(held)
         }
-        ledger.sessions[session]?.holds = [:]
-        ledger.sessions[session]?.openCalls = []
+        fold.ledger.sessions[session]?.holds = [:]
+        fold.ledger.sessions[session]?.openCalls = []
     }
 
     /// Its process is gone. It stays resumable.
-    static func vanish(_ session: String, _ ledger: inout Ledger, _ draft: inout Draft) {
-        releaseAll(session, &ledger, &draft)
-        ledger.sessions[session]?.presence = .gone
-        ledger.sessions[session]?.goneAt = draft.at
-        draft.add(.vanished, on: Nodes.session(session))
+    static func vanish(_ session: String, _ fold: inout Fold) {
+        releaseAll(session, &fold)
+        fold.ledger.sessions[session]?.presence = .gone
+        fold.ledger.sessions[session]?.goneAt = fold.draft.at
+        fold.add(.vanished, on: Nodes.session(session))
     }
 
-    /// Announces a session that a file, a socket or the roster found.
-    static func announce(_ session: String, project: String?, hints: NameHints, _ ledger: inout Ledger, _ draft: inout Draft) {
-        ledger.open(session, project: project ?? "", at: draft.at)
-        let folder = ledger.sessions[session]?.project ?? ""
-        var named = hints
-        named.folder = named.folder ?? Line.folderName(folder)
-        draft.add(.appeared(NodeSeed(kind: .session, project: ProjectID(folder), hints: named)), on: Nodes.session(session))
+    /// Announces a session that a hook, a file, a socket or the roster found.
+    static func announce(_ session: String, _ sighting: Sighting, _ fold: inout Fold) {
+        fold.ledger.open(session, project: sighting.project ?? "", at: fold.draft.at)
+        let folder = fold.ledger.sessions[session]?.project ?? ""
+        var hints = sighting.hints
+        hints.folder = hints.folder ?? Line.folderName(folder)
+        for reading in Ledger.readings(hints) { _ = fold.ledger.relabel(session, reading) }
+        fold.add(.appeared(NodeSeed(kind: .session, project: ProjectID(folder), hints: hints)), on: Nodes.session(session))
     }
 
     /// C2 clear: the old node gets ended and linked(becomes, "cleared") to the session that starts in its process.
-    static func linkClear(_ context: Context, _ side: ClearNote.Side, _ ledger: inout Ledger, _ draft: inout Draft) {
-        let pid = ledger.sessions[context.session]?.launch.pid
+    static func linkClear(_ context: Context, _ side: ClearNote.Side, _ fold: inout Fold) {
+        let pid = fold.ledger.sessions[context.session]?.launch.pid
         let note = ClearNote(side: side, session: context.session, pid: pid, cwd: context.hook.cwd)
-        guard let pair = ledger.pairClear(note) else { return }
-        draft.add(.linked(to: Nodes.session(pair.new), .becomes, note: "cleared"), on: Nodes.session(pair.old))
+        guard let pair = fold.ledger.pairClear(note) else { return }
+        fold.add(.linked(to: Nodes.session(pair.new), .becomes, note: "cleared"), on: Nodes.session(pair.old))
     }
 
     /// C2 resume with a new id, and fork: linked(becomes) from the session whose message UUIDs the new transcript starts with.
-    static func linkCopy(_ context: Context, note: String, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func linkCopy(_ context: Context, note: String, _ fold: inout Fold) {
         guard let uuid = context.hook.firstUUID else { return }
-        ledger.noteFirstUUID(uuid, of: context.session)
-        guard let source = ledger.source(startingWith: uuid, excluding: context.session) else { return }
-        draft.add(.linked(to: context.node, .becomes, note: note), on: Nodes.session(source))
+        fold.ledger.noteFirstUUID(uuid, of: context.session)
+        guard let source = fold.ledger.source(startingWith: uuid, excluding: context.session) else { return }
+        fold.add(.linked(to: context.node, .becomes, note: note), on: Nodes.session(source))
     }
 
     // MARK: - Turn rows
 
-    static func promptSubmitted(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func promptSubmitted(_ context: Context, _ fold: inout Fold) {
         let prompt = context.hook.prompt
         guard context.hook.isTaskNotification else {
             let start = TurnStart(summary: Line.first(prompt), hash: SHA1.hex(prompt))
-            draft.add(.turnStarted(start), on: actor(context, ledger))
-            return
+            return fold.add(.turnStarted(start), on: actor(context, fold))
         }
         // Decision 9.11: a subagent's result starts a turn, but it is not a person's prompt.
         let summary = Line.tagged("summary", in: prompt).map { Line.first($0) } ?? "Subagent finished"
         let task = Line.tagged("task-id", in: prompt)
-        let from = task.flatMap { ledger.agents[$0] == nil ? nil : Nodes.subagent($0) }
-        draft.add(.turnStarted(TurnStart(summary: summary, from: from)), on: actor(context, ledger))
+        let from = task.flatMap { fold.ledger.agents[$0] == nil ? nil : Nodes.subagent($0) }
+        fold.add(.turnStarted(TurnStart(summary: summary, from: from)), on: actor(context, fold))
     }
 
-    static func turnStopped(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
-        endTurn(context, .ok, &ledger, &draft)
+    static func turnStopped(_ context: Context, _ fold: inout Fold) {
+        endTurn(context, .ok, &fold)
         guard let wake = earliestWake(context.hook.body["session_crons"]) else { return }
-        draft.add(.slept(Wake(at: wake)), on: actor(context, ledger))
+        fold.add(.slept(Wake(at: wake)), on: actor(context, fold))
     }
 
-    static func turnFailed(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
-        let reason = context.hook.body.text("error") ?? "failed"
-        endTurn(context, .failed(reason), &ledger, &draft)
+    static func turnFailed(_ context: Context, _ fold: inout Fold) {
+        endTurn(context, .failed(context.hook.body.text("error") ?? "failed"), &fold)
     }
 
-    static func endTurn(_ context: Context, _ end: TurnEnd, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func endTurn(_ context: Context, _ end: TurnEnd, _ fold: inout Fold) {
         let agent = context.hook.agentKey
-        ledger.sessions[context.session]?.openCalls.removeAll { $0.agent == agent }
-        draft.add(.turnEnded(end), on: actor(context, ledger))
+        fold.ledger.sessions[context.session]?.openCalls.removeAll { $0.shape.agent == agent }
+        fold.add(.turnEnded(end), on: actor(context, fold))
     }
 
     /// Decision 9.8: the earliest pending run of the Stop payload, from milliseconds.
@@ -251,47 +285,55 @@ enum Mapping {
 
     // MARK: - Tool rows
 
-    static func toolStarted(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func shape(of hook: Hook) -> CallShape {
+        CallShape(tool: hook.toolName, input: hook.toolInput, agent: hook.agentKey)
+    }
+
+    /// The call as people read it. `by` names the subagent that made it.
+    static func call(_ id: String, _ context: Context, _ fold: Fold) -> ToolCall {
+        let made = ToolTable.call(id: id, tool: context.hook.toolName, input: context.hook.toolInput)
+        return context.hook.agent == nil ? made : made.made(by: actor(context, fold))
+    }
+
+    static func toolStarted(_ context: Context, _ fold: inout Fold) {
         let hook = context.hook
-        guard let id = hook.toolUseID else { return unknownHook(context, &ledger, &draft) }
-        ledger.addOpenCall(OpenCall(id: id, tool: hook.toolName, input: hook.toolInput, agent: hook.agentKey), in: context.session)
-        let node = actor(context, ledger)
-        let by = hook.agent == nil ? nil : node
-        draft.add(.toolStarted(ToolTable.call(id: id, tool: hook.toolName, input: hook.toolInput, by: by)), on: node)
+        guard let id = hook.toolUseID else { return unknownHook(context, &fold) }
+        fold.ledger.addOpenCall(OpenCall(id: id, shape: shape(of: hook)), in: context.session)
+        let node = actor(context, fold)
+        fold.add(.toolStarted(call(id, context, fold)), on: node)
         guard hook.toolName == "SendMessage" else { return }
-        draft.add(.messageSent(messageEnd(hook.toolInput, ledger)), on: node)
+        fold.add(.messageSent(messageEnd(hook.toolInput, fold.ledger)), on: node)
     }
 
-    static func toolSucceeded(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func toolSucceeded(_ context: Context, _ fold: inout Fold) {
         let hook = context.hook
-        guard let id = hook.toolUseID else { return unknownHook(context, &ledger, &draft) }
-        let opened = ledger.closeCall(id, in: context.session)
-        let node = actor(context, ledger)
+        guard let id = hook.toolUseID else { return unknownHook(context, &fold) }
+        let opened = fold.ledger.closeCall(id, in: context.session)
+        let node = actor(context, fold)
         let response = hook.body["tool_response"]
-        draft.add(.toolEnded(ToolCallID(id), .ok(ToolTable.outcome(response))), on: node)
+        fold.add(.toolEnded(ToolCallID(id), .ok(ToolTable.outcome(response))), on: node)
         guard hook.toolName == "SendMessage", refused(response) else { return }
-        let input = hook.body["tool_input"] ?? opened?.input ?? .object([:])
-        draft.add(.messageRefused(messageEnd(input, ledger)), on: node)
+        let input = hook.body["tool_input"] ?? opened?.shape.input ?? .object([:])
+        fold.add(.messageRefused(messageEnd(input, fold.ledger)), on: node)
     }
 
-    static func toolFailed(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func toolFailed(_ context: Context, _ fold: inout Fold) {
         let hook = context.hook
-        guard let id = hook.toolUseID else { return unknownHook(context, &ledger, &draft) }
-        _ = ledger.closeCall(id, in: context.session)
+        guard let id = hook.toolUseID else { return unknownHook(context, &fold) }
+        _ = fold.ledger.closeCall(id, in: context.session)
         let reason = Line.first(hook.body.text("error") ?? "failed")
-        draft.add(.toolEnded(ToolCallID(id), .failed(reason)), on: actor(context, ledger))
+        fold.add(.toolEnded(ToolCallID(id), .failed(reason)), on: actor(context, fold))
     }
 
-    static func permissionRequested(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func permissionRequested(_ context: Context, _ fold: inout Fold) {
         let hook = context.hook
-        let paired = ledger.pair(context.session, agent: hook.agentKey, tool: hook.toolName, input: hook.toolInput)
-        let callID = paired ?? "request-" + EventKey.hashed([draft.base])
-        let node = actor(context, ledger)
-        let call = ToolTable.call(id: callID, tool: hook.toolName, input: hook.toolInput, by: hook.agent == nil ? nil : node)
+        let paired = fold.ledger.pair(shape(of: hook), in: context.session)
+        let callID = paired ?? "request-" + EventKey.hashed([fold.draft.base])
         let permission = Nodes.permission(callID)
-        draft.add(.blocked(blocker(call, permission, hook)), on: node, key: "tool:" + callID)
-        ledger.sessions[context.session]?.holds[hook.agentKey] = permission
-        draft.held = permission
+        let blocker = blocker(call(callID, context, fold), permission, hook)
+        fold.draft.add(.blocked(blocker), on: actor(context, fold), key: "tool:" + callID)
+        fold.ledger.sessions[context.session]?.holds[hook.agentKey] = permission
+        fold.draft.held = permission
     }
 
     static func blocker(_ call: ToolCall, _ permission: PermissionID, _ hook: Hook) -> Blocker {
@@ -325,51 +367,50 @@ enum Mapping {
 
     // MARK: - Agent rows
 
-    static func subagentStarted(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
-        guard let agent = context.hook.agent, ledger.agents[agent] == nil else { return }
-        appearAgent(context, agent, &ledger, &draft)
+    static func subagentStarted(_ context: Context, _ fold: inout Fold) {
+        guard let agent = context.hook.agent, fold.ledger.agents[agent] == nil else { return }
+        appearAgent(context, agent, &fold)
     }
 
     /// Decision 9.11: an internal agent stops with no start. Only a known subagent ends.
-    static func subagentStopped(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
-        guard let agent = context.hook.agent, let record = ledger.agents[agent], !record.ended else { return }
-        ledger.agents[agent]?.ended = true
-        ledger.agents[agent]?.transcript = context.hook.body.text("agent_transcript_path")
-        draft.add(.ended, on: Nodes.subagent(agent))
+    static func subagentStopped(_ context: Context, _ fold: inout Fold) {
+        guard let agent = context.hook.agent, let record = fold.ledger.agents[agent], !record.ended else { return }
+        fold.ledger.agents[agent]?.ended = true
+        fold.ledger.agents[agent]?.transcript = context.hook.body.text("agent_transcript_path")
+        fold.add(.ended, on: Nodes.subagent(agent))
     }
 
     /// Decision 9.13: teammates are not in this build. The row follows the spec on a synthetic payload.
-    static func teammateIdle(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func teammateIdle(_ context: Context, _ fold: inout Fold) {
         let body = context.hook.body
         guard let id = body.text("teammate_name") ?? body.text("teammate_id") ?? context.hook.agent else { return }
         let node = Nodes.teammate(id)
-        if ledger.agents[id] == nil {
-            ledger.agents[id] = AgentRecord(session: context.session, kind: .teammate)
-            let project = ledger.sessions[context.session]?.project ?? ""
-            let seed = NodeSeed(kind: .teammate, project: ProjectID(project), owner: context.node, hints: NameHints(title: id))
-            draft.add(.appeared(seed), on: node)
+        if fold.ledger.agents[id] == nil {
+            fold.ledger.agents[id] = AgentRecord(session: context.session, kind: .teammate)
+            let project = ProjectID(fold.ledger.sessions[context.session]?.project ?? "")
+            fold.add(.appeared(NodeSeed(kind: .teammate, project: project, owner: context.node, hints: NameHints(agent: id))), on: node)
         }
-        draft.add(.turnEnded(.ok), on: node)
+        fold.add(.turnEnded(.ok), on: node)
     }
 
     // MARK: - Reading rows
 
-    static func countTask(_ context: Context, done: Bool, _ ledger: inout Ledger, _ draft: inout Draft) {
-        let task = context.hook.body.text("task_id") ?? draft.base
-        ledger.sessions[context.session]?.tasksCreated.insert(task)
-        if done { ledger.sessions[context.session]?.tasksDone.insert(task) }
-        guard let record = ledger.sessions[context.session] else { return }
+    static func countTask(_ context: Context, done: Bool, _ fold: inout Fold) {
+        let task = context.hook.body.text("task_id") ?? fold.draft.base
+        fold.ledger.sessions[context.session]?.tasksCreated.insert(task)
+        if done { fold.ledger.sessions[context.session]?.tasksDone.insert(task) }
+        guard let record = fold.ledger.sessions[context.session] else { return }
         let progress = TaskProgress(done: record.tasksDone.count, total: record.tasksCreated.count)
-        draft.add(.measured(.tasks(progress)), on: context.node)
+        fold.add(.measured(.tasks(progress)), on: context.node)
     }
 
-    static func folderChanged(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func folderChanged(_ context: Context, _ fold: inout Fold) {
         guard let folder = context.hook.body.text("new_cwd") else { return }
-        draft.add(.measured(.folder(folder)), on: context.node)
+        fold.add(.measured(.folder(folder)), on: context.node)
     }
 
-    static func unknownHook(_ context: Context, _ ledger: inout Ledger, _ draft: inout Draft) {
-        draft.add(.unknown(name: context.hook.name, payload: context.hook.raw), on: actor(context, ledger))
+    static func unknownHook(_ context: Context, _ fold: inout Fold) {
+        fold.add(.unknown(name: context.hook.name, payload: context.hook.raw), on: actor(context, fold))
     }
 }
 
@@ -383,49 +424,61 @@ extension Mapping {
         let node: NodeID
     }
 
-    typealias LineRow = @Sendable (LineContext, inout Ledger, inout Draft) -> Void
+    typealias LineRow = @Sendable (LineContext, inout Fold) -> Void
+
+    static let titleTypes: Set<String> = ["custom-title", "agent-name", "ai-title"]
 
     static let lineRows: [String: LineRow] = [
         "assistant": usage,
         "user": peerMessage,
-        "custom-title": { context, ledger, draft in title(context, rank: 3, &ledger, &draft) },
-        "agent-name": { context, ledger, draft in title(context, rank: 2, &ledger, &draft) },
-        "ai-title": { context, ledger, draft in title(context, rank: 1, &ledger, &draft) },
+        "custom-title": { context, fold in titled(context, Reading.name, &fold) },
+        "agent-name": { context, fold in titled(context, Reading.agentName, &fold) },
+        "ai-title": { context, fold in titled(context, Reading.title, &fold) },
     ]
 
     static func transcript(_ batch: TranscriptBatch, _ ledger: inout Ledger) -> [Draft] {
         let file = batch.file
         guard ledger.presence(file.session) != .ended else { return [] }
-        var opening = Draft(base: "file:" + EventKey.hashed([file.path, moment(batch.lines.first?.at ?? batch.modified)]),
-                            home: Nodes.session(file.session), at: batch.lines.first?.at ?? batch.modified)
-        let announced = file.agent == nil && admitFile(batch, &ledger, &opening)
-        guard let node = fileNode(batch, &ledger, &opening) else { return [opening] }
+        let first = batch.lines.first?.at ?? batch.modified
+        var node: NodeID?
+        var announced = false
+        let opening = Fold.run(&ledger, Draft(base: "file:" + EventKey.hashed([file.path, moment(first)]),
+                                              home: Nodes.session(file.session), at: first)) { fold in
+            announced = file.agent == nil && admitFile(batch, &fold)
+            node = fileNode(batch, &fold)
+        }
+        guard let node else { return [opening] }
         noteFirstMessage(batch, &ledger)
-        let lines = batch.lines.map { line in
-            var draft = Draft(base: lineKey(line, file), home: node, at: line.at ?? batch.modified)
-            lineRows[line.type]?(LineContext(line: line, session: file.session, node: node), &ledger, &draft)
-            return draft
+        // The seed of an announced session already carries the names of this read.
+        let rows = opening.fresh ? batch.lines.filter { !titleTypes.contains($0.type) } : batch.lines
+        let lines = rows.map { line in
+            Fold.run(&ledger, Draft(base: lineKey(line, file), home: node, at: line.at ?? batch.modified)) { fold in
+                lineRows[line.type]?(LineContext(line: line, session: file.session, node: node), &fold)
+            }
         }
         let last = batch.lines.compactMap(\.at).max() ?? batch.modified
         let seen = ledger.sessions[file.session]?.lastSeen ?? last
         ledger.sessions[file.session]?.lastSeen = max(seen, last)
         guard announced, !batch.live else { return [opening] + lines }
-        var closing = Draft(base: "file:" + EventKey.hashed([file.path, moment(last)]), home: node, at: last)
-        vanish(file.session, &ledger, &closing)
+        let closing = Fold.run(&ledger, Draft(base: "file:" + EventKey.hashed([file.path, moment(last)]), home: node, at: last)) {
+            vanish(file.session, &$0)
+        }
         return [opening] + lines + [closing]
     }
 
     /// C2 without hooks: a new or growing transcript announces its session. At start, a transcript of a
     /// session no other source saw is history, so the session appears and vanishes: dormant, resumable.
-    static func admitFile(_ batch: TranscriptBatch, _ ledger: inout Ledger, _ draft: inout Draft) -> Bool {
+    static func admitFile(_ batch: TranscriptBatch, _ fold: inout Fold) -> Bool {
         let session = batch.file.session
-        switch ledger.presence(session) {
+        let sighting = Sighting(project: batch.lines.lazy.compactMap(\.cwd).first, hints: fileHints(batch))
+        switch fold.ledger.presence(session) {
         case nil:
-            announce(session, project: batch.lines.lazy.compactMap(\.cwd).first, hints: fileHints(batch), &ledger, &draft)
-            for line in batch.lines { rank(line, of: session, &ledger) }
+            fold.draft.fresh = true
+            announce(session, sighting, &fold)
             return true
-        case .gone where batch.live && hasNewMessage(batch, after: ledger.sessions[session]?.goneAt):
-            announce(session, project: nil, hints: fileHints(batch), &ledger, &draft)
+        case .gone where batch.live && hasNewMessage(batch, after: fold.ledger.sessions[session]?.goneAt):
+            fold.draft.fresh = true
+            announce(session, sighting, &fold)
             return false
         default:
             return false
@@ -439,22 +492,16 @@ extension Mapping {
 
     static func fileHints(_ batch: TranscriptBatch) -> NameHints {
         let titled = { (type: String) in batch.lines.last { $0.type == type }?.title }
-        return NameHints(chosen: titled("custom-title"), title: titled("agent-name") ?? titled("ai-title"))
-    }
-
-    static func rank(_ line: TranscriptLine, of session: String, _ ledger: inout Ledger) {
-        let ranks = ["custom-title": 3, "agent-name": 2, "ai-title": 1]
-        guard let rank = ranks[line.type], let title = line.title else { return }
-        _ = ledger.rename(session, to: title, rank: rank)
+        return NameHints(chosen: titled("custom-title"), agent: titled("agent-name"), title: titled("ai-title"))
     }
 
     /// The node a transcript's lines belong to. A subagent's file announces its subagent while the session runs.
-    static func fileNode(_ batch: TranscriptBatch, _ ledger: inout Ledger, _ draft: inout Draft) -> NodeID? {
+    static func fileNode(_ batch: TranscriptBatch, _ fold: inout Fold) -> NodeID? {
         let session = batch.file.session
         guard let agent = batch.file.agent else { return Nodes.session(session) }
-        if let record = ledger.agents[agent] { return record.ended ? nil : Nodes.subagent(agent) }
-        guard batch.live, ledger.presence(session) == .live else { return nil }
-        announceAgent(agent, of: session, title: "subagent", &ledger, &draft)
+        if let record = fold.ledger.agents[agent] { return record.ended ? nil : Nodes.subagent(agent) }
+        guard batch.live, fold.ledger.presence(session) == .live else { return nil }
+        announceAgent(AgentRecord(session: session, kind: .subagent), id: agent, title: "subagent", &fold)
         return Nodes.subagent(agent)
     }
 
@@ -473,34 +520,35 @@ extension Mapping {
     }
 
     /// measured(.tokens) and measured(.model). Claude Code repeats a message's usage on each of its lines.
-    static func usage(_ context: LineContext, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func usage(_ context: LineContext, _ fold: inout Fold) {
         let line = context.line
         guard let tokens = line.usage, let id = line.messageID, line.model != "<synthetic>",
-              ledger.lastMessages[context.node] != id else { return }
-        ledger.lastMessages[context.node] = id
-        draft.add(.measured(.tokens(tokens)), on: context.node, key: "msg:" + id)
-        guard let model = line.model, ledger.models[context.node] != model else { return }
-        ledger.models[context.node] = model
-        draft.add(.measured(.model(model)), on: context.node, key: "msg:" + id)
+              fold.ledger.lastMessages[context.node] != id else { return }
+        fold.ledger.lastMessages[context.node] = id
+        fold.draft.add(.measured(.tokens(tokens)), on: context.node, key: "msg:" + id)
+        guard let model = line.model, fold.ledger.models[context.node] != model else { return }
+        fold.ledger.models[context.node] = model
+        fold.draft.add(.measured(.model(model)), on: context.node, key: "msg:" + id)
     }
 
     /// C3 receiver end: a message from another session, with the sender found by its socket or its name.
-    static func peerMessage(_ context: LineContext, _ ledger: inout Ledger, _ draft: inout Draft) {
+    static func peerMessage(_ context: LineContext, _ fold: inout Fold) {
         let line = context.line
         guard line.isPeerMessage else { return }
         let text = line.peerText
         let socket = line.origin?.text("from").map { String($0.dropFirst("uds:".count)) }
         let pid = socket.flatMap { Int32(URL(filePath: $0).deletingPathExtension().lastPathComponent) }
-        let sender = pid.flatMap { ledger.pids[$0] } ?? line.origin?.text("name").flatMap { ledger.names[$0] }
+        let sender = pid.flatMap { fold.ledger.pids[$0] } ?? line.origin?.text("name").flatMap { fold.ledger.names[$0] }
         let end = MessageEnd(hash: SHA1.hex(text), summary: Line.first(text), peer: sender.map(Nodes.session))
-        draft.add(.messageReceived(end), on: context.node)
+        fold.add(.messageReceived(end), on: context.node)
     }
 
-    /// Decision 9.9: the person's name, then agent-name, then the AI title.
-    static func title(_ context: LineContext, rank: Int, _ ledger: inout Ledger, _ draft: inout Draft) {
-        guard let title = context.line.title, ledger.rename(context.session, to: title, rank: rank) else { return }
-        let key = "title:" + EventKey.hashed([context.session, context.line.type, title])
-        draft.add(.measured(.name(title)), on: Nodes.session(context.session), key: key)
+    /// Decision 9.9 with C-1: each title line is its own reading. The Namer picks among them.
+    static func titled(_ context: LineContext, _ reading: (String) -> Reading, _ fold: inout Fold) {
+        guard let title = context.line.title else { return }
+        fold.draft = Draft(base: "title:" + EventKey.hashed([context.session, context.line.type, title]),
+                           home: Nodes.session(context.session), at: fold.draft.at)
+        label(context.session, reading(title), &fold)
     }
 }
 
@@ -511,53 +559,52 @@ extension Mapping {
     static func sockets(_ change: SocketChange, _ ledger: inout Ledger) -> [Draft] {
         let appeared = change.appeared.map { socket($0, at: change.at, &ledger) }
         let gone = change.gone.map { pid in
-            var draft = Draft(base: "pid:\(pid):" + moment(change.at), home: Nodes.core, at: change.at)
-            // The PID keeps its session, so a message read after its sender exited still names the sender.
-            if let session = ledger.pids[pid], ledger.presence(session) == .live {
-                draft.home = Nodes.session(session)
-                vanish(session, &ledger, &draft)
+            Fold.run(&ledger, Draft(base: "pid:\(pid):" + moment(change.at), home: Nodes.core, at: change.at)) { fold in
+                // The PID keeps its session, so a message read after its sender exited still names the sender.
+                guard let session = fold.ledger.pids[pid], fold.ledger.presence(session) == .live else { return }
+                fold.draft.home = Nodes.session(session)
+                vanish(session, &fold)
             }
-            return draft
         }
         return appeared + gone
     }
 
     static func socket(_ sighting: SocketSighting, at: Date, _ ledger: inout Ledger) -> Draft {
         let session = sighting.file?.sessionId
-        var draft = Draft(base: "sock:\(sighting.pid):\(session ?? "")", home: session.map(Nodes.session) ?? Nodes.core, at: at)
-        guard let file = sighting.file, let session else { return draft }
-        ledger.pids[sighting.pid] = session
-        if ledger.presence(session) != .live, ledger.presence(session) != .ended {
-            announce(session, project: file.cwd, hints: NameHints(title: file.name), &ledger, &draft)
-            if let name = file.name { _ = ledger.rename(session, to: name, rank: 2) }
+        let draft = Draft(base: "sock:\(sighting.pid):\(session ?? "")", home: session.map(Nodes.session) ?? Nodes.core, at: at)
+        return Fold.run(&ledger, draft) { fold in
+            guard let file = sighting.file, let session else { return }
+            let presence = fold.ledger.presence(session)
+            guard presence != .ended else { return }
+            if presence != .live {
+                announce(session, Sighting(project: file.cwd, hints: NameHints(agent: file.name)), &fold)
+            }
+            notePID(sighting.pid, of: session, &fold)
+            fold.ledger.sessions[session]?.launch.socket = sighting.path
         }
-        ledger.sessions[session]?.launch.pid = sighting.pid
-        ledger.sessions[session]?.launch.socket = sighting.path
-        return draft
     }
 
-    /// Roster entry for a background session: appeared when unknown, measured(.name). A failed one vanished.
+    /// Roster entry for a background session: appeared when unknown, its name. A failed one vanished.
     static func roster(_ entries: [RosterEntry], at: Date, _ ledger: inout Ledger) -> [Draft] {
         entries.filter { $0.kind == "background" }.map { entry in
-            var draft = Draft(base: "roster:" + EventKey.hashed([entry.session, entry.name ?? "", String(entry.failed)]),
-                              home: Nodes.session(entry.session), at: at)
-            rosterEntry(entry, &ledger, &draft)
-            return draft
+            let base = "roster:" + EventKey.hashed([entry.session, entry.name ?? "", String(entry.failed)])
+            return Fold.run(&ledger, Draft(base: base, home: Nodes.session(entry.session), at: at)) { fold in
+                rosterEntry(entry, &fold)
+            }
         }
     }
 
-    static func rosterEntry(_ entry: RosterEntry, _ ledger: inout Ledger, _ draft: inout Draft) {
-        let presence = ledger.presence(entry.session)
+    static func rosterEntry(_ entry: RosterEntry, _ fold: inout Fold) {
+        let presence = fold.ledger.presence(entry.session)
         guard presence != .ended, !(presence == .gone && entry.failed) else { return }
-        if presence != .live {
-            announce(entry.session, project: entry.cwd, hints: NameHints(title: entry.name), &ledger, &draft)
-            if let name = entry.name { _ = ledger.rename(entry.session, to: name, rank: 2) }
-        } else if let name = entry.name, ledger.rename(entry.session, to: name, rank: 2) {
-            draft.add(.measured(.name(name)), on: Nodes.session(entry.session))
+        if presence == .live, let name = entry.name {
+            label(entry.session, .agentName(name), &fold)
+        } else if presence != .live {
+            announce(entry.session, Sighting(project: entry.cwd, hints: NameHints(agent: entry.name)), &fold)
         }
-        if let pid = entry.pid { ledger.pids[pid] = entry.session }
+        if let pid = entry.pid { notePID(pid, of: entry.session, &fold) }
         guard entry.failed else { return }
-        vanish(entry.session, &ledger, &draft)
+        vanish(entry.session, &fold)
     }
 }
 
@@ -566,8 +613,7 @@ extension Mapping {
 extension Mapping {
     /// settings.json changed or the hook server bound: providerChanged and agentNotifies, each when it changes.
     static func link(_ facts: LinkFacts, after previous: LinkFacts?, at: Date) -> [Event] {
-        let moment = String(Int64((at.timeIntervalSince1970 * 1000).rounded()))
-        var draft = Draft(base: "link:" + EventKey.hashed([facts.link.rawValue, String(facts.notifies), moment]), home: Nodes.core, at: at)
+        var draft = Draft(base: "link:" + EventKey.hashed([facts.link.rawValue, String(facts.notifies), moment(at)]), home: Nodes.core, at: at)
         if previous?.link != facts.link { draft.add(.providerChanged(facts.link.rawValue), on: Nodes.core) }
         if previous?.notifies != facts.notifies { draft.add(.agentNotifies(facts.notifies), on: Nodes.core) }
         return draft.events

@@ -99,3 +99,26 @@ struct OwnerIndex: Sendable {
     var agentSessions: [String: String] = [:]       // agent id to its session id
     var agentCommands: [String: [String: String]] = [:]  // session id to the open Bash commands of its subagents
 }
+
+extension OwnerIndex {
+    mutating func update(_ session: String, from ledger: Ledger) {
+        guard let record = ledger.sessions[session] else { return }
+        for (pid, owner) in ledger.pids where owner == session { pids[pid] = session }
+        if let socket = record.launch.socket { sockets[socket] = session }
+        if let path = record.transcript { transcripts[session] = path }
+        for (agent, entry) in ledger.agents where entry.session == session { note(agent, entry) }
+        agentCommands[session] = Self.commands(record.openCalls)
+    }
+
+    private mutating func note(_ agent: String, _ entry: AgentRecord) {
+        agentSessions[agent] = entry.session
+        if let path = entry.transcript { transcripts[agent] = path }
+    }
+
+    /// The open Bash commands of a session's subagents, by agent id.
+    static func commands(_ calls: [OpenCall]) -> [String: String] {
+        let pairs = calls.filter { !$0.shape.agent.isEmpty && $0.shape.tool == "Bash" }
+            .compactMap { call in call.shape.input.text("command").map { (call.shape.agent, $0) } }
+        return Dictionary(pairs, uniquingKeysWith: { $1 })
+    }
+}

@@ -51,10 +51,8 @@ final class Engine: Sendable {
     /// The boot order of § Storage and restart: catch up on sockets and transcripts, read the roster,
     /// then open the hook server and watch every source.
     func run(into output: AsyncStream<Event>.Continuation) async {
-        let sources = Sources(
-            options: options, feed: feed,
-            onSettings: { [weak self] in self?.refreshLink() }, onRoster: { [weak self] in self?.readRoster() }
-        )
+        let signals = Signals(settings: { [weak self] in self?.refreshLink() }, roster: { [weak self] in self?.readRoster() })
+        let sources = Sources(options: options, feed: feed, signals: signals)
         shared.inbox.write { $0 = feed }
         shared.sources.write { $0 = sources }
         await sources.catchUp()
@@ -101,7 +99,7 @@ final class Engine: Sendable {
     func refreshLink() {
         let bound = shared.port.read { $0 }
         let port = options.port == 0 ? bound ?? 0 : options.port
-        let facts = LinkFacts.read(options.paths, port: port, token: options.token, bound: bound != nil)
+        let facts = LinkFacts.read(options.paths, HookAddress(port: port, token: options.token), bound: bound != nil)
         feed.yield(.link(facts, at: options.now()))
     }
 
@@ -155,22 +153,7 @@ final class Engine: Sendable {
 
     /// Copies what `owner(of:)` and `transcript(_:_:)` need about one session into the shared index.
     func publish(_ session: String, _ ledger: Ledger) {
-        guard let record = ledger.sessions[session] else { return }
-        let agents = ledger.agents.filter { $0.value.session == session }
-        let commands = record.openCalls.filter { !$0.agent.isEmpty && $0.tool == "Bash" }
-            .compactMap { call in call.input.text("command").map { (call.agent, $0) } }
-        let pids = ledger.pids.filter { $0.value == session }.map(\.key)
-        shared.owners.write { index in
-            for pid in pids { index.pids[pid] = session }
-            if let pid = record.launch.pid { index.pids[pid] = session }
-            if let socket = record.launch.socket { index.sockets[socket] = session }
-            if let path = record.transcript { index.transcripts[session] = path }
-            for (agent, entry) in agents {
-                index.agentSessions[agent] = session
-                if let path = entry.transcript { index.transcripts[agent] = path }
-            }
-            index.agentCommands[session] = Dictionary(commands, uniquingKeysWith: { $1 })
-        }
+        shared.owners.write { $0.update(session, from: ledger) }
     }
 
     // MARK: - Link

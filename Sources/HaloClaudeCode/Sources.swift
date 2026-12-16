@@ -41,6 +41,12 @@ enum SocketScan {
     }
 }
 
+/// What the sources tell the loop besides inputs: settings.json changed, the roster file changed.
+struct Signals: Sendable {
+    let settings: @Sendable () -> Void
+    let roster: @Sendable () -> Void
+}
+
 /// Every file and process source of the provider. All its state lives on `queue`.
 final class Sources: @unchecked Sendable {
     static let activeLimit = 64
@@ -51,8 +57,7 @@ final class Sources: @unchecked Sendable {
     private let offsets: OffsetBook
     private let settingsPath: String
     private let rosterPath: String
-    private let onSettings: @Sendable () -> Void
-    private let onRoster: @Sendable () -> Void
+    private let signals: Signals
     private var roots: [URL]
     private var live = false
     private var sockets: [Int32: String] = [:]
@@ -63,12 +68,10 @@ final class Sources: @unchecked Sendable {
     private var trees: Set<String> = []
     private var folders: [FolderWatch] = []
 
-    init(options: ClaudeCodeOptions, feed: AsyncStream<Input>.Continuation,
-         onSettings: @escaping @Sendable () -> Void, onRoster: @escaping @Sendable () -> Void) {
+    init(options: ClaudeCodeOptions, feed: AsyncStream<Input>.Continuation, signals: Signals) {
         self.options = options
         self.feed = feed
-        self.onSettings = onSettings
-        self.onRoster = onRoster
+        self.signals = signals
         offsets = OffsetBook(file: options.paths.offsetsFile)
         roots = options.paths.projectsFolders.map(Self.resolved)
         settingsPath = Self.resolved(options.paths.settingsFile).standardizedFileURL.path
@@ -220,14 +223,13 @@ final class Sources: @unchecked Sendable {
             activate(file)
             read(file)
         }
-        if settings { onSettings() }
-        if roster { onRoster() }
+        if settings { signals.settings() }
+        if roster { signals.roster() }
     }
 
     /// C4: one kqueue vnode source per active file, on write and extend.
     private func activate(_ file: TranscriptPath) {
-        let events: DispatchSource.FileSystemEvent = [.write, .extend, .delete, .rename]
-        let watch = VnodeWatch(URL(filePath: file.path), events: events, queue: queue) { [weak self] event in
+        let watch = VnodeWatch(URL(filePath: file.path), queue: queue) { [weak self] event in
             self?.appended(file, event)
         }
         guard let watch else { return }

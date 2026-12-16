@@ -71,7 +71,7 @@ public struct ClaudeCodeProvider: AgentProvider {
 
     public func health() async -> [Check] {
         let paths = options.paths
-        let facts = LinkFacts.read(paths, port: entryPort, token: options.token, bound: hookPort != nil)
+        let facts = LinkFacts.read(paths, HookAddress(port: entryPort, token: options.token), bound: hookPort != nil)
         let binary = paths.binary?.path
         return [
             Check(name: "claude", passed: facts.installed, detail: binary ?? paths.claudeFolder.path, fix: nil),
@@ -87,7 +87,7 @@ public struct ClaudeCodeProvider: AgentProvider {
     }
 
     func refreshLink() {
-        let facts = LinkFacts.read(options.paths, port: entryPort, token: options.token, bound: hookPort != nil)
+        let facts = LinkFacts.read(options.paths, HookAddress(port: entryPort, token: options.token), bound: hookPort != nil)
         shared.inbox.read { $0 }?.yield(.link(facts, at: options.now()))
     }
 }

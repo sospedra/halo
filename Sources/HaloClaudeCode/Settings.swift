@@ -132,6 +132,12 @@ enum LinkState: String, Sendable {
     }
 }
 
+/// Where Halo's hook entries point: the port and the token of the hook server.
+struct HookAddress: Sendable, Equatable {
+    let port: UInt16
+    let token: String
+}
+
 /// What the link state is computed from.
 struct LinkFacts: Sendable, Equatable {
     var installed = false        // a claude command or a ~/.claude folder exists
@@ -145,13 +151,13 @@ struct LinkFacts: Sendable, Equatable {
         return hooksPresent && !policyBlocks && serverBound ? .hooked : .hookless
     }
 
-    static func read(_ paths: ClaudePaths, port: UInt16, token: String, bound: Bool) -> LinkFacts {
+    static func read(_ paths: ClaudePaths, _ address: HookAddress, bound: Bool) -> LinkFacts {
         let settings = SettingsFile.read(paths.settingsFile)
         let managed = SettingsFile.read(paths.managedSettingsFile)
         let folder = FileManager.default.fileExists(atPath: paths.claudeFolder.path)
         return LinkFacts(
             installed: folder || paths.binary != nil,
-            hooksPresent: HookEntries.installed(in: settings, port: port, token: token),
+            hooksPresent: HookEntries.installed(in: settings, port: address.port, token: address.token),
             policyBlocks: managed["allowManagedHooksOnly"]?.bool == true || settings["disableAllHooks"]?.bool == true,
             serverBound: bound,
             notifies: settings["preferredNotifChannel"]?.string != "notifications_disabled"

@@ -15,7 +15,8 @@ final class SessionTests: XCTestCase {
         let at = { (seconds: Double) in self.start.addingTimeInterval(seconds) }
         let lantern = node(Self.lantern)
         let started = mapper.map(try Fixture.hook("SessionStart"), at: at(0), route: .command(Launch(pid: 94488)))
-        XCTAssertEqual(started.map(\.kind.name), ["appeared"])
+        XCTAssertEqual(started.map(\.kind.name), ["appeared", "measured"])
+        XCTAssertEqual(started.last?.kind, .measured(.pid(94488)))
         XCTAssertEqual(started.first?.subject, lantern)
         XCTAssertEqual(mapper.map(try Fixture.hook("SessionEnd"), at: at(1)).map(\.kind), [.vanished])
         let resumed = mapper.map(try Fixture.hook("SessionStart-resume"), at: at(2), route: .command(Launch()))
@@ -84,7 +85,8 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(appeared?.subject, node(Self.meridian))
         guard case .appeared(let seed)? = appeared?.kind else { return XCTFail("no seed") }
         XCTAssertEqual(seed.project, ProjectID("/Users/dev/code/meridian"))
-        XCTAssertEqual(seed.hints.title, "meridian-r")
+        XCTAssertEqual(seed.hints.agent, "meridian-r")
+        XCTAssertTrue(harness.events.contains { $0.kind == .measured(.pid(pid)) })
         var process = ProcessSighting(pid: 7001, command: "npm", change: .new)
         process.environment = ["CLAUDE_CODE_MESSAGING_SOCKET": socket.path]
         XCTAssertEqual(harness.provider.owner(of: process), node(Self.meridian))
@@ -135,11 +137,11 @@ final class SessionTests: XCTestCase {
         let harness = try ProviderHarness(setup)
         try await harness.start()
         let background = harness.events.filter { $0.subject == node("03df745b-d57f-4920-9ee7-bc152e9ff230") }
-        XCTAssertEqual(background.map(\.kind.name), ["appeared"])
+        XCTAssertEqual(background.map(\.kind), [background.first?.kind, .measured(.pid(5866))])
         guard case .appeared(let seed)? = background.first?.kind else { return XCTFail("no seed") }
-        XCTAssertEqual(seed.hints.title, "lab-bg-lantern")
+        XCTAssertEqual(seed.hints.agent, "lab-bg-lantern")
         let failed = harness.events.filter { $0.subject == node("aa11bb22-0000-4000-8000-000000000002") }
-        XCTAssertEqual(failed.map(\.kind.name), ["appeared", "vanished"])
+        XCTAssertEqual(failed.map(\.kind.name), ["appeared", "measured", "vanished"])
         XCTAssertFalse(harness.events.contains { $0.subject == node("3400e8c9-69cb-4d2a-92d9-a4fda9c4d8fc") })
         await harness.stop()
     }
@@ -168,5 +170,22 @@ final class SessionTests: XCTestCase {
         guard case .appeared(let seed)? = teammate.first?.kind else { return XCTFail("no seed") }
         XCTAssertEqual(seed.kind, .teammate)
         XCTAssertEqual(seed.owner, node(Self.lantern))
+    }
+
+    /// Contract C-1: Edit, Write and NotebookEdit calls carry the lines their input adds and removes.
+    func test_R1_writeCallsCarryTheirLines() throws {
+        var mapper = HookMapper()
+        let calls: [(String, [String: Any], LineChange?)] = [
+            ("Write", ["file_path": "/Users/dev/code/lantern/notes.md", "content": "one\ntwo\nthree\n"], LineChange(added: 3, removed: 0)),
+            ("Edit", ["file_path": "/Users/dev/code/lantern/notes.md", "old_string": "two", "new_string": "2\n2"], LineChange(added: 2, removed: 1)),
+            ("NotebookEdit", ["notebook_path": "/Users/dev/code/lantern/a.ipynb", "new_source": "x = 1"], LineChange(added: 1, removed: 0)),
+            ("Read", ["file_path": "/Users/dev/code/lantern/notes.md"], nil),
+        ]
+        for (index, (tool, input, lines)) in calls.enumerated() {
+            let payload = try Fixture.hook("PreToolUse").edited(["tool_name": tool, "tool_input": input, "tool_use_id": "toolu_\(index)"])
+            let call = mapper.map(payload, at: start).compactMap(\.toolCall).first
+            XCTAssertEqual(call?.lines, lines, tool)
+            XCTAssertEqual(call?.paths.count, 1, tool)
+        }
     }
 }

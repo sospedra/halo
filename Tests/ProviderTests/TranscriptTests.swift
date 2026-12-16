@@ -133,6 +133,39 @@ final class TranscriptTests: XCTestCase {
         await harness.stop()
     }
 
+    /// Contract C-1 with decision 9.9: each title line is its own reading. The read that announces a
+    /// session puts its names in the seed, so its own title lines add nothing.
+    func test_C4_titleLinesBecomeTheirOwnReadings() async throws {
+        let harness = try ProviderHarness()
+        try await harness.start()
+        let fork = "7ec862f8-0da3-43b2-a350-4c136f0bfb66"
+        let lines = try Fixture.transcript("fork-ai-title.jsonl").split(separator: 0x0A)
+        let join = { (part: ArraySlice<Data>) in Data(part.joined(separator: [0x0A])) + Data([0x0A]) }
+        try ProviderHarness.write(join(lines.prefix(62)), to: harness.transcript(fork))
+        try await harness.waitFor("the session") { $0.contains { $0.subject.raw.hasSuffix(fork) } }
+        try ProviderHarness.append(join(lines.dropFirst(62)), to: harness.transcript(fork))
+        try await harness.waitFor("the new names") { $0.contains { $0.kind == .measured(.agentName("reply resumed word")) } }
+        let names = harness.events.filter { $0.subject.raw.hasSuffix(fork) }.compactMap { event -> Reading? in
+            guard case .measured(let reading) = event.kind, Self.readingName(reading) != "other" else { return nil }
+            return reading
+        }
+        XCTAssertEqual(names, [.title("reply resumed word"), .agentName("reply resumed word")])
+        guard case .appeared(let seed)? = harness.events.first(where: { $0.subject.raw.hasSuffix(fork) })?.kind else { return XCTFail("no seed") }
+        XCTAssertEqual(seed.hints.chosen, "lab-bg-lantern")
+        XCTAssertEqual(seed.hints.agent, "lab-bg-lantern")
+        XCTAssertNil(seed.hints.title)
+        await harness.stop()
+    }
+
+    static func readingName(_ reading: Reading) -> String {
+        switch reading {
+        case .name: "name"
+        case .agentName: "agentName"
+        case .title: "title"
+        default: "other"
+        }
+    }
+
     func test_C4_subagentTranscriptResolvesUnderItsSession() async throws {
         let lantern = "34ad9b6b-5874-4e57-9661-f3773dbdfe8e"
         let agent = "a19836570621268e9"

@@ -37,7 +37,7 @@ public enum SHA1 {
         }
         var (a, b, c, d, e) = (state[0], state[1], state[2], state[3], state[4])
         for index in 0..<80 {
-            let (mix, constant) = round(index, b, c, d)
+            let (mix, constant) = round(index, (b, c, d))
             let next = rotate(a, 5) &+ mix &+ e &+ constant &+ words[index]
             (e, d, c, b, a) = (d, c, rotate(b, 30), a, next)
         }
@@ -48,8 +48,9 @@ public enum SHA1 {
         state[4] &+= e
     }
 
-    private static func round(_ index: Int, _ b: UInt32, _ c: UInt32, _ d: UInt32) -> (UInt32, UInt32) {
-        switch index {
+    private static func round(_ index: Int, _ words: (UInt32, UInt32, UInt32)) -> (UInt32, UInt32) {
+        let (b, c, d) = words
+        return switch index {
         case 0..<20: ((b & c) | (~b & d), 0x5A82_7999)
         case 20..<40: (b ^ c ^ d, 0x6ED9_EBA1)
         case 40..<60: ((b & c) | (b & d) | (c & d), 0x8F1B_BCDC)

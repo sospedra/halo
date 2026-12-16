@@ -36,14 +36,16 @@ final class FileEvents: @unchecked Sendable {
 }
 
 /// A kqueue vnode source on one file or folder. It calls `changed` with the event mask, on `queue`.
+/// C4 reads a transcript on write and extend. Delete and rename end the source. Link is a folder's new entry.
 final class VnodeWatch: @unchecked Sendable {
+    static var events: DispatchSource.FileSystemEvent { [.write, .extend, .delete, .rename, .link] }
+
     private let source: DispatchSourceFileSystemObject
 
-    init?(_ url: URL, events: DispatchSource.FileSystemEvent, queue: DispatchQueue,
-          changed: @escaping @Sendable (DispatchSource.FileSystemEvent) -> Void) {
+    init?(_ url: URL, queue: DispatchQueue, changed: @escaping @Sendable (DispatchSource.FileSystemEvent) -> Void) {
         let descriptor = open(url.path, O_EVTONLY)
         guard descriptor >= 0 else { return nil }
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: events, queue: queue)
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: Self.events, queue: queue)
         source.setEventHandler { changed(source.data) }
         source.setCancelHandler { close(descriptor) }
         source.resume()
@@ -76,7 +78,7 @@ final class FolderWatch: @unchecked Sendable {
         guard folder != watching else { return }
         watch?.stop()
         watching = folder
-        watch = VnodeWatch(folder, events: [.write, .delete, .rename, .link], queue: queue) { [weak self] _ in
+        watch = VnodeWatch(folder, queue: queue) { [weak self] _ in
             self?.moved()
         }
     }

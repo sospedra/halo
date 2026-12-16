@@ -52,11 +52,29 @@ enum ToolTable {
         pathFields.compactMap { input.text($0) }
     }
 
-    static func call(id: String, tool: String, input: JSONValue, by: NodeID?) -> ToolCall {
+    static func call(id: String, tool: String, input: JSONValue) -> ToolCall {
         ToolCall(
             id: ToolCallID(id), tool: tool, verb: verb(tool), summary: summary(tool, input),
-            server: server(tool), paths: paths(input), by: by
+            server: server(tool), paths: paths(input), lines: lines(tool, input)
         )
+    }
+
+    /// C-1: the lines a write call adds and removes, read from its input. A Write adds its whole content,
+    /// an Edit swaps old_string for new_string, a NotebookEdit adds its new source.
+    static func lines(_ tool: String, _ input: JSONValue) -> LineChange? {
+        let count = { (key: String) in lineCount(input.text(key)) }
+        switch tool {
+        case "Write": return LineChange(added: count("content"), removed: 0)
+        case "Edit": return LineChange(added: count("new_string"), removed: count("old_string"))
+        case "NotebookEdit": return input.text("edit_mode") == "delete" ? nil : LineChange(added: count("new_source"), removed: 0)
+        default: return nil
+        }
+    }
+
+    static func lineCount(_ text: String?) -> Int {
+        guard let text, !text.isEmpty else { return 0 }
+        let breaks = text.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
+        return text.hasSuffix("\n") ? breaks : breaks + 1
     }
 
     /// One line for a finished call.
@@ -65,5 +83,14 @@ enum ToolTable {
         let keys = ["stdout", "message", "result"]
         let text = keys.lazy.compactMap { response?.text($0) }.first
         return text.map { Line.first($0) } ?? "done"
+    }
+}
+
+extension ToolCall {
+    /// The same call, made by a subagent.
+    func made(by node: NodeID) -> ToolCall {
+        var call = self
+        call.by = node
+        return call
     }
 }

@@ -29,12 +29,17 @@ enum Presence: Sendable {
     case live, gone, ended
 }
 
-/// A PreToolUse with no PostToolUse yet. PermissionRequest pairs with it (decision 9.5).
-struct OpenCall: Sendable {
-    let id: String
+/// What a tool call asks for, by which agent. A PermissionRequest matches it (decision 9.5).
+struct CallShape: Sendable, Equatable {
     let tool: String
     let input: JSONValue
     let agent: String
+}
+
+/// A PreToolUse with no PostToolUse yet.
+struct OpenCall: Sendable {
+    let id: String
+    let shape: CallShape
 }
 
 struct SessionRecord: Sendable {
@@ -46,8 +51,7 @@ struct SessionRecord: Sendable {
     var tasksCreated: Set<String> = []
     var tasksDone: Set<String> = []
     var holds: [String: PermissionID] = [:]    // agent key to the request it waits on
-    var name: String?
-    var nameRank = 0
+    var labels: [String: String] = [:]         // the last name of each kind: name, agentName, title
     var lastSeen: Date
     var goneAt: Date?
 }
@@ -106,14 +110,27 @@ struct Ledger: Sendable {
         sessions[session] = SessionRecord(project: project, lastSeen: at)
     }
 
-    /// Records a name when it ranks at or above the best name so far. True when the shown name changes.
-    /// Ranks: 3 the name the person set, 2 the agent's current name, 1 a generated title.
-    mutating func rename(_ session: String, to name: String, rank: Int) -> Bool {
-        guard let record = sessions[session], rank >= record.nameRank, name != record.name else { return false }
-        sessions[session]?.name = name
-        sessions[session]?.nameRank = rank
+    /// Records a name reading. True when it differs from the last one of its kind.
+    mutating func relabel(_ session: String, _ reading: Reading) -> Bool {
+        guard let (kind, name) = Self.label(reading), sessions[session] != nil,
+              sessions[session]?.labels[kind] != name else { return false }
+        sessions[session]?.labels[kind] = name
         names[name] = session
         return true
+    }
+
+    static func label(_ reading: Reading) -> (String, String)? {
+        switch reading {
+        case .name(let name): ("name", name)
+        case .agentName(let name): ("agentName", name)
+        case .title(let title): ("title", title)
+        default: nil
+        }
+    }
+
+    /// The name readings a seed's hints already carry.
+    static func readings(_ hints: NameHints) -> [Reading] {
+        [hints.chosen.map(Reading.name), hints.agent.map(Reading.agentName), hints.title.map(Reading.title)].compactMap { $0 }
     }
 
     mutating func addOpenCall(_ call: OpenCall, in session: String) {
@@ -128,14 +145,14 @@ struct Ledger: Sendable {
     }
 
     /// The newest open call of the agent that a PermissionRequest is about (decision 9.5).
-    func pair(_ session: String, agent: String, tool: String, input: JSONValue) -> String? {
-        let calls = sessions[session]?.openCalls.filter { $0.agent == agent && $0.tool == tool } ?? []
-        let exact = calls.last { $0.input == input }
+    func pair(_ request: CallShape, in session: String) -> String? {
+        let calls = sessions[session]?.openCalls.filter { $0.shape.agent == request.agent && $0.shape.tool == request.tool } ?? []
+        let exact = calls.last { $0.shape == request }
         return (exact ?? calls.last)?.id
     }
 
     func newestOpenCall(_ session: String, tool: String) -> OpenCall? {
-        sessions[session]?.openCalls.last { $0.tool == tool }
+        sessions[session]?.openCalls.last { $0.shape.tool == tool }
     }
 
     mutating func noteFirstUUID(_ uuid: String, of session: String) {
