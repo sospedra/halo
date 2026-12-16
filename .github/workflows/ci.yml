@@ -42,6 +42,10 @@ jobs:
       - name: Release test build
         run: swift build -c release --build-tests
 
+      # Every performance budget on a release build. The last line is BENCH_OK only when all hold.
+      - name: Bench
+        run: swift run -c release Bench
+
       - name: Import rule
         run: scripts/check-imports
 
