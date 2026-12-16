@@ -98,6 +98,7 @@ struct OwnerIndex: Sendable {
     var transcripts: [String: String] = [:]         // session id or agent id to its transcript path
     var agentSessions: [String: String] = [:]       // agent id to its session id
     var agentCommands: [String: [String: String]] = [:]  // session id to the open Bash commands of its subagents
+    var tokens: [String: String] = [:]              // session id to its inbox token, from the SessionStart command hook
 }
 
 extension OwnerIndex {
@@ -105,6 +106,7 @@ extension OwnerIndex {
         guard let record = ledger.sessions[session] else { return }
         for (pid, owner) in ledger.pids where owner == session { pids[pid] = session }
         if let socket = record.launch.socket { sockets[socket] = session }
+        if let token = record.launch.token { tokens[session] = token }
         if let path = record.transcript { transcripts[session] = path }
         for (agent, entry) in ledger.agents where entry.session == session { note(agent, entry) }
         agentCommands[session] = Self.commands(record.openCalls)

@@ -43,11 +43,17 @@ extension ClaudeCodeProvider {
         let message = InboxMessage(id: UUID().uuidString.lowercased(), text: text)
         var watch = TranscriptWatch(file: sessionFile(session))
         do {
-            try await wire.write(socket, message.lines(token: InboxMessage.unknownToken))
+            try await wire.write(socket, message.lines(token: inboxToken(of: session)))
         } catch {
             return .refused(String(describing: error))
         }
         return await watch.result(for: message, wire: wire) { sessionFile(session) }
+    }
+
+    /// Decision 9.20: the receiver's own token, which its SessionStart command hook reported.
+    /// A session no command hook reported gets the placeholder that a default-mode session accepts.
+    func inboxToken(of session: String) -> String {
+        shared.owners.read { $0.tokens[session] } ?? InboxMessage.unknownToken
     }
 
     /// The inbox socket of a session: the one its hooks named, else the one its session file names.
@@ -85,7 +91,7 @@ struct SessionFileRecord: Decodable, Sendable {
 
 /// The two lines `deliver` writes (fact 1): the auth line, then one message line with a msg_id Halo made.
 struct InboxMessage: Sendable, Equatable {
-    /// The provider does not know the receiver's token. A default-mode session accepts any token (decision 9.2),
+    /// For a receiver whose token Halo never saw. A default-mode session accepts any token (decision 9.2),
     /// and this is the wrong token M0 measured. Halo's own hook token never leaves Halo this way.
     static let unknownToken = String(repeating: "0", count: 32)
 

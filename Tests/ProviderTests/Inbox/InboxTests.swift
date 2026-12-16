@@ -80,6 +80,23 @@ final class FakeLauncher: @unchecked Sendable {
 }
 
 final class InboxTests: XCTestCase {
+    /// Decision 9.20: the auth line carries the token the receiver's SessionStart command hook reported.
+    func test_C5_authLineCarriesTheReceiverToken() async throws {
+        let (harness, receiver) = try await rig()
+        let socket = harness.paths.socketFolders[0].appending(path: "\(Self.pid).sock").path
+        let start = try Fixture.hook("SessionStart").edited(["session_id": Self.session, "cwd": Self.folder])
+        let query = "pid=\(Self.pid)&sock=\(socket)&tok=RECEIVERTOKEN"
+        XCTAssertEqual(try harness.http.send("POST", "/s/\(harness.token)?\(query)", body: start).status, 204)
+        let path = try XCTUnwrap(JSONValue.parse(start)?["transcript_path"]?.string)
+        try await harness.waitFor("the receiver's start") { $0.contains { $0.kind == .measured(.transcript(path)) } }
+        receiver.answer(.takes)
+        let taken = await deliver("Reply with the word received.", harness, receiver)
+        XCTAssertEqual(taken, .done)
+        let write = try XCTUnwrap(receiver.lastWrite)
+        XCTAssertEqual(write.lines[0]["type"]?.string, "auth")
+        XCTAssertEqual(write.lines[0]["token"]?.string, "RECEIVERTOKEN")
+    }
+
     static let session = "31805965-778b-41b3-bf82-ce20a43537cf"
     static let pid: Int32 = 3081
     static let folder = "/Users/dev/code/meridian"
