@@ -28,6 +28,8 @@ final class Shared: Sendable {
     let port = Locked<UInt16?>(nil)
     let inbox = Locked<AsyncStream<Input>.Continuation?>(nil)
     let sources = Locked<Sources?>(nil)
+    let lastHook = Locked<Date?>(nil)        // when the newest hook arrived
+    let activity = Locked<Date?>(nil)        // the newest line a live session wrote to its transcript
 }
 
 /// What the loop keeps between inputs.
@@ -119,13 +121,21 @@ final class Engine: Sendable {
     func step(_ input: Input, _ loop: inout Loop) -> [Event] {
         switch input {
         case .hook(let delivery): take(delivery, &loop.ledger)
-        case .transcript(let batch): settle(Mapping.transcript(batch, &loop.ledger), loop.ledger)
+        case .transcript(let batch): note(batch, Mapping.transcript(batch, &loop.ledger), loop.ledger)
         case .sockets(let change): settle(Mapping.sockets(change, &loop.ledger), loop.ledger)
         case .roster(let entries, let at): settle(Mapping.roster(entries, at: at, &loop.ledger), loop.ledger)
         case .link(let facts, let at): take(facts, at: at, &loop)
         case .caughtUp(let at): Mapping.caughtUp(at: at)
         case .status(let raw, let at): StatusTap.events(raw, at: at)
         }
+    }
+
+    /// A live read is activity the hooks should have reported too. The recent hook check compares the two.
+    private func note(_ batch: TranscriptBatch, _ drafts: [Draft], _ ledger: Ledger) -> [Event] {
+        if batch.live, let newest = batch.lines.compactMap(\.at).max() {
+            shared.activity.write { $0 = max($0 ?? newest, newest) }
+        }
+        return settle(drafts, ledger)
     }
 
     /// Passes the requests the drafts released, and shares what the drafts' sessions now know.
@@ -143,6 +153,7 @@ final class Engine: Sendable {
             delivery.hold?.answer(.pass)
             return []
         }
+        shared.lastHook.write { $0 = delivery.at }
         hook.firstUUID = TranscriptHead.firstUUID(forCopy: hook)
         let draft = Mapping.map(hook, &ledger)
         SuggestionBook.shared.note(draft.events)

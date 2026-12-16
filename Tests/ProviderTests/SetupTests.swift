@@ -103,6 +103,25 @@ final class SetupTests: XCTestCase {
         await harness.stop()
     }
 
+    /// § Doctor checks: the recent hook check fails when a live session writes to its transcript and no hook comes.
+    func test_C1_recentHookCheckComparesHooksWithTranscriptActivity() async throws {
+        let harness = try ProviderHarness()
+        try await harness.start()
+        let quiet = await harness.provider.health()
+        XCTAssertEqual(quiet.first { $0.name == "recent hook" }?.passed, true)
+        let session = "5f2c0000-0000-4000-8000-0000000000d1"
+        let line = #"{"type":"user","uuid":"u1","timestamp":"\#(ISO8601DateFormatter().string(from: Date()))","message":{"role":"user","content":"hi"}}"#
+        try ProviderHarness.write(Data((line + "\n").utf8), to: harness.transcript(session))
+        try await harness.waitFor("the session") { $0.contains { $0.subject.raw.hasSuffix(session) } }
+        let silent = await harness.provider.health()
+        XCTAssertEqual(silent.first { $0.name == "recent hook" }?.passed, false)
+        XCTAssertEqual(try harness.post(Fixture.hook("Stop")).status, 204)
+        try await harness.waitFor("the hook") { $0.contains { $0.kind.name == "turnEnded" } }
+        let heard = await harness.provider.health()
+        XCTAssertEqual(heard.first { $0.name == "recent hook" }?.passed, true)
+        await harness.stop()
+    }
+
     func test_C1_noClaudeCodeMeansAbsent() async throws {
         var setup = ProviderHarness.Setup()
         setup.claudeFolder = false

@@ -90,7 +90,21 @@ public struct ClaudeCodeProvider: AgentProvider {
             Check(name: "hooks", passed: facts.hooksPresent, detail: paths.settingsFile.path, fix: "halo setup hooks"),
             Check(name: "hook policy", passed: !facts.policyBlocks, detail: "user hooks allowed", fix: nil),
             Check(name: "hook server", passed: facts.serverBound, detail: "127.0.0.1:\(hookPort ?? options.port)", fix: nil),
+            recentHook(),
         ]
+    }
+
+    /// § Doctor checks: a hook arrived within the last minute while a session is live. An idle session sends no
+    /// hooks, so the check fails only when a live session wrote to its transcript and no hook came within a minute.
+    func recentHook() -> Check {
+        let hook = shared.lastHook.read { $0 }
+        let ago = hook.map { "the last hook arrived \(Int(options.now().timeIntervalSince($0).rounded())) s ago" }
+        guard let written = shared.activity.read({ $0 }) else {
+            return Check(name: "recent hook", passed: true, detail: ago ?? "no live session wrote since Halo started")
+        }
+        let reported = hook.map { $0 >= written.addingTimeInterval(-60) } ?? false
+        let detail = reported ? ago ?? "" : "a session wrote to its transcript, and no hook came within a minute"
+        return Check(name: "recent hook", passed: reported, detail: detail, fix: "halo setup hooks")
     }
 
     /// The port the hook entries name: the configured one, or the bound one when any free port was asked for.
