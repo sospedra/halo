@@ -96,6 +96,24 @@ struct CurvedName {
     /// The baseline radius.
     let radius: Double
 
+    /// The widest arc a name takes on each side of the bottom: a little past the sides of the ring.
+    /// A longer name ends in an ellipsis, so it never wraps over the top of a small ring.
+    static let maxHalfAngle = 0.58 * Double.pi
+
+    /// The line as it fits the arc: whole, or cut short with an ellipsis.
+    static func fitted(_ line: CaptionLine, radius: Double) -> CaptionLine {
+        let limit = 2 * maxHalfAngle * radius
+        guard Double(TextRaster.metrics(line).width) > limit, let run = line.runs.first else { return line }
+        var text = run.text
+        var cut = line
+        while !text.isEmpty {
+            text.removeLast()
+            cut.runs = [TextRun(text + "…", run.tone)]
+            if Double(TextRaster.metrics(cut).width) <= limit { return cut }
+        }
+        return cut
+    }
+
     /// The bitmap is a square centered on the node.
     func image(scale: CGFloat) -> (CGImage, CGSize)? {
         let ctLine = CTLineCreateWithAttributedString(TextRaster.attributed(line))

@@ -86,9 +86,7 @@ extension GraphScene {
         var marks = [GraphMark(kind: .shape, node: id, frame: place(Footprint.body(of: drawing)))]
         let text = sprite.textFrames
         if let line = drawing.name, let radius = drawing.nameRadius {
-            let measured = footprints.measure(line)
-            let arc = NodeText.arc(width: measured.width, ascent: measured.ascent, descent: measured.descent, radius: radius)
-            marks.append(GraphMark(kind: .name, node: id, frame: place(arc)))
+            marks.append(GraphMark(kind: .name, node: id, frame: place(footprints.nameArc(line, radius: radius))))
         } else if let name = text.name {
             marks.append(GraphMark(kind: .name, node: id, frame: place(name)))
         }

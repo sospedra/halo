@@ -94,7 +94,7 @@ struct Sized {
     func curvedName(_ line: CaptionLine, radius: Double) -> Sized? {
         let key = ["name", line, Int((radius * 2).rounded())] as [AnyHashable]
         return cached(key) {
-            guard let (image, size) = CurvedName(line: line, radius: radius).image(scale: scale) else { return nil }
+            guard let (image, size) = CurvedName(line: CurvedName.fitted(line, radius: radius), radius: radius).image(scale: scale) else { return nil }
             return sized(image, size)
         }
     }

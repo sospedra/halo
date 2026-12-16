@@ -101,6 +101,7 @@ enum NodeText {
 final class FootprintMaker {
     private var sizes: [CaptionLine: CGSize] = [:]
     private var metrics: [CaptionLine: (width: CGFloat, ascent: CGFloat, descent: CGFloat)] = [:]
+    private var arcs: [ArcKey: CGRect] = [:]
     static let limit = 4_096
 
     /// The footprint of a drawing, with its captions at a scale.
@@ -109,8 +110,7 @@ final class FootprintMaker {
         var nameHeight: CGFloat?
         if let line = drawing.name {
             if let radius = drawing.nameRadius {
-                let measured = measure(line)
-                footprint.name = NodeText.arc(width: measured.width, ascent: measured.ascent, descent: measured.descent, radius: radius)
+                footprint.name = nameArc(line, radius: radius)
             } else {
                 let size = canvas(line)
                 nameHeight = size.height
@@ -129,6 +129,22 @@ final class FootprintMaker {
         let width = (sizes.map(\.width).max() ?? 0) * scale
         let top = NodeText.captionTop(drawing, nameHeight: nameHeight)
         return CGRect(x: -width / 2, y: top - block, width: width, height: block)
+    }
+
+    /// The box of a curved name, as it fits its arc.
+    func nameArc(_ line: CaptionLine, radius: Double) -> CGRect {
+        let key = ArcKey(line: line, radius: radius)
+        if let hit = arcs[key] { return hit }
+        if arcs.count >= Self.limit { arcs.removeAll() }
+        let measured = measure(CurvedName.fitted(line, radius: radius))
+        let box = NodeText.arc(width: measured.width, ascent: measured.ascent, descent: measured.descent, radius: radius)
+        arcs[key] = box
+        return box
+    }
+
+    struct ArcKey: Hashable {
+        let line: CaptionLine
+        let radius: Double
     }
 
     /// The size of the bitmap of a caption line.
