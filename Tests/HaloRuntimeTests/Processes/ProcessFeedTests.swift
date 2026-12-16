@@ -1,0 +1,156 @@
+import Foundation
+import HaloKit
+import HaloRuntime
+import XCTest
+
+/// The runtime path from a sighting to the events of chart 3, on a tracker the test drives.
+final class ProcessFeedTests: ProcessFeedTestCase {
+    let tracker = ScriptedTracker()
+    let session = Processes.session
+
+    /// The session's claude process is 100. A Bash call's shell, 200, starts npm, 300, which starts next, 400.
+    @discardableResult
+    func startBashJob() async throws -> World {
+        try await start(owner: SessionOwner(pids: [100: session]), tracker: tracker)
+        await feed(Processes.agent(session, pid: 100))
+        let script = "source ~/.snapshot.sh 2>/dev/null || true && eval 'npm run dev' < /dev/null && pwd -P >| /tmp/cwd"
+        tracker.send(
+            Processes.new(100, parent: 50, ["claude"]),
+            Processes.new(200, parent: 100, ["/bin/zsh", "-c", script], folder: "/Users/dev/code/lantern"),
+            Processes.new(300, parent: 200, ["node", "/usr/local/bin/npm", "run", "dev"]),
+            Processes.new(400, parent: 300, ["node", "/Users/dev/code/lantern/node_modules/.bin/next", "dev"]),
+            Processes.change(400, .ports([3000]))
+        )
+        return await Processes.world(of: runtime) { $0.nodes[Processes.node(200)]?.facts.ports == [3000] }
+    }
+
+    func test_R7_shellOfABashCallIsANodeAndItsChildrenFoldIntoIt() async throws {
+        let world = try await startBashJob()
+        let shell = try XCTUnwrap(world.nodes[Processes.node(200)])
+        XCTAssertEqual(shell.kind, .process)
+        XCTAssertEqual(shell.owner, session)
+        XCTAssertEqual(shell.name, "npm run dev")
+        XCTAssertEqual(shell.facts.pid, 200)
+        XCTAssertEqual(shell.facts.folder, "/Users/dev/code/lantern")
+        XCTAssertEqual(Processes.look(shell.id, in: world), .listening)
+        XCTAssertNotNil(world.edges[EdgeID(from: session, to: shell.id, kind: .owns)])
+        let processes = world.nodes.values.filter { $0.kind == .process }.map(\.id)
+        XCTAssertEqual(processes, [shell.id], "the agent and the folded children made nodes")
+    }
+
+    /// A daemonized job outlives its shell. It becomes a node of its own and keeps its port.
+    func test_R7_foldedJobBecomesItsOwnNodeWhenItsShellExits() async throws {
+        try await startBashJob()
+        tracker.send(Processes.change(200, .exited(status: 0)))
+        let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(300)]?.facts.ports == [3000] }
+
+        XCTAssertEqual(Processes.look(Processes.node(200), in: world), .exitedOK)
+        let job = try XCTUnwrap(world.nodes[Processes.node(300)])
+        XCTAssertEqual(job.name, "npm run dev")
+        XCTAssertEqual(job.owner, session)
+        XCTAssertEqual(Processes.look(job.id, in: world), .listening)
+        XCTAssertNil(world.nodes[Processes.node(400)])
+    }
+
+    func test_R7_portsCloseAndAFailedExitMarksTheNode() async throws {
+        try await startBashJob()
+        tracker.send(Processes.change(400, .ports([])))
+        let closed = await Processes.world(of: runtime) { Processes.look(Processes.node(200), in: $0) == .running }
+        XCTAssertEqual(closed.nodes[Processes.node(200)]?.facts.ports, [])
+        tracker.send(Processes.change(400, .exited(status: 0)), Processes.change(300, .exited(status: 0)), Processes.change(200, .exited(status: 1)))
+        let failed = await Processes.world(of: runtime) { Processes.look(Processes.node(200), in: $0) == .exitedFailed }
+
+        let shell = try XCTUnwrap(failed.nodes[Processes.node(200)])
+        XCTAssertEqual(Processes.look(shell.id, in: failed), .exitedFailed)
+        XCTAssertEqual(shell.facts.exit, 1)
+        XCTAssertEqual(shell.flags, [.error])
+    }
+
+    /// The tracker can see a process before the provider's events about its session reach the World.
+    func test_R7_processWaitsForItsSessionAndItsSessionPID() async throws {
+        try await start(owner: SessionOwner(pids: [100: session]), tracker: tracker)
+        tracker.send(Processes.new(100, parent: 50, ["claude"]), Processes.new(200, parent: 100, ["/bin/zsh", "-c", "swift build"]))
+        await feed(Processes.agent(session))
+        let early = await Processes.world(of: runtime, within: .milliseconds(200)) { $0.nodes.values.contains { $0.kind == .process } }
+        XCTAssertFalse(early.nodes.values.contains { $0.kind == .process }, "a process was decided before its session PID was known")
+
+        await feed(Processes.agent(session, pid: 100))
+        let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(200)] != nil }
+        XCTAssertEqual(world.nodes[Processes.node(200)]?.name, "swift build")
+        XCTAssertNil(world.nodes[Processes.node(100)], "the session's own process made a node")
+    }
+
+    /// § Process ownership 7: a subagent's Bash call makes a node of the subagent.
+    func test_R7_processOfASubagentBelongsToTheSubagent() async throws {
+        let subagent = Processes.subagent
+        try await start(owner: SessionOwner(pids: [100: session, 200: subagent]), tracker: tracker)
+        await feed(Processes.agent(session, pid: 100) + Processes.agent(subagent, .subagent, owner: session))
+        tracker.send(Processes.new(100, parent: 50, ["claude"]), Processes.new(200, parent: 100, ["/bin/zsh", "-c", "eval 'pnpm test'"]))
+        let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(200)] != nil }
+
+        XCTAssertEqual(world.nodes[Processes.node(200)]?.owner, subagent)
+        XCTAssertEqual(world.nodes[Processes.node(200)]?.name, "pnpm test")
+        XCTAssertNotNil(world.edges[EdgeID(from: subagent, to: Processes.node(200), kind: .owns)])
+    }
+
+    /// A PID comes back for another process while the node of the first one still shows its exit.
+    func test_R7_reusedPIDTakesANewNode() async throws {
+        try await startBashJob()
+        tracker.send(Processes.change(200, .exited(status: 0)), Processes.new(200, parent: 100, ["/bin/zsh", "-c", "eval 'git status'"]))
+        let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(200, suffix: "-2")] != nil }
+
+        XCTAssertEqual(world.nodes[Processes.node(200, suffix: "-2")]?.name, "git status")
+        XCTAssertEqual(Processes.look(Processes.node(200), in: world), .exitedOK)
+    }
+
+    /// After a relaunch the tracker reports every process again. A running node stays the same node.
+    func test_R7_relaunchedFeedKeepsTheNodeOfARunningProcess() async throws {
+        try await startBashJob()
+        let again = ScriptedTracker()
+        restart(on: again)
+        again.send(
+            Processes.new(100, parent: 50, ["claude"]),
+            Processes.new(200, parent: 100, ["/bin/zsh", "-c", "eval 'npm run dev'"]),
+            Processes.new(300, parent: 200, ["node", "/usr/local/bin/npm", "run", "dev"]),
+            Processes.change(300, .ports([3000, 3001]))
+        )
+        let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(200)]?.facts.ports == [3000, 3001] }
+
+        XCTAssertEqual(world.nodes[Processes.node(200)]?.facts.ports, [3000, 3001])
+        XCTAssertEqual(world.nodes.values.filter { $0.kind == .process }.count, 1)
+    }
+
+    /// An exec keeps the PID and the node, and the node takes the new command's name.
+    func test_R7_execRenamesTheNode() async throws {
+        try await start(owner: SessionOwner(pids: [100: session, 200: session]), tracker: tracker)
+        await feed(Processes.agent(session, pid: 100))
+        tracker.send(Processes.new(100, parent: 50, ["claude"]), Processes.new(200, parent: 1, ["/bin/sh", "/Users/dev/code/lantern/start.sh"]))
+        let before = await Processes.world(of: runtime) { $0.nodes[Processes.node(200)] != nil }
+        XCTAssertEqual(before.nodes[Processes.node(200)]?.name, "sh")
+        tracker.send(Processes.new(200, parent: 1, ["node", "/Users/dev/code/lantern/node_modules/.bin/vite", "--port", "5173"]))
+        let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(200)]?.name == "vite" }
+        XCTAssertEqual(world.nodes[Processes.node(200)]?.name, "vite")
+    }
+
+    func test_R7_processNamesReadLikeTheCommand() async throws {
+        let commands: [(arguments: [String], name: String)] = [
+            (["node", "/Users/dev/code/lantern/node_modules/.bin/next", "dev"], "next dev"),
+            (["/bin/zsh", "-c", "cd web && npm run dev | tee dev.log"], "npm run dev"),
+            (["/bin/sh", "-c", "nohup PORT=8080 python3 -m http.server > /dev/null 2>&1 &"], "python3"),
+            (["/usr/bin/swift", "build", "-c", "release"], "swift build"),
+            (["node", "/Users/dev/code/lantern/node_modules/vitest/vitest.mjs", "run"], "vitest run"),
+            (["/bin/bash", "-c", "sleep 0.4; exit 3"], "sleep"),
+            ([], "nc"),
+        ]
+        let pids = (0..<Int32(commands.count)).map { 700 + $0 }
+        try await start(owner: SessionOwner(pids: Dictionary(uniqueKeysWithValues: pids.map { ($0, session) })), tracker: tracker)
+        await feed(Processes.agent(session, pid: 100))
+        for (pid, command) in zip(pids, commands) {
+            var sighting = Processes.new(pid, parent: 1, command.arguments)
+            sighting.command = command.arguments.isEmpty ? "nc" : sighting.command
+            tracker.send(sighting)
+        }
+        let world = await Processes.world(of: runtime) { world in pids.allSatisfy { world.nodes[Processes.node($0)] != nil } }
+        XCTAssertEqual(pids.map { world.nodes[Processes.node($0)]?.name ?? "" }, commands.map(\.name))
+    }
+}
