@@ -48,7 +48,9 @@ let package = Package(
         .executableTarget(name: "halo", dependencies: ["HaloKit"]),
         .testTarget(name: "HaloKitTests", dependencies: ["HaloKit"]),
         .testTarget(name: "ProviderTests", dependencies: ["HaloKit", "HaloFixtures", "HaloClaudeCode"]),
-        .testTarget(name: "HaloUITests", dependencies: ["HaloKit", "HaloUI"]),
+        .testTarget(name: "HaloUITests", dependencies: ["HaloKit", "HaloUI", "HaloFixtures"]),
+        .testTarget(name: "HaloRuntimeTests", dependencies: ["HaloKit", "HaloRuntime", "HaloSystem", "HaloFixtures"]),
+        .testTarget(name: "HaloSystemTests", dependencies: ["HaloKit", "HaloSystem"]),
         .executableTarget(name: "Bench", dependencies: ["HaloKit", "HaloFixtures"], path: "Tests/Bench"),
     ]
 )
