@@ -1,0 +1,42 @@
+#!/bin/bash
+# Every R, C, A and K ID of the spec needs a test named test_<ID>_..., such as test_C3_refusedSendTurnsLineRed.
+# Tests/ids.txt lists the IDs.
+# Usage: scripts/check-ids          fails when an ID has no test
+#        scripts/check-ids --report prints each ID with its test count, and never fails
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+IDS="$ROOT/Tests/ids.txt"
+
+tests_of() { # $1: ID
+  { grep -rhoE --include='*.swift' "func test_${1}_[A-Za-z0-9_]*" "$ROOT/Tests" || true; } | wc -l | tr -d ' '
+}
+
+mode="${1:-}"
+case "$mode" in
+  "" | --report) ;;
+  *) echo "usage: scripts/check-ids [--report]" >&2; exit 2 ;;
+esac
+
+listed=0
+missing=0
+while IFS= read -r id; do
+  [ -z "$id" ] && continue
+  listed=$((listed + 1))
+  count="$(tests_of "$id")"
+  [ "$mode" = "--report" ] && echo "$id $count"
+  if [ "$count" -eq 0 ]; then
+    missing=$((missing + 1))
+    [ "$mode" = "" ] && echo "$id has no test"
+  fi
+done <"$IDS"
+
+if [ "$mode" = "--report" ]; then
+  echo "IDS_LISTED $listed"
+  exit 0
+fi
+if [ "$missing" -gt 0 ]; then
+  echo "IDS_MISSING $missing of $listed"
+  exit 1
+fi
+echo "IDS_OK $listed"
