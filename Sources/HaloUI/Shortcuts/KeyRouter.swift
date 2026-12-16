@@ -1,32 +1,20 @@
 import AppKit
 import HaloKit
 
-/// What the router asks of the app: the things outside the window's views.
+/// What the router asks of the app: the things outside the window's views. The app sets each one.
 public struct KeyActions {
     /// Puts text on the pasteboard (K15).
-    public var copy: @MainActor (String) -> Void
+    public var copy: @MainActor (String) -> Void = KeyActions.pasteboard
     /// Opens Settings (K23).
-    public var settings: @MainActor () -> Void
+    public var settings: @MainActor () -> Void = {}
     /// History's own keys: step, marks and speed. True when History used the key.
-    public var history: @MainActor (KeyCommand) -> Bool
+    public var history: @MainActor (KeyCommand) -> Bool = { _ in false }
     /// Zooms the graph by a factor around the middle of the window (K7).
-    public var zoom: @MainActor (CGFloat) -> Void
+    public var zoom: @MainActor (CGFloat) -> Void = { _ in }
     /// A key of any app, run from its menu item (K28, K29).
-    public var anyApp: @MainActor (KeyCommand) -> Void
+    public var anyApp: @MainActor (KeyCommand) -> Void = { _ in }
 
-    public init(
-        copy: @escaping @MainActor (String) -> Void = KeyActions.pasteboard,
-        settings: @escaping @MainActor () -> Void = {},
-        history: @escaping @MainActor (KeyCommand) -> Bool = { _ in false },
-        zoom: @escaping @MainActor (CGFloat) -> Void = { _ in },
-        anyApp: @escaping @MainActor (KeyCommand) -> Void = { _ in }
-    ) {
-        self.copy = copy
-        self.settings = settings
-        self.history = history
-        self.zoom = zoom
-        self.anyApp = anyApp
-    }
+    public init() {}
 
     @MainActor public static func pasteboard(_ text: String) {
         NSPasteboard.general.clearContents()
@@ -52,11 +40,11 @@ public enum KeyOutcome: Sendable, Equatable {
     /// The current keys. Settings changes them.
     public var keyMap: @MainActor () -> KeyMap
 
-    public init(model: ShellModel, inspector: InspectorController, board: AskBoard, actions: KeyActions = KeyActions()) {
+    public init(model: ShellModel, inspector: InspectorController, board: AskBoard) {
         self.model = model
         self.inspector = inspector
         self.board = board
-        self.actions = actions
+        actions = KeyActions()
         keyMap = { .standard }
     }
 

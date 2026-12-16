@@ -37,6 +37,11 @@ public struct WorldFacts: Sendable, Equatable {
         hasRecentSession = !live.isEmpty || sessionLooks.contains { $0.1 == .dormant && world.at.timeIntervalSince($0.0.since) < recent }
     }
 
+    /// Chart 8: an agent posts its own notices, so Halo posts none for it. Settings shows the callout.
+    public static func agentOwnsNotices(_ world: World) -> Bool {
+        world.notices.values.contains("agentOwns")
+    }
+
     /// Hookless wins, so the banner shows while any provider is read-only. Absent only when every provider is absent.
     static func link(_ states: Dictionary<ProviderID, StatePath>.Values) -> Link {
         if states.isEmpty { return .unknown }
