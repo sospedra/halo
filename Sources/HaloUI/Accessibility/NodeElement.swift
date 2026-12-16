@@ -81,7 +81,7 @@ public final class NodeElement: NSAccessibilityElement, @unchecked Sendable {
 enum RequestActions {
     @MainActor static func actions(for row: AskRow, decide: @escaping @MainActor (PermissionID, Decision) -> Void) -> [NSAccessibilityCustomAction] {
         var choices: [(String, Decision)] = [("Allow", PermissionClicks.allow), ("Deny", PermissionClicks.deny)]
-        if !row.isRisky { choices.insert(("Always allow", PermissionClicks.allowAlways), at: 1) }
+        if row.offersAlways { choices.insert(("Always allow", PermissionClicks.allowAlways), at: 1) }
         return choices.map { name, decision in
             NSAccessibilityCustomAction(name: name) {
                 MainActor.assumeIsolated { decide(row.id, decision) }

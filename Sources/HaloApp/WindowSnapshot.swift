@@ -30,13 +30,14 @@ import SwiftUI
         let canvas = frames.pixels(CGRect(origin: .zero, size: frames.content))
         let graph = try SceneImage.render(scene, pixels: frames.pixels(frames.graph).size)
         let overlay = render(chrome, frames)
-        let sky = ImageRenderer(content: SkyView().frame(width: frames.content.width, height: frames.content.height))
+        let look = SkyLook(settings: scene.world.settings)
+        let sky = ImageRenderer(content: SkyView(look: look).frame(width: frames.content.width, height: frames.content.height))
         sky.scale = frames.scale
         guard let background = sky.cgImage else { throw Failure.noSky }
         guard let context = context(canvas.size) else { throw Failure.noCanvas }
         context.draw(background, in: canvas)
         context.draw(graph, in: frames.pixels(frames.graph))
-        drawGrain(in: context, scale: frames.scale)
+        drawGrain(in: context, scale: frames.scale, opacity: look.grain)
         if let overlay {
             context.setBlendMode(.normal)
             context.setAlpha(1)
@@ -60,10 +61,10 @@ import SwiftUI
     }
 
     /// GrainView tiles the texture at one pixel per point, in overlay mode.
-    private static func drawGrain(in context: CGContext, scale: CGFloat) {
+    private static func drawGrain(in context: CGContext, scale: CGFloat, opacity: Double) {
         let tile = CGFloat(SkyMetrics.grainTile) * scale
         context.setBlendMode(.overlay)
-        context.setAlpha(SkyMetrics.grainOpacity)
+        context.setAlpha(opacity)
         context.draw(Grain.tile, in: CGRect(x: 0, y: 0, width: tile, height: tile), byTiling: true)
     }
 }

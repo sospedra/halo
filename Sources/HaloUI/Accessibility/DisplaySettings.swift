@@ -60,7 +60,7 @@ extension GraphOptions {
         if case .text(let value)? = settings[AppearanceSettings.secondLine] { next.secondLine = AppearanceSettings.lines[value] ?? secondLine }
         if case .bool(let on)? = settings[AppearanceSettings.symbols] { next.stateSymbols = on }
         if case .number(let size)? = settings[AppearanceSettings.textSize] { next.textSize = Self.textSize(size) }
-        return next
+        return next.reading(settings)
     }
 
     /// The nearest of the three text sizes.
@@ -72,5 +72,5 @@ extension GraphOptions {
     public var showsSymbols: Bool { stateSymbols || differentiateWithoutColor }
 
     /// The sky draws flat in sky.base, with no color fields.
-    public var flatSky: Bool { reduceTransparency || increaseContrast }
+    public var flatSky: Bool { reduceTransparency || increaseContrast || plainSky }
 }

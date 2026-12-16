@@ -21,6 +21,8 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
     @ObservationIgnored public var send: @MainActor (Intent) -> Void
     /// The buttons the app runs itself, such as Open the data folder.
     @ObservationIgnored public var perform: @MainActor (SettingButton) -> Void = { _ in }
+    /// The moment a button is pressed. Tests pass a fixed one.
+    @ObservationIgnored public var clock: @MainActor () -> Date = { Date() }
 
     public init(send: @escaping @MainActor (Intent) -> Void = { _ in }) {
         self.send = send
@@ -74,7 +76,7 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
     }
 
     public func press(_ button: SettingButton) {
-        guard let intent = button.intent else { return perform(button) }
+        guard let intent = button.intent(at: clock()) else { return perform(button) }
         send(intent)
     }
 

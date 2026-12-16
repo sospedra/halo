@@ -30,9 +30,9 @@ enum Captions {
         let mono = TextStyle.mono(TypeScale.caption, .regular).scaled(context.options.textSize)
         var lines: [CaptionLine] = []
         if attended || context.zoom >= Metrics.captionZoom {
-            lines.append(CaptionLine([stateRun(node, look, context.now)], style))
+            lines.append(CaptionLine([firstRun(node, look, context)], style))
         }
-        if showsSecondLine(node.id, context), let text = readings(node, look) {
+        if showsSecondLine(node.id, context), let text = readings(node, look, context) {
             lines.append(CaptionLine([TextRun(text, Tokens.Text.secondary)], mono))
         }
         if showsBranch(node, context), var line = branch(node.facts) {
@@ -54,6 +54,13 @@ enum Captions {
     static func showsBranch(_ node: Node, _ context: DrawingContext) -> Bool {
         guard !context.labelledBranches.contains(node.project) else { return false }
         return context.attends(node.id) || context.zoom >= Metrics.detailZoom
+    }
+
+    /// Line 1. With the countdown off, a sleeping session reads its time asleep.
+    static func firstRun(_ node: Node, _ look: NodeLook, _ context: DrawingContext) -> TextRun {
+        let plainSleep = look == .sleeping && !context.options.countdown && !node.flags.contains(.error)
+        guard plainSleep else { return stateRun(node, look, context.now) }
+        return TextRun(timed(label(node, look), node, context.now), Tokens.Text.primary)
     }
 
     /// The state label with the time in state, in the tone of the state.
@@ -115,14 +122,16 @@ enum Captions {
     }
 
     /// Tasks, lines and cost. A part with no reading is left out, with its separator.
-    static func readings(_ node: Node, _ look: NodeLook) -> String? {
+    static func readings(_ node: Node, _ look: NodeLook, _ context: DrawingContext) -> String? {
         var parts: [String] = []
         if look == .sleeping, let every = node.facts.wake?.every { parts.append("Every " + duration(every)) }
         if let tasks = node.facts.tasks, tasks.total > 0 {
             parts.append(tasks.done >= tasks.total ? "Done" : "\(tasks.done)/\(tasks.total)")
         }
         if let lines = node.facts.lines { parts.append("+\(lines.added) \(minus)\(lines.removed)") }
-        if let cost = node.facts.cost { parts.append((node.facts.costIsEstimate ? "≈" : "") + money(cost)) }
+        if context.options.showCost, let cost = cost(of: node, context) {
+            parts.append((node.facts.costIsEstimate ? "≈" : "") + money(cost, context.options.currency))
+        }
         return parts.isEmpty ? nil : parts.joined(separator: separator)
     }
 
@@ -146,8 +155,30 @@ enum Captions {
         }
     }
 
-    static func money(_ cost: Decimal) -> String {
-        "$" + String(format: "%.2f", NSDecimalNumber(decimal: cost).doubleValue)
+    static func money(_ cost: Decimal, _ symbol: String = "$") -> String {
+        symbol + String(format: "%.2f", NSDecimalNumber(decimal: cost).doubleValue)
+    }
+
+    /// The cost of Cost for: today's share, the session's own, or with every session it came from.
+    static func cost(of node: Node, _ context: DrawingContext) -> Decimal? {
+        guard let spent = node.facts.cost else { return nil }
+        switch context.options.costFor {
+        case .session: return spent
+        case .today: return max(0, spent - (context.costBaseline[node.id] ?? 0))
+        case .all: return spent + earlier(node.id, context.world)
+        }
+    }
+
+    /// The cost of the sessions this one came from by resume, fork or clear.
+    static func earlier(_ id: NodeID, _ world: World) -> Decimal {
+        var seen: Set<NodeID> = [id]
+        var next = [id]
+        for _ in 0..<world.nodes.count where !next.isEmpty {
+            let sources = world.edges.values.filter { $0.kind == .becomes && next.contains($0.to) && !seen.contains($0.from) }.map(\.from)
+            seen.formUnion(sources)
+            next = sources
+        }
+        return seen.subtracting([id]).compactMap { world.nodes[$0]?.facts.cost }.reduce(0, +)
     }
 
     /// Relative time: 30s, 4m, 2h, 3d.

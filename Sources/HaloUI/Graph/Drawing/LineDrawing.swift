@@ -30,6 +30,7 @@ public struct LineDrawing: Sendable, Hashable {
     /// The drawing of any edge.
     public static func make(_ edge: Edge, _ look: LineLook, in context: DrawingContext) -> LineDrawing {
         var drawing = base(edge, context)
+        if !context.options.lineWeight, edge.kind != .becomes { drawing.width = LineMetrics.width(volume: 0) }
         if look == .refused || look == .undelivered { drawing.fail() }
         if context.dims(edge) { drawing.opacity *= Metrics.filteredOpacity }
         AccessDrawing.decorate(&drawing, options: context.options)

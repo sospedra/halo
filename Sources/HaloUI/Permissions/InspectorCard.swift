@@ -40,7 +40,7 @@ public struct InspectorCard: View {
             CardButton(title: PermissionKeys.deny.title, command: .deny) {
                 actions.decide(row.id, PermissionClicks.deny(message: message, stop: false))
             }
-            if !row.isRisky {
+            if row.offersAlways {
                 CardButton(title: PermissionKeys.allowAlways.title, command: .allowAlways) {
                     actions.decide(row.id, PermissionClicks.allowAlways)
                 }

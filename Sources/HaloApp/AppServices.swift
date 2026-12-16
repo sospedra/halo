@@ -12,6 +12,7 @@ import Sparkle
 
     private let options: LaunchOptions
     private var updater: SPUStandardUpdaterController?
+    private let channels = UpdateChannels()
     private var badge: Int?
 
     init(options: LaunchOptions) {
@@ -30,7 +31,9 @@ import Sparkle
         mirrorMenuBarIcon(model)
         showBadge(model.facts.waiting)
         guard isInstalled else { return }
-        updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        channels.channels = ShellSettings.updates(model.world.settings).channels
+        updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: channels, userDriverDelegate: nil)
+        followUpdates(model)
         LoginItem.set(model.flag(ShellSettings.openAtLogin))
     }
 
@@ -44,7 +47,15 @@ import Sparkle
         if changed.contains(ShellSettings.dockIcon) { showDockIcon(model.flag(ShellSettings.dockIcon)) }
         if changed.contains(ShellSettings.menuBarIcon) { mirrorMenuBarIcon(model) }
         if changed.contains(ShellSettings.openAtLogin), isInstalled { LoginItem.set(model.flag(ShellSettings.openAtLogin)) }
-        if changed.contains(ShellSettings.checkNow), patch.settings[ShellSettings.checkNow] == .bool(true) { updater?.checkForUpdates(nil) }
+        if changed.contains(ShellSettings.install) || changed.contains(ShellSettings.channel) { followUpdates(model) }
+        if ShellSettings.asked(ShellSettings.checkNow, in: patch) { updater?.checkForUpdates(nil) }
+    }
+
+    /// Updates › Install updates and Channel.
+    private func followUpdates(_ model: ShellModel) {
+        let policy = ShellSettings.updates(model.world.settings)
+        channels.channels = policy.channels
+        updater?.updater.automaticallyDownloadsUpdates = policy.automatic
     }
 
     /// The menu bar item binds to a defaults copy of the setting.
@@ -71,4 +82,17 @@ enum LoginItem {
     static func set(_ on: Bool) {
         LaunchAgent.set(on)
     }
+}
+
+/// Sparkle asks which appcast channels it may offer: "beta" on the beta channel, none on stable.
+final class UpdateChannels: NSObject, SPUUpdaterDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var allowed: Set<String> = []
+
+    var channels: Set<String> {
+        get { lock.withLock { allowed } }
+        set { lock.withLock { allowed = newValue } }
+    }
+
+    func allowedChannels(for updater: SPUUpdater) -> Set<String> { channels }
 }

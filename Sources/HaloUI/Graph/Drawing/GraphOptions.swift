@@ -21,6 +21,22 @@ public struct GraphOptions: Sendable, Equatable {
     public var reduceTransparency = false
     /// Increase Contrast: white text, lines 1.5 times their width, a flat sky in sky.base.
     public var increaseContrast = false
+    /// Background "plain": a flat sky with no color fields.
+    public var plainSky = false
+    /// The Glow slider, 0...1. Its default draws the glow opacities of § Session node.
+    public var glow = GraphSettings.glowDefault
+    /// Line weight shows traffic. Off, every line draws at the width of no traffic.
+    public var lineWeight = true
+    /// Show cost per session, the cost it shows, and its currency symbol.
+    public var showCost = true
+    public var costFor = CostScope.today
+    public var currency = "$"
+    /// Count down on the ring of looping sessions.
+    public var countdown = true
+    /// What Sessions shows on the graph.
+    public var shown = GraphFilter()
+    /// The frame rate and the counts of nodes and draws over the graph.
+    public var performanceOverlay = false
 
     public init() {}
 
@@ -45,6 +61,8 @@ public struct DrawingContext: Sendable {
     public var labelledBranches: Set<ProjectID> = []
     /// Bars of activity per node, 0...1 each, oldest first.
     public var activity: [NodeID: [Double]] = [:]
+    /// The cost of each session at the start of today, for Cost for "today".
+    public var costBaseline: [NodeID: Decimal] = [:]
 
     public init(world: World, now: Date) {
         self.world = world
@@ -52,6 +70,9 @@ public struct DrawingContext: Sendable {
     }
 
     func attends(_ id: NodeID) -> Bool { hovered == id || focused == id }
+
+    /// The Sessions settings keep the node off the graph.
+    func hides(_ node: Node, _ look: NodeLook) -> Bool { options.shown.hides(node, look, now: now) }
 
     /// A node dims while the filter shows another project.
     func dims(_ node: Node) -> Bool {

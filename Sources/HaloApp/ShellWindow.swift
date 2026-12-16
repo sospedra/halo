@@ -12,9 +12,12 @@ struct ShellWindow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
 
+    /// Appearance › Background and Grain. The settings store changes only when a setting does.
+    private var sky: SkyLook { SkyLook(settings: shell.settings.values) }
+
     var body: some View {
         ZStack(alignment: .trailing) {
-            if shell.model.ui.isHistory { GraphView(scene: shell.history.scene) } else { GraphView(scene: shell.scene) }
+            if shell.model.ui.isHistory { GraphView(scene: shell.history.scene, sky: sky) } else { GraphView(scene: shell.scene, sky: sky) }
             ShellChrome(shell: shell)
             if shell.model.ui.isHistory { HistoryChrome(history: shell.history) }
             HistoryInspector(history: shell.history)

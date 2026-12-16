@@ -9,6 +9,8 @@ public actor UserNotifier: Notifier {
     private let center: any NoticeCenter
     private let pressed = Broadcast<NoticeAction>()
     private var setup: Task<Void, Never>?
+    /// Notifications › Sound for Needs you.
+    private var sound = true
 
     public init(center: any NoticeCenter) {
         self.center = center
@@ -30,7 +32,12 @@ public actor UserNotifier: Notifier {
 
     public func post(_ notice: Notice) async {
         await registerCategories()
-        await center.add(Self.request(for: notice))
+        await center.add(Self.request(for: notice, sound: sound))
+    }
+
+    /// The setting "Sound for Needs you". The app sets it at launch and on each change.
+    public func playsSound(_ on: Bool) {
+        sound = on
     }
 
     public func retract(_ id: NoticeID) async {
@@ -72,11 +79,11 @@ public actor UserNotifier: Notifier {
         }
     }
 
-    static func request(for notice: Notice) -> NoticeRequest {
+    static func request(for notice: Notice, sound: Bool = true) -> NoticeRequest {
         var request = NoticeRequest(identifier: notice.id.raw, title: notice.title, body: notice.body)
         request.category = notice.choices.isEmpty ? nil : category(for: notice.choices)
         request.thread = notice.node?.raw
-        request.sound = notice.kind == .needsYou
+        request.sound = sound && notice.kind == .needsYou
         return request
     }
 

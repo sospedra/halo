@@ -53,6 +53,15 @@ final class UserNotifierTests: XCTestCase {
         XCTAssertEqual(action?.choice, .deny)
     }
 
+    func test_R4_soundForNeedsYouFollowsItsSetting() async {
+        let center = FakeNoticeCenter()
+        let notifier = UserNotifier(center: center)
+        await notifier.post(permissionNotice(choices: [.allow, .deny]))
+        await notifier.playsSound(false)
+        await notifier.post(permissionNotice(choices: [.allow, .deny]))
+        XCTAssertEqual(center.requests.map(\.sound), [true, false])
+    }
+
     func test_R4_riskyNoticeOffersShowAndDenyOnly() async throws {
         let center = FakeNoticeCenter()
         let notifier = UserNotifier(center: center)

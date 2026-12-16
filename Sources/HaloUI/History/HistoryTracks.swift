@@ -50,7 +50,8 @@ public struct LaneArc: Sendable, Equatable {
 
 /// One row of the event list.
 public struct HistoryRow: Identifiable, Sendable, Equatable {
-    public enum Kind: Sendable, Equatable { case message, refused, needsYou, failure, file, ran, started }
+    /// `unknown` is an event no chart reads, listed only by Advanced › Debug view of unknown events.
+    public enum Kind: Sendable, Equatable { case message, refused, needsYou, failure, file, ran, started, unknown }
     public enum Tone: Sendable, Equatable { case finish(Finish?), needsYou, error, paper }
 
     public let id: EventID

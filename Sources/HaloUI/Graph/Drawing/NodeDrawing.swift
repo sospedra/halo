@@ -99,7 +99,8 @@ extension NodeDrawing {
         case .connection: drawing = ShapeDrawing.connection(node, look, context)
         case .artifact: drawing = ShapeDrawing.artifact(node, look, context)
         }
-        if look == .gone { drawing.bodyOpacity = ShapeMetrics.goneOpacity }
+        if look == .gone || context.hides(node, look) { drawing.bodyOpacity = ShapeMetrics.goneOpacity }
+        drawing.glow = min(1, drawing.glow * context.options.glowGain)
         AccessDrawing.decorate(&drawing, .init(look: look, focused: context.focused == node.id), options: context.options)
         return drawing
     }

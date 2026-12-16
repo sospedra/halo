@@ -82,16 +82,23 @@ public enum SettingButton: String, Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The intent the button sends. Nil for a button the app runs itself.
-    public var intent: Intent? {
+    /// The setting the button writes. Nil for a button the app runs itself.
+    public var key: String? {
         switch self {
-        case .checkNow: .set(Setting(key: "updates.checkNow", value: .bool(true)))
-        case .eraseHistory: .set(Setting(key: "privacy.eraseHistory", value: .bool(true)))
-        case .exportDiagnostics: .set(Setting(key: "privacy.exportDiagnostics", value: .bool(true)))
-        case .newToken: .set(Setting(key: "advanced.newToken", value: .bool(true)))
-        case .removeHooks: .set(Setting(key: Setup.key(ProviderID("claude-code"), "hooks"), value: .bool(false)))
-        case .runSetup, .openDataFolder: nil
+        case .checkNow: "updates.checkNow"
+        case .eraseHistory: "privacy.eraseHistory"
+        case .newToken: "advanced.newToken"
+        case .removeHooks: Setup.key(ProviderID("claude-code"), "hooks")
+        case .runSetup, .openDataFolder, .exportDiagnostics: nil
         }
+    }
+
+    /// The intent the button sends at a moment. An act carries the moment, so each press reaches the core
+    /// as a new value, as `halo update` does. Remove hooks turns the hooks step off.
+    public func intent(at moment: Date) -> Intent? {
+        guard let key else { return nil }
+        let value: SettingValue = self == .removeHooks ? .bool(false) : .number(moment.timeIntervalSince1970)
+        return .set(Setting(key: key, value: value))
     }
 
     /// A button that loses data asks first.

@@ -163,6 +163,8 @@ extension Shell {
             handle(.onboarding(1))
         case .openDataFolder:
             NSWorkspace.shared.open(core.place.folder)
+        case .exportDiagnostics:
+            exportDiagnostics()
         default:
             break
         }

@@ -35,6 +35,8 @@ public struct HistoryTape: Sendable {
         public var events: [Event] = []
         public var looks: any LookSource = ChartLooks()
         public var calendar = Calendar.current
+        /// Advanced › Debug view of unknown events: the event list shows the events no chart reads.
+        public var showsUnknown = false
 
         public init(range: HistoryRange, interval: DateInterval, start: World) {
             self.range = range
@@ -42,6 +44,9 @@ public struct HistoryTape: Sendable {
             self.start = start
         }
     }
+
+    /// The setting of the debug view of unknown events.
+    public static let debugKey = "advanced.debugUnknown"
 
     /// A long range checks this often whether its read was cancelled.
     static let checkEvery = 1_024
@@ -108,6 +113,7 @@ public struct HistoryTape: Sendable {
         case .failure, .refused: .error
         case .file: .paper
         case .message, .ran, .started: .finish(finish)
+        case .unknown: .finish(nil)
         }
     }
 

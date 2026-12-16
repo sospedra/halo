@@ -6,14 +6,18 @@ import SwiftUI
 /// with fields, lines, nodes and labels, then the grain. Cards and tooltips go over it, anchored to node positions.
 public struct GraphView: View {
     private let scene: GraphScene
+    private let sky: SkyLook
 
-    public init(scene: GraphScene) { self.scene = scene }
+    public init(scene: GraphScene, sky: SkyLook = SkyLook()) {
+        self.scene = scene
+        self.sky = sky
+    }
 
     public var body: some View {
         ZStack {
-            SkyView()
+            SkyView(look: sky)
             GraphSurface(scene: scene)
-            GrainView()
+            GrainView(look: sky)
         }
     }
 }
@@ -53,6 +57,7 @@ public final class GraphSKView: SKView {
         scene.gate.onChange = { [weak self] open in self?.isPaused = !open }
         scene.scaleMode = .resizeFill
         presentScene(scene)
+        scene.showOverlay()
         isPaused = !scene.gate.isOpen
     }
 

@@ -29,6 +29,7 @@ import Observation
     let requestPanel: RequestPanel
     var globalKeys: GlobalKeys?
     let history: HistoryController
+    let costDay: CostDay
     /// Opens the window from outside a view, such as a notification or the menu bar. The views set it.
     var openWindow: () -> Void = {}
     /// Opens the Settings window. The views set it.
@@ -52,6 +53,7 @@ import Observation
         router = KeyRouter(model: model, inspector: inspector, board: board)
         requestPanel = RequestPanel(board: menuBoard)
         history = HistoryController(hub: core.hub, model: model, options: .app(options, model: model))
+        costDay = CostDay(hub: core.hub)
         history.chart = { [weak self] event in self?.handle(event) }
         scene.onSelect = { [weak self] node in self?.handle(.click(node)) }
         scene.onReference = { [weak self] node in self?.inspector.reference(node) }
@@ -69,10 +71,12 @@ import Observation
         try await core.start()
         await feed.load()
         settings.show(model.world)
+        costDay.follow(scene)
         globalKeys?.start(settings.keyMap)
         followKeys()
         reconcile(from: UIMachine())
         openOnboarding()
+        applySettingsAtLaunch()
         services.start(model: model, hub: core.hub)
         let hub = core.hub
         let board = board
@@ -204,9 +208,11 @@ import Observation
     private func react(to patch: WorldPatch) {
         settings.apply(patch, to: model.world)
         services.react(to: patch, model: model, hub: core.hub)
+        applySettings(patch)
         history.react(to: patch)
         onboarding.observe(patch)
         camera.react(to: patch, ui: model.ui, inset: inspectorInset, newest: newestActive())
+        costDay.follow(scene)
     }
 
     /// A button pressed on a notification: Allow and Deny answer, a click shows the node.

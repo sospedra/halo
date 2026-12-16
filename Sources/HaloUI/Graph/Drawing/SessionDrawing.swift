@@ -10,7 +10,7 @@ enum SessionDrawing {
         drawing.teammate = node.kind == .teammate
         drawing.context = node.facts.context
         drawing.bars = context.activity[node.id] ?? []
-        drawing.wait = wait(node, look, context.now)
+        drawing.wait = context.options.countdown ? wait(node, look, context.now) : still(look)
         let style = dotStyle(node, look)
         drawing.dot = style
         drawing.glow = style?.glowOpacity ?? 0
@@ -46,6 +46,9 @@ enum SessionDrawing {
         default: return .idle
         }
     }
+
+    /// With the countdown off, a sleeping session keeps a full row of dots.
+    static func still(_ look: NodeLook) -> Double? { look == .sleeping ? 1 : nil }
 
     /// The share of the wait left before the next run: 1 when it just slept, 0 when it runs.
     static func wait(_ node: Node, _ look: NodeLook, _ now: Date) -> Double? {

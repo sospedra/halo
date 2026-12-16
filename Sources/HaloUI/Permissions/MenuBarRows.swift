@@ -56,7 +56,7 @@ public struct MenuBarRequestRow: View {
     private var answers: some View {
         HStack(spacing: Metrics.Card.buttonSpacing) {
             CardButton(title: PermissionKeys.deny.title) { actions.decide(row.id, PermissionClicks.deny) }
-            if !row.isRisky {
+            if row.offersAlways {
                 CardButton(title: PermissionKeys.allowAlways.title) { actions.decide(row.id, PermissionClicks.allowAlways) }
             }
             CardButton(title: PermissionKeys.allow.title, primary: true) { actions.decide(row.id, PermissionClicks.allow) }

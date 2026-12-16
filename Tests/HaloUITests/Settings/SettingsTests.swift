@@ -164,11 +164,15 @@ import XCTest
         var asked: [SettingButton] = []
         store.send = { sent.append($0) }
         store.perform = { asked.append($0) }
+        store.clock = { Date(timeIntervalSince1970: 1_000) }
         for button in SettingButton.allCases { store.press(button) }
-        XCTAssertEqual(asked, [.runSetup, .openDataFolder])
-        XCTAssertTrue(sent.contains(.set(Setting(key: "updates.checkNow", value: .bool(true)))))
+        XCTAssertEqual(asked, [.exportDiagnostics, .runSetup, .openDataFolder])
+        XCTAssertTrue(sent.contains(.set(Setting(key: "updates.checkNow", value: .number(1_000)))))
         XCTAssertTrue(sent.contains(.set(Setting(key: "setup.claude-code/hooks", value: .bool(false)))))
-        XCTAssertEqual(sent.count, 5)
+        XCTAssertEqual(sent.count, 4)
+        store.clock = { Date(timeIntervalSince1970: 2_000) }
+        store.press(.checkNow)
+        XCTAssertEqual(sent.last, .set(Setting(key: "updates.checkNow", value: .number(2_000))), "each press is a new value")
     }
 }
 

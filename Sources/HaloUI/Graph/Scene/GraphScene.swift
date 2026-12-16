@@ -7,7 +7,15 @@ import SpriteKit
     public let gate = FrameGate()
     public let layout: ForceLayout
     public var looks: any LookSource
-    public var options: GraphOptions { didSet { if options != oldValue { redraw(changed: true) } } }
+    public var options: GraphOptions {
+        didSet {
+            guard options != oldValue else { return }
+            showOverlay()
+            redraw(changed: true)
+        }
+    }
+    /// The cost of each session at the start of today, for Cost for "today". The window loads it once a day.
+    public var costBaseline: [NodeID: Decimal] = [:] { didSet { if costBaseline != oldValue { redraw(changed: true) } } }
     /// The wall clock. Captions count time from it between events. Tests pass a fixed one.
     public var wallClock: () -> Date = { Date() }
     public internal(set) var world = World(at: .distantPast)
@@ -122,6 +130,7 @@ import SpriteKit
         context.hovered = hovered
         context.focused = focused
         context.filter = projectFilter
+        context.costBaseline = costBaseline
         context.labelledBranches = Set(projectLabels().filter { $0.lines.count > 1 }.map(\.project))
         activity.prune(before: context.now)
         for node in world.nodes.values where node.kind == .session || node.kind == .teammate {
@@ -150,6 +159,14 @@ import SpriteKit
         syncDimming(context)
         syncLayout()
         if changed || nodesChanged { open() }
+    }
+
+    /// Advanced › Performance overlay: the frame rate and the counts of nodes and draws.
+    func showOverlay() {
+        guard let view else { return }
+        view.showsFPS = options.performanceOverlay
+        view.showsNodeCount = options.performanceOverlay
+        view.showsDrawCount = options.performanceOverlay
     }
 
     func open() {

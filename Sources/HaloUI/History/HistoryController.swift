@@ -364,6 +364,7 @@ public final class HistoryController {
         input.events = events
         input.looks = model.looks
         input.calendar = options.calendar
+        input.showsUnknown = model.world.settings[HistoryTape.debugKey] == .bool(true)
         let work = Task.detached(priority: .userInitiated) { HistoryTape.make(input) }
         let tape = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled else { return }

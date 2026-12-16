@@ -45,6 +45,7 @@ struct TapeRecorder {
     private var projects: [NodeID: ProjectID] = [:]
     private var owners: [NodeID: NodeID] = [:]
     private var calls: [ToolCallID: ToolCall] = [:]
+    private let showsUnknown: Bool
     /// The sessions, subagents and teammates the pass knows. Only their events run through the reducer.
     private var agents: Set<NodeID> = []
 
@@ -52,6 +53,7 @@ struct TapeRecorder {
         world = input.start.agentsOnly
         looks = input.looks
         clock = HistoryClock(calendar: input.calendar)
+        showsUnknown = input.showsUnknown
         usage = UsageRecorder(calendar: input.calendar, start: input.start, at: input.interval.start)
         for node in input.start.nodes.values.sorted(by: { $0.since < $1.since }) { see(node, at: input.interval.start) }
     }
@@ -154,8 +156,17 @@ struct TapeRecorder {
         case .exited(let status) where status != 0: noteExit(event, status)
         case .slept(let wake): noteRan(event, wake)
         case .appeared(let seed) where Self.isLane(seed.kind): noteStarted(event, seed)
+        case .unknown(let name, let payload) where showsUnknown: noteUnknown(event, name, bytes: payload.count)
         default: break
         }
+    }
+
+    /// An event of a newer provider that no chart reads: its name, its provider and the size of its payload.
+    private mutating func noteUnknown(_ event: Event, _ name: String, bytes: Int) {
+        var row = RowNote(event, .unknown, lane: lane(of: event.subject) ?? event.subject)
+        row.title = [.text("Unknown event · \(name)")]
+        row.detail = [.text("\(event.provider.raw) · \(bytes) bytes")]
+        notes.append(row)
     }
 
     private mutating func noteMessage(_ event: Event, _ message: MessageEnd) {

@@ -12,6 +12,8 @@ public struct AskRow: Identifiable, Sendable, Equatable {
     public let rule: String?         // the risk rule that matched, for the Risky tag
     public let since: Date
     public var hint: String?         // a passing hint from chart 2, such as: this command needs a click
+    /// Permissions › Offer Always allow. Chart 2 allows once while it is off.
+    public var alwaysOffered = true
 
     public init(
         id: PermissionID, node: NodeID, name: String, finish: Finish?, call: ToolCall, folder: String?,
@@ -30,6 +32,9 @@ public struct AskRow: Identifiable, Sendable, Equatable {
 
     /// A risky request shows the Risky tag, offers no Always allow, and takes no ⌘↩.
     public var isRisky: Bool { rule != nil }
+
+    /// The card shows Always allow: the request is not risky and the setting offers it.
+    public var offersAlways: Bool { !isRisky && alwaysOffered }
 }
 
 /// A question or a plan approval. The agent asks it in its terminal, so its card has one button: Focus terminal.
@@ -83,12 +88,16 @@ public enum Asks {
 
     static func row(_ permission: Permission, _ world: World, hint: String?) -> AskRow {
         let node = world.nodes[permission.node]
-        return AskRow(
+        var row = AskRow(
             id: permission.id, node: permission.node, name: node?.name ?? "", finish: finish(of: node, world),
             call: permission.call, folder: node?.facts.folder ?? node?.project.raw, rule: rule(permission.risk),
             since: permission.since, hint: hint
         )
+        row.alwaysOffered = world.settings[offerAlways] != .bool(false)
+        return row
     }
+
+    static let offerAlways = "permissions.offerAlways"
 
     static func wait(_ node: Node, _ world: World) -> WaitRow {
         WaitRow(node: node.id, name: node.name, finish: finish(of: node, world), call: node.facts.tool,
