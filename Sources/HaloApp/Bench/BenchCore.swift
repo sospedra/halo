@@ -70,7 +70,7 @@ struct BenchHome {
     }
 
     /// The M0 transcripts as `copies` sessions each, cut to the first `fraction` of their lines.
-    /// Returns the files and their remaining lines, for a test that appends them later.
+    /// Returns the files and their remaining lines, for a probe that appends them later.
     func layTranscripts(from fixtures: URL, copies: Int, fraction: Double) throws -> [(URL, Data)] {
         let names = ["subagents.jsonl", "peer-message.jsonl", "fork-ai-title.jsonl"]
         var rest: [(URL, Data)] = []
