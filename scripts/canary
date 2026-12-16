@@ -1,0 +1,271 @@
+#!/bin/bash
+# The nightly canary (§ Testing and acceptance): did Claude Code change under Halo?
+# It runs a short scripted session on the installed Claude Code, in a temporary project whose own
+# .claude/settings.json holds Halo's hooks, pointed at a small recorder. Two print-mode sessions run:
+# the sender sends one SendMessage to the receiver and runs one Bash call that needs a permission,
+# which the recorder allows as Halo's Allow button does. Then the canary delivers one message to the
+# receiver's inbox the way Inbox.swift does. It compares the shape of every recorded payload with
+# Fixtures/0b, reports every difference, and prints CANARY_OK as its last line only when nothing
+# breaks Halo's mapping.
+#
+# Usage: scripts/canary [--local] [--keep]
+#   --local  run on this Mac. Without it the canary runs only in CI (CI=true).
+#   --keep   keep the work folder and the sessions' transcripts, and print where they are.
+#
+# Safety: the sessions read only project and local settings (--setting-sources project,local) and no
+# MCP server (--strict-mcp-config with an empty config). The canary checks that ~/.claude/settings.json
+# keeps its SHA-256, touches only the processes it starts, and connects only to the inbox socket that
+# its own receiver's SessionStart hook reported. The recording stays in a temporary folder.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+MODEL="${CANARY_MODEL:-haiku}"
+SETTINGS="$HOME/.claude/settings.json"
+TURN_SECONDS=150
+
+local_run=0
+keep=0
+work=""
+tool=""
+recorder_pid=""
+receiver_pid=""
+sender_pid=""
+failures=()
+
+log() { echo "canary: $*"; }
+
+usage() {
+  echo "usage: scripts/canary [--local] [--keep]"
+  exit 2
+}
+
+parse() {
+  local argument
+  for argument in "$@"; do
+    case "$argument" in
+      --local) local_run=1 ;;
+      --keep) keep=1 ;;
+      *) usage ;;
+    esac
+  done
+  if [ "$local_run" -eq 0 ] && [ "${CI:-}" != "true" ]; then
+    log "this run starts two Claude Code sessions. Pass --local to run it on this Mac."
+    exit 2
+  fi
+}
+
+# Stops the run at once. The verdict line is the last line.
+abort() {
+  log "$*"
+  echo "CANARY_FAIL: $*"
+  exit 1
+}
+
+settings_hash() {
+  if [ -f "$SETTINGS" ]; then shasum -a 256 "$SETTINGS" | cut -d ' ' -f 1; else echo "absent"; fi
+}
+
+preflight() {
+  command -v claude >/dev/null || abort "no claude command on PATH"
+  command -v swiftc >/dev/null || abort "no swiftc on PATH"
+  command -v curl >/dev/null || abort "no curl on PATH: Halo's SessionStart hook needs it"
+  log "Claude Code $(claude --version 2>/dev/null | head -1)"
+  log "model $MODEL"
+}
+
+make_work() {
+  local base="${TMPDIR:-/tmp}"
+  work="$(mktemp -d "${base%/}/halo-canary.XXXXXX")"
+  work="$(cd "$work" && pwd -P)"
+}
+
+# Builds the canary tool from the canary sources of the ProviderTests target.
+build_tool() {
+  local sources=()
+  local file
+  for file in "$ROOT"/Tests/ProviderTests/Canary/*.swift; do
+    case "$file" in *Tests.swift) ;; *) sources+=("$file") ;; esac
+  done
+  printf 'import Foundation\nexit(CanaryTool.main(Array(CommandLine.arguments.dropFirst())))\n' >"$work/main.swift"
+  tool="$work/canary-tool"
+  swiftc -swift-version 6 -O -o "$tool" "${sources[@]}" "$work/main.swift" >"$work/build.log" 2>&1 \
+    || { cat "$work/build.log"; abort "the canary tool does not build"; }
+}
+
+start_recorder() {
+  local tries=0
+  "$tool" record --work "$work" >"$work/recorder.log" 2>&1 &
+  recorder_pid=$!
+  disown "$recorder_pid"
+  while [ ! -s "$work/port" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -le 50 ] || abort "the recorder did not start"
+    sleep 0.1
+  done
+}
+
+# Two projects, each with Halo's hooks in its own .claude/settings.json.
+make_projects() {
+  local token name
+  token="$(uuidgen | tr -d '-' | tr '[:upper:]' '[:lower:]')"
+  for name in receiver sender; do
+    mkdir -p "$work/$name/.claude"
+    "$tool" settings --port "$(cat "$work/port")" --token "$token" >"$work/$name/.claude/settings.json"
+  done
+  echo '{"mcpServers":{}}' >"$work/empty-mcp.json"
+}
+
+# The session flags of M0: project and local settings only, no MCP server, the cheapest model.
+# They come first: after the "--" of a prompt, claude reads every word as the prompt.
+claude_in() {
+  local folder="$1"
+  shift
+  cd "$work/$folder"
+  export ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_SKIP_PLUGIN_MCP_SERVERS=1
+  export CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
+  exec claude --model "$MODEL" --setting-sources project,local --strict-mcp-config --mcp-config "$work/empty-mcp.json" "$@"
+}
+
+# The receiver stays alive on an open stream-json input, idle between turns, with its inbox socket.
+start_receiver() {
+  mkfifo "$work/receiver.in"
+  (claude_in receiver -p --input-format stream-json --output-format stream-json --verbose --name "$receiver" \
+    <"$work/receiver.in" >"$work/receiver.out" 2>"$work/receiver.err") &
+  receiver_pid=$!
+  exec 7>"$work/receiver.in"
+  printf '%s\n' '{"type":"user","message":{"role":"user","content":"Reply with the word ready."}}' >&7
+  log "receiver $receiver started as PID $receiver_pid"
+}
+
+run_sender() {
+  local prompt="Do these two steps in order. 1. Use the SendMessage tool to send the message 'canary ping, no reply needed' to the session named $receiver, with the summary 'canary ping'. 2. Run the Bash command: touch canary-probe.txt. Then reply with the word done."
+  (claude_in sender -p --name "$sender" -- "$prompt" >"$work/sender.out" 2>"$work/sender.err") &
+  sender_pid=$!
+  log "sender $sender started as PID $sender_pid"
+  finish "$sender_pid" "$TURN_SECONDS" || failures+=("the sender did not finish in ${TURN_SECONDS} s")
+  sender_pid=""
+}
+
+# Waits until a process this run started exits. Returns 1 when it outlives the seconds given.
+finish() {
+  local pid="$1" seconds="$2" waited=0
+  while kill -0 "$pid" 2>/dev/null; do
+    [ "$waited" -lt $((seconds * 10)) ] || return 1
+    waited=$((waited + 1))
+    sleep 0.1
+  done
+  wait "$pid" 2>/dev/null || true
+}
+
+# Waits until the session of a PID this run started has sent an event the given number of times.
+await() {
+  local pid="$1" event="$2" count="$3"
+  "$tool" wait --work "$work" --pid "$pid" --event "$event" --count "$count" --seconds "$TURN_SECONDS" \
+    || { failures+=("$event #$count of PID $pid never arrived"); return 1; }
+}
+
+deliver() {
+  "$tool" deliver --work "$work" --pid "$receiver_pid" \
+    --text "Message from the Halo canary: reply with the word received." || return 1
+}
+
+# Fact 9: one SIGINT ends a session with SessionEnd. The canary signals only its own receiver.
+end_receiver() {
+  exec 7>&-
+  kill -INT "$receiver_pid" 2>/dev/null || true
+  finish "$receiver_pid" 20 || failures+=("the receiver did not end after SIGINT")
+  await "$receiver_pid" SessionEnd 1 || true
+  receiver_pid=""
+}
+
+run_session() {
+  start_receiver
+  await "$receiver_pid" Stop 1 || return 0
+  run_sender
+  # The peer message starts the receiver's second turn.
+  await "$receiver_pid" Stop 2 || return 0
+  if deliver; then await "$receiver_pid" Stop 3 || true; fi
+  return 0
+}
+
+report() {
+  local status=0
+  "$tool" report --work "$work" --fixtures "$ROOT/Fixtures/0b" --sender "$sender" --receiver "$receiver" \
+    | tee "$work/report.txt" || status=1
+  annotate
+  [ "$status" -eq 0 ] || failures+=("a difference breaks Halo's mapping")
+}
+
+# In GitHub Actions: an annotation per breaking difference, and the report in the job summary.
+annotate() {
+  [ "${GITHUB_ACTIONS:-}" = "true" ] || return 0
+  grep 'BREAKS' "$work/report.txt" | sed 's/^canary: BREAKS */::error title=canary::/' || true
+  [ -n "${GITHUB_STEP_SUMMARY:-}" ] || return 0
+  { echo '### Halo canary'; echo '```'; cat "$work/report.txt"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+}
+
+# Removes the transcript folders of the run's own sessions, named after its temporary projects.
+remove_transcripts() {
+  local folder
+  [ -n "$tool" ] && [ -f "$work/hooks.jsonl" ] || return 0
+  "$tool" transcripts --work "$work" | while IFS= read -r folder; do
+    case "$folder" in
+      "$HOME/.claude/projects/"*halo-canary*) rm -rf "$folder" ;;
+    esac
+  done
+}
+
+stop_process() {
+  local pid="$1"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 0
+  kill -INT "$pid" 2>/dev/null || true
+  finish "$pid" 5 || kill -KILL "$pid" 2>/dev/null || true
+}
+
+cleanup() {
+  stop_process "$sender_pid"
+  stop_process "$receiver_pid"
+  [ -z "$recorder_pid" ] || kill "$recorder_pid" 2>/dev/null || true
+  [ -n "$work" ] || return 0
+  if [ "$keep" -eq 1 ]; then
+    log "kept the work folder $work"
+    return 0
+  fi
+  remove_transcripts
+  rm -rf "$work"
+}
+
+main() {
+  parse "$@"
+  local before after suffix
+  before="$(settings_hash)"
+  preflight
+  make_work
+  trap cleanup EXIT
+  suffix="$(basename "$work" | cut -d . -f 2 | tr '[:upper:]' '[:lower:]')"
+  receiver="canary-r-$suffix"
+  sender="canary-s-$suffix"
+  build_tool
+  start_recorder
+  make_projects
+  run_session
+  end_receiver
+  kill "$recorder_pid" 2>/dev/null || true
+  recorder_pid=""
+  report
+  after="$(settings_hash)"
+  [ "$before" = "$after" ] || failures+=("the user settings file changed during the run")
+  log "user settings SHA-256 $after"
+  if [ "${#failures[@]}" -gt 0 ]; then
+    printf 'canary: %s\n' "${failures[@]}"
+    cleanup
+    trap - EXIT
+    echo "CANARY_FAIL: ${failures[0]}"
+    exit 1
+  fi
+  cleanup
+  trap - EXIT
+  echo "CANARY_OK"
+}
+
+main "$@"
