@@ -1,15 +1,20 @@
 import Foundation
 import HaloKit
 
-/// Feeds a graph scene from a hub. It subscribes before it reads the World, so no patch falls between the two.
-/// A patch the World already holds applies again. Patches set whole values, so the copy ends the same.
+/// Feeds the graph scene and the shell model from a hub. It subscribes before it reads the World,
+/// so no patch falls between the two. A patch the World already holds applies again.
+/// Patches set whole values, so the copies end the same.
 @MainActor public final class HubFeed {
     public let scene: GraphScene
+    public let model: ShellModel
+    /// Runs after each patch reached the scene and the model, for what the window does in answer.
+    public var onPatch: (WorldPatch) -> Void = { _ in }
     private let hub: any Hub
     private let patches: AsyncStream<WorldPatch>
 
-    public init(scene: GraphScene, hub: any Hub) {
+    public init(scene: GraphScene, model: ShellModel, hub: any Hub) {
         self.scene = scene
+        self.model = model
         self.hub = hub
         patches = hub.patches()
     }
@@ -20,10 +25,15 @@ import HaloKit
         let recent = DateInterval(start: world.at.addingTimeInterval(-ActivityMeter.window), end: world.at)
         scene.record((try? await hub.events(in: recent, about: nil)) ?? [])
         scene.show(world)
+        model.show(world)
     }
 
     /// Applies every patch until the hub's stream ends.
     public func follow() async {
-        for await patch in patches { scene.apply(patch) }
+        for await patch in patches {
+            scene.apply(patch)
+            model.apply(patch)
+            onPatch(patch)
+        }
     }
 }
