@@ -121,7 +121,7 @@ enum Uninstall {
     static func removeLink(_ env: Environment) {
         let link = env.paths.link
         guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: link.path) else { return }
-        guard target.contains("Halo.app/") else {
+        guard Link.isHalo(target) else {
             env.console.out("Left \(env.paths.display(link)) in place: it points to \(target), not into Halo.app.")
             return
         }

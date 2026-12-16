@@ -30,6 +30,11 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN/HaloApp" "$APP/Contents/MacOS/Halo"
 
+# The halo command. The status line step and the ~/.local/bin link run it from here, with no PATH.
+swift build -c "$CONFIG" --product halo
+mkdir -p "$APP/Contents/Helpers"
+cp "$BIN/halo" "$APP/Contents/Helpers/halo"
+
 # Frameworks the binary links, such as Sparkle, and the resource bundles of the packages.
 for framework in "$BIN"/*.framework; do
   [ -e "$framework" ] && ditto "$framework" "$APP/Contents/Frameworks/$(basename "$framework")"

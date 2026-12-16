@@ -171,6 +171,8 @@ final class Rig {
     let sandbox: Sandbox
     let captured = Captured()
     let fake = FakeSystem()
+    /// The halo command that `halo link` links to. Nil: the command does not know where it runs from.
+    var helper: URL?
     private var socket: HubSocket?
 
     init() throws {
@@ -180,7 +182,9 @@ final class Rig {
     deinit { socket?.stop() }
 
     var env: Environment {
-        Environment(paths: sandbox.paths, system: fake.system, console: captured.console)
+        var paths = sandbox.paths
+        paths.helper = helper
+        return Environment(paths: paths, system: fake.system, console: captured.console)
     }
 
     /// Serves a test hub on the sandbox's hub.sock, the way the app serves its own.

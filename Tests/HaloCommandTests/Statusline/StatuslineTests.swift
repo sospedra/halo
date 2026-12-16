@@ -89,17 +89,67 @@ final class StatuslineTests: XCTestCase {
     func test_C8_statuslineCommandReadsHalosConfigFromHome() throws {
         let core = try FakeCore()
         let saved = savedCommand()
-        let config: [String: Any] = ["port": Int(core.port), "token": "fr0m-config", "statusLine": ["type": "command", "command": saved.command]]
-        let file = TapConfig.file(["HOME": folder.path])
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONSerialization.data(withJSONObject: config).write(to: file)
+        try writeConfig(["port": Int(core.port), "token": "fr0m-config", "statusLine": ["type": "command", "command": saved.command]],
+                        in: folder.appending(path: "Library/Application Support/Halo"))
         let input = try Data(contentsOf: Self.payload)
 
+        let result = try runHalo(["statusline"], input: input)
+
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(result.output, saved.prints)
+        XCTAssertTrue(core.waitForRequest())
+        XCTAssertEqual(core.requests.first?.line, "POST /t/fr0m-config HTTP/1.1")
+        XCTAssertEqual(core.requests.first?.body, input)
+    }
+
+    /// Gap 2 of WP-3J: `--dev` reads the dev build's data folder, Halo-dev, with its own port and token,
+    /// beside an installed Halo whose config names another core.
+    func test_devFlagReadsTheDevDataFolder() throws {
+        let dev = try FakeCore()
+        let installed = try FakeCore()
+        let saved = savedCommand()
+        let support = folder.appending(path: "Library/Application Support")
+        try writeConfig(["port": Int(installed.port), "token": "inst4lled"], in: support.appending(path: "Halo"))
+        try writeConfig(["port": Int(dev.port), "token": "d3v", "statusLine": ["type": "command", "command": saved.command]],
+                        in: support.appending(path: "Halo-dev"))
+        let input = try Data(contentsOf: Self.payload)
+
+        let result = try runHalo(["--dev", "statusline"], input: input)
+
+        XCTAssertEqual(result.output, saved.prints)
+        XCTAssertTrue(dev.waitForRequest())
+        XCTAssertEqual(dev.requests.first?.line, "POST /t/d3v HTTP/1.1")
+        XCTAssertFalse(installed.waitForRequest(0.2), "the installed Halo hears nothing")
+    }
+
+    /// The status line step writes `--data <folder>` after `statusline`, with spaces in the folder.
+    func test_C8_statuslineReadsTheDataFolderItIsGiven() throws {
+        let core = try FakeCore()
+        let saved = savedCommand()
+        let data = folder.appending(path: "Some Folder/Halo data")
+        try writeConfig(["port": Int(core.port), "token": "g1ven", "statusLine": ["type": "command", "command": saved.command]], in: data)
+        let input = try Data(contentsOf: Self.payload)
+
+        let result = try runHalo(["statusline", "--data", data.path], input: input)
+
+        XCTAssertEqual(result.output, saved.prints)
+        XCTAssertTrue(core.waitForRequest())
+        XCTAssertEqual(core.requests.first?.line, "POST /t/g1ven HTTP/1.1")
+    }
+
+    func writeConfig(_ config: [String: Any], in data: URL) throws {
+        let file = TapConfig.file(in: data)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: config).write(to: file)
+    }
+
+    /// Runs the halo product with the temporary folder as HOME, as Claude Code runs the status line.
+    func runHalo(_ arguments: [String], input: Data) throws -> (status: Int32, output: Data) {
         let process = Process()
         let output = Pipe()
         let stdin = Pipe()
         process.executableURL = try Self.haloBinary()
-        process.arguments = ["statusline"]
+        process.arguments = arguments
         process.environment = ["HOME": folder.path, "PATH": "/usr/bin:/bin"]
         process.standardInput = stdin
         process.standardOutput = output
@@ -108,12 +158,7 @@ final class StatuslineTests: XCTestCase {
         try stdin.fileHandleForWriting.close()
         let printed = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-
-        XCTAssertEqual(process.terminationStatus, 0)
-        XCTAssertEqual(printed, saved.prints)
-        XCTAssertTrue(core.waitForRequest())
-        XCTAssertEqual(core.requests.first?.line, "POST /t/fr0m-config HTTP/1.1")
-        XCTAssertEqual(core.requests.first?.body, input)
+        return (process.terminationStatus, printed)
     }
 
     /// The halo product next to the test bundle.

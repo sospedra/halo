@@ -12,10 +12,11 @@ struct Paths: Sendable {
     var claudeBinaries: [URL]        // places the claude command may live, first found wins
     var apps: [URL]                  // places install.sh may put Halo.app
     var link: URL                    // ~/.local/bin/halo
+    var helper: URL?                 // this halo command, with links resolved. `halo link` points the link at it
 
-    /// The paths of a Mac whose home folder is `home`.
-    static func standard(home: URL) -> Paths {
-        let data = home.appending(path: "Library/Application Support/Halo")
+    /// The paths of a Mac whose home folder is `home`, with the data folder the flags named.
+    static func standard(home: URL, data folder: DataFolder = .standard) -> Paths {
+        let data = folder.url(home: home)
         return Paths(
             home: home,
             claudeSettings: home.appending(path: ".claude/settings.json"),
@@ -29,7 +30,8 @@ struct Paths: Sendable {
                 URL(filePath: "/opt/homebrew/bin/claude"), URL(filePath: "/usr/local/bin/claude"),
             ],
             apps: [URL(filePath: "/Applications/Halo.app"), home.appending(path: "Applications/Halo.app")],
-            link: home.appending(path: ".local/bin/halo")
+            link: home.appending(path: ".local/bin/halo"),
+            helper: Bundle.main.executableURL?.resolvingSymlinksInPath()
         )
     }
 
@@ -86,9 +88,9 @@ struct Environment: Sendable {
     var system: System
     var console: Console
 
-    static var live: Environment {
+    static func live(_ data: DataFolder = .standard) -> Environment {
         Environment(
-            paths: .standard(home: FileManager.default.homeDirectoryForCurrentUser),
+            paths: .standard(home: Home.url(), data: data),
             system: .live,
             console: .standard
         )

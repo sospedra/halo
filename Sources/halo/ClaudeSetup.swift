@@ -106,12 +106,12 @@ enum ClaudeSetup {
 
     // MARK: - Status line tap
 
-    /// True when the statusLine command runs `halo statusline`, by any path to the halo command.
+    /// True when the statusLine command runs `halo statusline`, by any path to the halo command, with or without
+    /// flags: the bare `halo statusline` of older setups, or the quoted helper path with `--data` that setup writes now.
     static func isTap(_ statusLine: JSONValue?) -> Bool {
-        guard let command = statusLine?["command"]?.string?.trimmingCharacters(in: .whitespaces),
-              command.hasSuffix(" statusline") else { return false }
-        let program = command.dropLast(" statusline".count).trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
-        return URL(filePath: program).lastPathComponent == "halo"
+        let words = ShellWords.split(statusLine?["command"]?.string ?? "")
+        guard let program = words.first else { return false }
+        return URL(filePath: program).lastPathComponent == "halo" && words.dropFirst().contains("statusline")
     }
 
     /// The saved command line, from a saved statusLine object or a saved command string.
@@ -155,5 +155,50 @@ enum ClaudeSetup {
         let unhooked = config.address.map { removingHooks(from: settings, token: $0.token) } ?? settings
         let untapped = removingTap(from: unhooked, saved: config.savedStatusLine)
         return restoringNotifications(in: untapped, saved: config.savedNotifications)
+    }
+}
+
+/// Splits a command line into words as sh does for plain words: blanks separate, quotes group, a backslash escapes.
+/// HaloClaudeCode keeps the same reader for the step it writes.
+struct ShellWords {
+    private var words: [String] = []
+    private var word: String?
+    private var quote: Character?
+    private var escaped = false
+
+    static func split(_ line: String) -> [String] {
+        var reader = ShellWords()
+        line.forEach { reader.take($0) }
+        reader.close()
+        return reader.words
+    }
+
+    private mutating func take(_ character: Character) {
+        if escaped {
+            escaped = false
+            return append(character)
+        }
+        switch (quote, character) {
+        case (nil, " "), (nil, "\t"): close()
+        case (nil, "\""), (nil, "'"): open(character)
+        case (.some(let mark), _) where character == mark: quote = nil
+        case (.some("'"), _): append(character)
+        case (_, "\\"): escaped = true
+        default: append(character)
+        }
+    }
+
+    private mutating func open(_ mark: Character) {
+        quote = mark
+        word = word ?? ""
+    }
+
+    private mutating func append(_ character: Character) {
+        word = (word ?? "") + String(character)
+    }
+
+    private mutating func close() {
+        if let word { words.append(word) }
+        word = nil
     }
 }

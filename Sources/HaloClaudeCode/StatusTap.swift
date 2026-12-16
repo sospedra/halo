@@ -193,6 +193,27 @@ public struct ReadingFallbacks: Sendable {
 
 // MARK: - The status line setup step
 
+/// Where the status line step points the tap: the halo command to run and the data folder that holds config.json.
+/// The app names both once at launch, before the provider starts. Without them the step writes the bare
+/// `halo` command and reads the config in ~/Library/Application Support/Halo.
+public struct TapPlace: Sendable, Equatable {
+    public var helper: URL?                // the halo command inside Halo.app
+    public var dataFolder: URL?            // the app's data folder: Halo, or Halo-dev in a dev run
+
+    public init(helper: URL? = nil, dataFolder: URL? = nil) {
+        self.helper = helper
+        self.dataFolder = dataFolder
+    }
+
+    private static let named = Locked(TapPlace())
+
+    /// This run's place.
+    public static var current: TapPlace {
+        get { named.read { $0 } }
+        set { named.write { $0 = newValue } }
+    }
+}
+
 /// Halo's config file (§ Storage and restart › Config). It holds the port, the token, the saved status line
 /// command and the saved notification keys, with mode 0600. Each writer changes its own keys and keeps the rest.
 public enum HaloConfig {
@@ -201,8 +222,10 @@ public enum HaloConfig {
     public static let tokenKey = "token"
     public static let statusLineKey = "statusLine"
 
+    /// config.json in the data folder the app named, else in ~/Library/Application Support/Halo.
     public static func file(home: URL) -> URL {
-        home.appending(path: "Library/Application Support/Halo/config.json")
+        let folder = TapPlace.current.dataFolder ?? home.appending(path: "Library/Application Support/Halo")
+        return folder.appending(path: "config.json")
     }
 
     static func read(_ url: URL) -> [String: JSONValue] {
@@ -216,20 +239,28 @@ public enum HaloConfig {
 }
 
 /// Setup step 2 (§ Setup steps): save the person's `statusLine` in Halo's config, with the port and the token,
-/// then point `statusLine` at `halo statusline`. The reverted step puts the saved command back.
+/// then point `statusLine` at the halo command. The command names the halo command by its absolute path and
+/// the data folder with `--data`, so it runs without PATH and reads this run's config. The reverted step
+/// puts the saved command back.
 public struct StatusLineSetup: Sendable {
     public static let stepID = "statusLine"
     public static let defaultCommand = "halo statusline"
 
     public var settingsFile: URL           // ~/.claude/settings.json
-    public var configFile: URL             // Halo's config.json
+    public var configFile: URL             // Halo's config.json, in the data folder the command names
     public var port: UInt16 = 0            // the hook server port, which also serves /t/<token>
     public var token = ""
-    public var command = StatusLineSetup.defaultCommand
+    public var helper = TapPlace.current.helper   // the halo command. nil writes the bare `halo`
 
     public init(settingsFile: URL, configFile: URL) {
         self.settingsFile = settingsFile
         self.configFile = configFile
+    }
+
+    /// The status line command, such as `"/Applications/Halo.app/Contents/Helpers/halo" statusline --data "<folder>"`.
+    public var command: String {
+        let program = helper.map { TapCommand.quoted($0.path) } ?? "halo"
+        return "\(program) statusline --data \(TapCommand.quoted(configFile.deletingLastPathComponent().path))"
     }
 
     /// The step while it is not in place, else nil.
@@ -237,10 +268,11 @@ public struct StatusLineSetup: Sendable {
         installed ? nil : SetupStep(id: Self.stepID, title: "Claude Code status line", change: change)
     }
 
-    /// True when statusLine runs Halo's command and the config names this port and token.
+    /// True when statusLine runs this exact command and the config names this port and token.
+    /// An older form of the tap, such as the bare `halo statusline`, lists the step again.
     public var installed: Bool {
         let config = HaloConfig.read(configFile)
-        return isHalo(SettingsFile.read(settingsFile)["statusLine"])
+        return SettingsFile.read(settingsFile)["statusLine"]?["command"]?.string == command
             && config[HaloConfig.portKey]?.number == Double(port) && config[HaloConfig.tokenKey]?.string == token
     }
 
@@ -252,12 +284,12 @@ public struct StatusLineSetup: Sendable {
     var change: String {
         let entry = JSONValue.object(["statusLine": .object(["type": .string("command"), "command": .string(command)])])
         return "Save the current statusLine command in Halo's config, then set in ~/.claude/settings.json:\n"
-            + SettingsFile.text(entry) + "\n`\(command)` runs the saved command and prints its output unchanged."
+            + SettingsFile.text(entry) + "\nHalo's command runs the saved command and prints its output unchanged."
     }
 
+    /// Any form of the tap: this command, the bare `halo statusline`, or any path to a halo command.
     func isHalo(_ entry: JSONValue?) -> Bool {
-        let text = entry?["command"]?.string ?? ""
-        return text == command || text == Self.defaultCommand || text.hasSuffix("/halo statusline")
+        TapCommand.isTap(entry?["command"]?.string ?? "")
     }
 
     /// The config is written first, so the person's command is saved before settings.json changes.
@@ -289,5 +321,68 @@ public struct StatusLineSetup: Sendable {
             try SettingsFile.write(.object(fields), to: settingsFile)
         }
         try HaloConfig.write(config, to: configFile)
+    }
+}
+
+/// The status line command as sh reads it.
+enum TapCommand {
+    /// A path in double quotes, so spaces stay in one word. The four characters sh still reads there get a backslash.
+    static func quoted(_ path: String) -> String {
+        let escaped = path.reduce(into: "") { text, character in
+            if "\"\\$`".contains(character) { text.append("\\") }
+            text.append(character)
+        }
+        return "\"\(escaped)\""
+    }
+
+    /// True when the command runs a program named halo with `statusline` among its arguments.
+    static func isTap(_ command: String) -> Bool {
+        let words = ShellWords.split(command)
+        guard let program = words.first else { return false }
+        return URL(filePath: program).lastPathComponent == "halo" && words.dropFirst().contains("statusline")
+    }
+}
+
+/// Splits a command line into words as sh does for plain words: blanks separate, quotes group, a backslash escapes.
+struct ShellWords {
+    private var words: [String] = []
+    private var word: String?
+    private var quote: Character?
+    private var escaped = false
+
+    static func split(_ line: String) -> [String] {
+        var reader = ShellWords()
+        line.forEach { reader.take($0) }
+        reader.close()
+        return reader.words
+    }
+
+    private mutating func take(_ character: Character) {
+        if escaped {
+            escaped = false
+            return append(character)
+        }
+        switch (quote, character) {
+        case (nil, " "), (nil, "\t"): close()
+        case (nil, "\""), (nil, "'"): open(character)
+        case (.some(let mark), _) where character == mark: quote = nil
+        case (.some("'"), _): append(character)
+        case (_, "\\"): escaped = true
+        default: append(character)
+        }
+    }
+
+    private mutating func open(_ mark: Character) {
+        quote = mark
+        word = word ?? ""
+    }
+
+    private mutating func append(_ character: Character) {
+        word = (word ?? "") + String(character)
+    }
+
+    private mutating func close() {
+        if let word { words.append(word) }
+        word = nil
     }
 }

@@ -10,6 +10,7 @@ enum Commands {
         case doctor
         case setup(String)
         case uninstall(purge: Bool)
+        case link
         case help
         case unknown(String)
     }
@@ -18,8 +19,15 @@ enum Commands {
     /// The value changes on every request, so each one reaches the app as a new patch.
     static let updateKey = "updates.checkNow"
 
-    static func run(_ arguments: [String]) -> Int32 {
-        run(arguments, .live)
+    /// The command line as the halo command gets it. `--dev` and `--data <folder>` name the data folder.
+    static func main(_ arguments: [String]) -> Int32 {
+        guard let invocation = Invocation.parse(arguments) else {
+            return usage(arguments.joined(separator: " "), .live())
+        }
+        if invocation.arguments.first == "statusline" {
+            return Statusline.run(folder: invocation.data.url(home: Home.url()))
+        }
+        return run(invocation.arguments, .live(invocation.data))
     }
 
     static func run(_ arguments: [String], _ env: Environment) -> Int32 {
@@ -31,6 +39,7 @@ enum Commands {
         case .doctor: Doctor.run(env)
         case .setup(let step): setup(step, env)
         case .uninstall(let purge): uninstall(purge: purge, env)
+        case .link: Link.run(env)
         case .help: help(env.console.out)
         case .unknown(let text): usage(text, env)
         }
@@ -47,6 +56,7 @@ enum Commands {
         case ("uninstall", []): return .uninstall(purge: false)
         case ("uninstall", ["--purge"]): return .uninstall(purge: true)
         case ("setup", _) where arguments.count == 2: return .setup(arguments[1])
+        case ("link", []): return .link
         case ("help", []), ("--help", []), ("-h", []): return .help
         default: return .unknown(arguments.joined(separator: " "))
         }
@@ -93,7 +103,7 @@ enum Commands {
 
     static func help(_ write: @Sendable (String) -> Void) -> Int32 {
         [
-            "Usage: halo [command]",
+            "Usage: halo [--dev | --data <folder>] [command]",
             "  (none)            Open the Halo window",
             "  status [--json]   Print the live sessions with state, wait time and cost. --json prints the World",
             "  update            Check for an update and install it now",
@@ -101,7 +111,10 @@ enum Commands {
             "  setup <step>      Apply a setup step: hooks, statusLine or notifications",
             "  uninstall         Revert the setup steps, remove the login item, the app and the link",
             "  uninstall --purge Also remove Halo's data",
+            "  link              Link this command into ~/.local/bin",
             "  statusline        The status line tap. Claude Code runs it",
+            "  --dev             Use the dev build's data folder, Halo-dev, and its port",
+            "  --data <folder>   Use the data folder given",
         ].forEach(write)
         return 0
     }

@@ -114,6 +114,20 @@ final class UninstallTests: XCTestCase {
         XCTAssertEqual(rig.fake.runs, [])
     }
 
+    func test_uninstallRevertsTheTapByTheHelperPathWithItsDataFolder() throws {
+        let rig = try installed()
+        var settings = try rig.sandbox.settings()
+        let helper = rig.sandbox.paths.apps[0].appending(path: "Contents/Helpers/halo").path
+        let command = "\"\(helper)\" statusline --data \"\(rig.sandbox.paths.dataFolder.path)\""
+        settings["statusLine"] = .object(["type": .string("command"), "command": .string(command)])
+        try rig.sandbox.write(settings, to: rig.sandbox.paths.claudeSettings)
+
+        XCTAssertEqual(rig.run("uninstall"), 0)
+
+        XCTAssertEqual(try rig.sandbox.settings(), try Fixture.fields("2f/settings-before.json"))
+        XCTAssertTrue(rig.captured.out.contains("Restored your status line command."))
+    }
+
     func test_uninstallKeepsAStatusLineSomeoneElseSet() throws {
         let rig = try installed()
         var settings = try rig.sandbox.settings()
@@ -123,6 +137,84 @@ final class UninstallTests: XCTestCase {
         XCTAssertEqual(rig.run("uninstall"), 0)
 
         XCTAssertEqual(try rig.sandbox.settings()["statusLine"]?["command"], .string("starship prompt"))
+    }
+}
+
+/// `halo link`: the offer of § Install › The halo command. Every link goes into the sandbox's own ~/.local/bin.
+final class LinkTests: XCTestCase {
+    /// A sandbox whose Halo.app carries a copy of the built halo command.
+    private func bundled() throws -> (rig: Rig, helper: URL) {
+        let rig = try Rig()
+        let helper = try rig.sandbox.installApp().appending(path: "Contents/Helpers/halo")
+        try FileManager.default.createDirectory(at: helper.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: try StatuslineTests.haloBinary(), to: helper)
+        rig.helper = helper
+        return (rig, helper)
+    }
+
+    /// Runs a program with no halo on PATH and returns what it printed.
+    private func output(of program: URL, _ arguments: [String]) throws -> String {
+        let process = Process()
+        let pipe = Pipe()
+        process.executableURL = program
+        process.arguments = arguments
+        process.environment = ["PATH": "/usr/bin:/bin"]
+        process.standardOutput = pipe
+        try process.run()
+        let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return text
+    }
+
+    func test_linkCommandCreatesAWorkingLink() throws {
+        let (rig, helper) = try bundled()
+        let link = rig.sandbox.paths.link
+        try FileManager.default.removeItem(at: link.deletingLastPathComponent())
+
+        XCTAssertEqual(rig.run("link"), 0)
+
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), helper.path)
+        XCTAssertTrue(try output(of: link, ["--help"]).contains("statusline"), "the link runs the halo command")
+        XCTAssertEqual(rig.captured.out, ["Linked ~/.local/bin/halo to \(helper.path)."])
+        XCTAssertEqual(rig.run("link"), 0)
+        XCTAssertEqual(rig.captured.out.last, "~/.local/bin/halo already links to \(helper.path).")
+    }
+
+    func test_linkCommandReplacesAnOlderHaloLink() throws {
+        let (rig, helper) = try bundled()
+        let link = rig.sandbox.paths.link
+        let older = rig.sandbox.root.appending(path: "Old/Halo.app/Contents/Helpers/halo")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: older.path)
+
+        XCTAssertEqual(rig.run("link"), 0)
+
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), helper.path)
+    }
+
+    func test_linkCommandLeavesAnyOtherHaloInPlace() throws {
+        let (rig, _) = try bundled()
+        let link = rig.sandbox.paths.link
+        let other = rig.sandbox.root.appending(path: "bin/halo")
+        try Data("#!/bin/sh\n".utf8).write(to: other)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: other.path)
+
+        XCTAssertEqual(rig.run("link"), 1)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), other.path)
+
+        try FileManager.default.removeItem(at: link)
+        try Data("mine".utf8).write(to: link)
+        XCTAssertEqual(rig.run("link"), 1)
+        XCTAssertEqual(try Data(contentsOf: link), Data("mine".utf8))
+        XCTAssertEqual(rig.captured.err.last, "~/.local/bin/halo is not a link into Halo.app, so Halo left it in place. Move it away, then run halo link again.")
+    }
+
+    func test_linkCommandRunsOnlyFromHaloApp() throws {
+        let rig = try Rig()
+        rig.helper = rig.sandbox.root.appending(path: "bin/halo")
+
+        XCTAssertEqual(rig.run("link"), 1)
+
+        XCTAssertEqual(Link.found(at: rig.sandbox.paths.link), .nothing)
     }
 }
 

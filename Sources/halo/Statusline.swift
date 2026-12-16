@@ -5,13 +5,14 @@ import Foundation
 /// 1. It posts the JSON to the core at /t/<token>, and gives up after 50 ms.
 /// 2. It runs the person's saved status line command with the same input.
 /// 3. It prints that command's output unchanged. With no saved command it prints nothing.
-/// The port, the token and the saved command come from Halo's config. When Halo is down, only the post fails.
+/// The port, the token and the saved command come from the config in the data folder: the one `--data` names,
+/// as the status line step writes it, else Halo's. When Halo is down, only the post fails.
 enum Statusline {
     static let postLimit: TimeInterval = 0.05
 
-    static func run(_ arguments: [String]) -> Int32 {
+    static func run(folder: URL) -> Int32 {
         let input = FileHandle.standardInput.readDataToEndOfFile()
-        let config = TapConfig.read(TapConfig.file(ProcessInfo.processInfo.environment))
+        let config = TapConfig.read(TapConfig.file(in: folder))
         return tap(input, config: config, output: .standardOutput)
     }
 
@@ -29,10 +30,9 @@ struct TapConfig: Equatable {
     var address: TapAddress?
     var command: String?
 
-    /// ~/Library/Application Support/Halo/config.json, from HOME.
-    static func file(_ environment: [String: String]) -> URL {
-        let home = environment["HOME"].map { URL(filePath: $0) } ?? URL(filePath: NSHomeDirectory())
-        return home.appending(path: "Library/Application Support/Halo/config.json")
+    /// config.json in a data folder.
+    static func file(in folder: URL) -> URL {
+        folder.appending(path: "config.json")
     }
 
     static func read(_ url: URL) -> TapConfig {
