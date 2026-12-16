@@ -512,7 +512,8 @@ extension Mapping {
         let appeared = change.appeared.map { socket($0, at: change.at, &ledger) }
         let gone = change.gone.map { pid in
             var draft = Draft(base: "pid:\(pid):" + moment(change.at), home: Nodes.core, at: change.at)
-            if let session = ledger.pids.removeValue(forKey: pid), ledger.presence(session) == .live {
+            // The PID keeps its session, so a message read after its sender exited still names the sender.
+            if let session = ledger.pids[pid], ledger.presence(session) == .live {
                 draft.home = Nodes.session(session)
                 vanish(session, &ledger, &draft)
             }

@@ -230,11 +230,14 @@ final class Sources: @unchecked Sendable {
         active.removeValue(forKey: oldest)?.stop()
     }
 
+    /// A deleted or renamed file loses its source. A new file at the same path, such as an atomic rewrite,
+    /// gets a new source and is read from 0, because its inode changed.
     private func appended(_ file: TranscriptPath, _ event: DispatchSource.FileSystemEvent) {
-        guard event.isDisjoint(with: [.delete, .rename]) else {
+        if !event.isDisjoint(with: [.delete, .rename]) {
             active.removeValue(forKey: file.path)?.stop()
             activeOrder.removeAll { $0 == file.path }
-            return
+            guard FileManager.default.fileExists(atPath: file.path) else { return }
+            activate(file)
         }
         read(file)
     }

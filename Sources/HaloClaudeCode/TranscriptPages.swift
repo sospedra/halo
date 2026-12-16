@@ -35,20 +35,26 @@ struct TailLines: Sequence, IteratorProtocol {
     }
 }
 
+/// Which lines of a file make the transcript of a node.
+enum LineFilter: Sendable {
+    case session                 // the session's own lines, without subagent sidechains
+    case whole                   // a subagent's own file
+    case agent(String)           // one subagent's sidechain lines inside its parent's file
+}
+
 /// `transcript(_:_:)`: the newest items first, and older pages on request. Only this path decodes full lines.
 enum TranscriptPages {
-    static func page(_ url: URL, _ page: Page, agent: String?) -> [TranscriptItem] {
-        let newestFirst = TailLines(url).lazy.flatMap { items(from: $0, agent: agent).reversed() }
+    static func page(_ url: URL, _ page: Page, filter: LineFilter) -> [TranscriptItem] {
+        let newestFirst = TailLines(url).lazy.flatMap { items(from: $0, filter: filter).reversed() }
         guard let before = page.before else { return Array(newestFirst.prefix(page.limit)) }
         return Array(newestFirst.drop { $0.id != before }.dropFirst().prefix(page.limit))
     }
 
     /// The rows of one line: user text, assistant text, tool calls, and messages from other sessions.
-    /// `agent` keeps only that subagent's sidechain lines. Without it, sidechain lines are left out.
-    static func items(from line: Data, agent: String?) -> [TranscriptItem] {
+    static func items(from line: Data, filter: LineFilter) -> [TranscriptItem] {
         guard let value = JSONValue.parse(line), let type = value.text("type"),
               TranscriptLine.messageTypes.contains(type), let uuid = value.text("uuid"),
-              belongs(value, to: agent) else { return [] }
+              belongs(value, filter) else { return [] }
         let at = value.text("timestamp").flatMap(TranscriptLine.date) ?? .distantPast
         let content = value["message"]?["content"]
         if value["origin"]?.text("kind") == "peer" {
@@ -63,9 +69,12 @@ enum TranscriptPages {
         }
     }
 
-    private static func belongs(_ value: JSONValue, to agent: String?) -> Bool {
-        guard let agent else { return value["isSidechain"]?.bool != true }
-        return value.text("agentId") == agent
+    private static func belongs(_ value: JSONValue, _ filter: LineFilter) -> Bool {
+        switch filter {
+        case .session: value["isSidechain"]?.bool != true
+        case .whole: true
+        case .agent(let agent): value.text("agentId") == agent
+        }
     }
 
     private static func item(_ block: JSONValue, id: String, at: Date, role: TranscriptItem.Role) -> TranscriptItem? {

@@ -34,7 +34,7 @@ public struct ClaudeCodeProvider: AgentProvider {
     /// C4: the newest items first, read tail first. A session outside the index opens on demand, never indexed.
     public func transcript(_ node: NodeID, _ page: Page) async throws -> [TranscriptItem] {
         guard let source = transcriptSource(node) else { return [] }
-        return TranscriptPages.page(source.url, page, agent: source.agent)
+        return TranscriptPages.page(source.url, page, filter: source.filter)
     }
 
     /// § Process ownership: a process whose environment names an inbox socket belongs to that socket's session,
@@ -119,20 +119,20 @@ extension ClaudeCodeProvider {
 
     struct TranscriptSource {
         let url: URL
-        let agent: String?       // keep only this subagent's sidechain lines
+        let filter: LineFilter
     }
 
     /// C4 resolves a subagent's transcript in order: the path of its hook payload, a file under the parent
     /// session's folder whose first line carries its id, then the parent's own sidechain lines.
     func transcriptSource(_ node: NodeID) -> TranscriptSource? {
-        if let session = Nodes.sessionID(of: node) { return sessionFile(session).map { TranscriptSource(url: $0, agent: nil) } }
+        if let session = Nodes.sessionID(of: node) { return sessionFile(session).map { TranscriptSource(url: $0, filter: .session) } }
         guard let agent = Nodes.agentID(of: node) else { return nil }
         let (known, session) = shared.owners.read { ($0.transcripts[agent], $0.agentSessions[agent]) }
-        if let known, FileManager.default.fileExists(atPath: known) { return TranscriptSource(url: URL(filePath: known), agent: nil) }
+        if let known, FileManager.default.fileExists(atPath: known) { return TranscriptSource(url: URL(filePath: known), filter: .whole) }
         guard let session, let parent = sessionFile(session) else { return nil }
         let folder = parent.deletingPathExtension().appending(path: "subagents")
-        if let file = TranscriptHead.file(in: folder, agent: agent) { return TranscriptSource(url: file, agent: nil) }
-        return TranscriptSource(url: parent, agent: agent)
+        if let file = TranscriptHead.file(in: folder, agent: agent) { return TranscriptSource(url: file, filter: .whole) }
+        return TranscriptSource(url: parent, filter: .agent(agent))
     }
 
     /// The transcript of a session: the indexed path, or a search of the projects folders.
