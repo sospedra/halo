@@ -28,6 +28,7 @@ public enum KeyOutcome: Sendable, Equatable {
     case chart          // chart 12 moved: the window reconciles
     case inspector      // the inspector moved: chart 12 follows it
     case done           // an intent went out, or the app acted
+    case text           // the focused text field takes the key: the app hands it there, past the menus
 }
 
 /// The window's one key router. A press becomes a command through the KeyMap, and the command reaches
@@ -51,11 +52,12 @@ public enum KeyOutcome: Sendable, Equatable {
     /// The view a press lands in.
     public var view: KeyView { model.ui.isHistory ? .history : .graph }
 
-    /// A key of the window. A text field takes plain keys first.
+    /// A key of the window. A text field takes plain keys first, and K9 to K11 too (TextFieldKeys).
     @discardableResult
     public func press(_ chord: KeyChord, typing: Bool = false) -> KeyOutcome {
         if typing, !chord.isCommand { return .unused }
         guard let command = keyMap().command(for: chord, in: view) else { return .unused }
+        if typing, TextFieldKeys.takes(command, composing: model.ui.focus == .composer) { return .text }
         return run(command)
     }
 

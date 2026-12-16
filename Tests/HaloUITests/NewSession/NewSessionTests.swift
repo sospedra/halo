@@ -1,4 +1,5 @@
 #if DEBUG
+import AppKit
 import HaloKit
 import HaloUI
 import SwiftUI
@@ -150,8 +151,8 @@ import XCTest
         let sheet = sheet(on: bench)
         bench.model.handle(.click(NeedsYou.perf))
         pickNewSession(bench, sheet)
-        XCTAssertEqual(bench.press("⌘↩", typing: true), .unused, "⌘↩ stays in the prompt")
-        XCTAssertEqual(bench.press("⌘⌫", typing: true), .unused, "⌘⌫ deletes text, not the request")
+        XCTAssertEqual(bench.press("⌘↩", typing: true), .text, "⌘↩ submits the prompt")
+        XCTAssertEqual(bench.press("⌘⌫", typing: true), .text, "⌘⌫ deletes text, not the request")
         XCTAssertEqual(bench.press("⌘↩"), .unused, "no field has focus, and the sheet still covers the request")
         XCTAssertEqual(bench.sent, [])
 
@@ -184,6 +185,52 @@ import XCTest
         XCTAssertEqual(follow(bench, sheet) { bench.press("⌃⌥N") }, .chart)
         XCTAssertEqual(bench.model.ui.overlay, .newSession)
         XCTAssertEqual(AppMenus.item(.newSession, bench.store.keyMap).keys, "⌃⌥N")
+    }
+
+    func test_K9_textFieldsTakeCommandDeleteAndCommandReturn() throws {
+        let bench = try KeyBench("needs-you")
+        bench.model.handle(.click(NeedsYou.perf))
+        for overlay in ["⌘K", "⌘F"] {
+            XCTAssertEqual(bench.press(overlay), .chart)
+            for key in ["⌘⌫", "⌘↩", "⌥⌘↩"] { XCTAssertEqual(bench.press(key, typing: true), .text, "\(key) in \(overlay)") }
+            XCTAssertEqual(bench.press("esc", typing: true), .chart)
+        }
+        bench.model.handle(.card(NeedsYou.fetch))
+        XCTAssertEqual(bench.press("⌘↩", typing: true), .text, "the deny message")
+        XCTAssertEqual(bench.press("⌘⌫", typing: true), .text, "the deny message")
+        XCTAssertEqual(bench.sent, [])
+
+        XCTAssertTrue(TextFieldKeys.takes(.deny, composing: false), "the settings search")
+        XCTAssertFalse(TextFieldKeys.takes(.search, composing: false))
+        bench.model.handle(.composer(true))
+        XCTAssertEqual(bench.model.ui.focus, .composer)
+        XCTAssertEqual(bench.press("⌘⌫", typing: true), .text, "⌘⌫ edits the composer")
+        XCTAssertEqual(bench.sent, [])
+        XCTAssertEqual(bench.press("⌘↩", typing: true), .done, "⌘↩ in the composer allows the request of its session")
+        XCTAssertEqual(bench.sent, [.decide(NeedsYou.fetch, .allow(confirmed: false))])
+    }
+
+    func test_K1_paletteFieldDeletesAndSubmitsWithTheRequestKeys() throws {
+        let world = try Scenes.world("needs-you")
+        var picked: [PaletteItem] = []
+        let palette = SearchPalette(mode: .search, world: world) { picked.append($0) }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: palette.environment(\.colorScheme, .dark))
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        settle()
+        let field = try XCTUnwrap(textFields(in: try XCTUnwrap(window.contentView)).first)
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.insertText("web", replacementRange: NSRange(location: NSNotFound, length: 0))
+        settle()
+
+        TextFieldKeys.type(try key("\u{7F}", code: 51, in: window), in: window)
+        settle()
+        XCTAssertEqual(editor.string, "", "⌘⌫ deletes to the start of the line")
+        TextFieldKeys.type(try key("\r", code: 36, in: window), in: window)
+        settle()
+        XCTAssertEqual(picked, Array(PaletteModel.search("", in: world).prefix(1)), "⌘↩ submits the field: the first row of the cleared query")
     }
 
     /// Renders the sheet into .build/new-session/: ready to start, refused, and with no agent that can start.
@@ -219,6 +266,23 @@ private func follow(_ bench: KeyBench, _ sheet: NewSessionController, _ action: 
     let outcome = action()
     sheet.follow(bench.model.ui, from: before, in: bench.world)
     return outcome
+}
+
+/// Lets AppKit and SwiftUI handle what is queued.
+@MainActor private func settle() {
+    RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+}
+
+@MainActor private func textFields(in view: NSView) -> [NSTextField] {
+    view.subviews.flatMap { sub in [sub as? NSTextField].compactMap { $0 } + textFields(in: sub) }
+}
+
+/// A key with ⌘, as the window gets it.
+@MainActor private func key(_ characters: String, code: UInt16, in window: NSWindow) throws -> NSEvent {
+    try XCTUnwrap(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+        characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+    ))
 }
 
 /// Steps chart 12 and lets the sheet follow it, as the window's reconcile does.

@@ -102,6 +102,7 @@ import XCTest
     func test_K9_commandReturnAllowsTheFocusedRequestAlsoFromTheComposer() throws {
         let bench = try KeyBench("needs-you")
         bench.model.handle(.click(NeedsYou.perf))
+        bench.model.handle(.composer(true))
         XCTAssertEqual(bench.press("⌘↩", typing: true), .done)
         XCTAssertEqual(bench.sent, [.decide(NeedsYou.fetch, .allow(confirmed: false))])
     }

@@ -114,19 +114,21 @@ import Observation
         reconcile(from: before)
     }
 
-    /// A key of the window, through the KeyMap. True when Halo used it.
-    func press(_ chord: KeyChord, typing: Bool) -> Bool {
-        if typing, !chord.isCommand { return false }
+    /// A key of the window, through the KeyMap.
+    func press(_ chord: KeyChord, typing: Bool) -> KeyOutcome {
+        if typing, !chord.isCommand { return .unused }
         model.update(focusMap())
         let before = model.ui
-        return follow(router.press(chord, typing: typing), from: before)
+        let outcome = router.press(chord, typing: typing)
+        follow(outcome, from: before)
+        return outcome
     }
 
     /// A command from a menu item or a toolbar button, as its key would run it.
     func perform(_ command: KeyCommand) {
         model.update(focusMap())
         let before = model.ui
-        _ = follow(router.run(command), from: before)
+        follow(router.run(command), from: before)
     }
 
     /// A toolbar button names its command by its key in the default table.
@@ -135,15 +137,13 @@ import Observation
         perform(command)
     }
 
-    /// Brings the window in line with what a command did. True when Halo used the key.
-    private func follow(_ outcome: KeyOutcome, from before: UIMachine) -> Bool {
+    /// Brings the window in line with what a command did.
+    private func follow(_ outcome: KeyOutcome, from before: UIMachine) {
         switch outcome {
-        case .unused: return false
         case .chart: reconcile(from: before)
         case .inspector: followInspectorNow()
-        case .done: break
+        case .unused, .done, .text: break
         }
-        return true
     }
 
     /// Focus visits only the nodes on the graph. The Sessions settings keep some off it.
