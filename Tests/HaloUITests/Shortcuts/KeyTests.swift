@@ -4,7 +4,7 @@ import HaloKit
 import HaloUI
 import XCTest
 
-/// K1 to K29: each key, pressed through the window's router, does what the Keyboard table says.
+/// K1 to K30: each key, pressed through the window's router, does what the Keyboard table says.
 @MainActor final class KeyTests: XCTestCase {
     func test_K1_commandKOpensSearchOverNodesAndCommands() throws {
         let bench = try KeyBench()
@@ -225,7 +225,8 @@ import XCTest
         XCTAssertEqual(bench.model.ui.overlay, .shortcuts)
         let groups = ShortcutSheetModel.groups(bench.store.keyMap)
         XCTAssertEqual(groups.map(\.group), [.navigate, .act, .view, .history, .anyApp])
-        XCTAssertEqual(groups.flatMap(\.rows).map(\.id), (1...29).map { "K\($0)" })
+        let view = (16...23).map { "K\($0)" } + ["K30"]
+        XCTAssertEqual(groups.flatMap(\.rows).map(\.id), (1...15).map { "K\($0)" } + view + (24...29).map { "K\($0)" })
         XCTAssertEqual(ShortcutSheetModel.groups(bench.store.keyMap, query: "zoom").flatMap(\.rows).map(\.id), ["K7"])
         XCTAssertEqual(ShortcutSheetModel.groups(bench.store.keyMap, query: "⌘L").flatMap(\.rows).map(\.id), ["K8"])
     }

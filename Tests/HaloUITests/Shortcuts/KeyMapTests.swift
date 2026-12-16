@@ -41,7 +41,7 @@ import XCTest
     }
 
     func test_R16_everyActionHasAKeyAMenuItemAndASheetRow() {
-        XCTAssertEqual(KeyRow.all.map(\.id), (1...29).map { "K\($0)" })
+        XCTAssertEqual(KeyRow.all.map(\.id), (1...30).map { "K\($0)" })
         XCTAssertTrue(KeyRow.all.allSatisfy { !$0.commands.isEmpty })
         XCTAssertEqual(Set(KeyRow.all.flatMap(\.commands)), Set(KeyCommand.allCases))
         let menus = AppMenus.all.flatMap { $0.flatMap { $0 } }
@@ -57,7 +57,7 @@ import XCTest
             "K7": ["⌘+", "⌘−"], "K8": ["⌘L"], "K9": ["⌘↩"], "K10": ["⌥⌘↩"], "K11": ["⌘⌫"], "K12": ["⌘R"], "K13": ["@"],
             "K14": ["⌘."], "K15": ["⇧⌘C"], "K16": ["Space"], "K17": ["↩"], "K18": ["⌘I"], "K19": ["esc"], "K20": ["⌘1"],
             "K21": ["⌘2"], "K22": ["⌘/"], "K23": ["⌘,"], "K24": ["Space"], "K25": ["←", "→"], "K26": ["⇧←", "⇧→"],
-            "K27": ["[", "]"], "K28": ["⌥⌘H"], "K29": ["⌥⌘J"],
+            "K27": ["[", "]"], "K28": ["⌥⌘H"], "K29": ["⌥⌘J"], "K30": ["⌘N"],
         ]
         XCTAssertEqual(labels, table)
     }

@@ -11,7 +11,7 @@ struct HaloCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appSettings) { MenuSections(delegate: delegate, sections: AppMenus.app) }
         CommandGroup(replacing: .appVisibility) { VisibilityItems() }
-        CommandGroup(replacing: .newItem) { NewSessionItem(delegate: delegate) }
+        CommandGroup(replacing: .newItem) { MenuSections(delegate: delegate, sections: AppMenus.file) }
         CommandGroup(before: .toolbar) {
             MenuSections(delegate: delegate, sections: AppMenus.view)
             Divider()
@@ -52,16 +52,8 @@ struct MenuSections: View {
         let fromKey = NSApp.currentEvent?.type == .keyDown
         let graphKey = NSApp.keyWindow === shell.scene.view?.window
         guard !fromKey || graphKey || command.spec.scope == .anyApp else { return }
+        if command == .newSession { shell.show(nil) }
         shell.perform(command)
-    }
-}
-
-/// File › New session…. The Keyboard table gives it no key, so the item shows none.
-struct NewSessionItem: View {
-    let delegate: AppDelegate
-
-    var body: some View {
-        Button(PaletteModel.newSessionTitle) { delegate.shell?.showNewSession() }
     }
 }
 
@@ -80,7 +72,7 @@ extension Shell {
     /// Points the router, Settings, the request panel, the new session sheet and the keys of any app at this window.
     func wireKeys() {
         newSession.capabilities = { [core] in core.capabilities }
-        newSession.close = { [weak self] in self?.handle(.newSession(false)) }
+        newSession.close = { [weak self] in self?.handle(.sessionStarted) }
         settings.send = { [weak self] intent in self?.send(intent) }
         settings.perform = { [weak self] button in self?.press(button) }
         router.keyMap = { [weak self] in self?.settings.keyMap ?? .standard }
@@ -147,14 +139,7 @@ extension Shell {
         case .command(let command): perform(command)
         case .project(let project, _): filter(project)
         case .allProjects: filter(nil)
-        case .newSession: handle(.newSession(true))
         }
-    }
-
-    /// File › New session…: the window comes to the front with the sheet open.
-    func showNewSession() {
-        show(nil)
-        handle(.newSession(true))
     }
 
     /// K5: the filter dims every other project to 25% on the live and the replayed graph, and the camera fits

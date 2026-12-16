@@ -80,6 +80,7 @@ public enum KeyCommand: String, CaseIterable, Sendable, Hashable, Identifiable {
     case quickLook, open, inspector, close, graph, history, shortcuts, settings
     case play, stepBack, stepForward, previousMark, nextMark, slower, faster
     case showHalo, newestRequest
+    case newSession
 
     public var id: String { rawValue }
 
@@ -133,7 +134,8 @@ public enum KeyCommand: String, CaseIterable, Sendable, Hashable, Identifiable {
         case .slower: KeySpec("K27", "Slower", "[").acting(in: .history)
         case .faster: KeySpec("K27", "Faster", "]").acting(in: .history)
         case .showHalo: KeySpec("K28", "Show Halo", "⌥⌘H").acting(in: .anyApp).driving(.anyApp)
-        default: KeySpec("K29", "Answer the newest request", "⌥⌘J").acting(in: .anyApp).driving(.anyApp)
+        case .newestRequest: KeySpec("K29", "Answer the newest request", "⌥⌘J").acting(in: .anyApp).driving(.anyApp)
+        default: KeySpec("K30", "New session…", "⌘N")
         }
     }
 
@@ -161,7 +163,7 @@ public struct KeyRow: Identifiable, Sendable, Hashable {
     public let group: KeyGroup
     public let commands: [KeyCommand]
 
-    /// The 29 rows, K1 to K29.
+    /// The 30 rows, K1 to K30.
     public static let all: [KeyRow] = titles.map { id, title, group in
         KeyRow(id: id, title: title, group: group, commands: KeyCommand.allCases.filter { $0.spec.row == id })
     }
@@ -179,6 +181,7 @@ public struct KeyRow: Identifiable, Sendable, Hashable {
         ("K24", "Play or pause", .history), ("K25", "Step one event", .history),
         ("K26", "Previous or next wait or error", .history), ("K27", "Slower or faster", .history),
         ("K28", "Show Halo", .anyApp), ("K29", "Answer the newest request", .anyApp),
+        ("K30", "New session", .view),
     ]
 
     public static func row(_ id: String) -> KeyRow? { all.first { $0.id == id } }

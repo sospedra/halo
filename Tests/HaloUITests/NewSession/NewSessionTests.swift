@@ -4,8 +4,8 @@ import HaloUI
 import SwiftUI
 import XCTest
 
-/// New session…: K1 and the File menu open a glass sheet, and its Start sends `Intent.start` with the folder,
-/// the prompt and the name (§ Chat and references, the row none yet: start).
+/// New session… (K30): ⌘N, K1 and the File menu open a glass sheet, and its Start sends `Intent.start` with the
+/// folder, the prompt and the name (§ Chat and references, the row none yet: start).
 @MainActor final class NewSessionTests: XCTestCase {
     /// The project of spritekit, the newest session of the busy World: the folder used last.
     let halo = "/Users/dev/code/halo"
@@ -16,24 +16,23 @@ import XCTest
     func sheet(on bench: KeyBench, can capabilities: Capabilities = [.start]) -> NewSessionController {
         let sheet = NewSessionController(hub: bench.hub)
         sheet.capabilities = { capabilities }
-        sheet.close = { [unowned bench, unowned sheet] in step(bench, sheet, .newSession(false)) }
+        sheet.close = { [unowned bench, unowned sheet] in step(bench, sheet, .sessionStarted) }
         return sheet
     }
 
-    /// ⌘K, then a pick of New session, as the window runs it: the palette closes, then chart 12 opens the sheet.
+    /// ⌘K, then a pick of New session, as the window runs it: the palette closes, then the command runs.
     func pickNewSession(_ bench: KeyBench, _ sheet: NewSessionController) {
         XCTAssertEqual(bench.press("⌘K"), .chart)
         XCTAssertEqual(bench.model.ui.overlay, .search)
-        bench.router.run(.close)
-        step(bench, sheet, .newSession(true))
+        XCTAssertTrue(PaletteModel.search("new sess", in: bench.world).contains(.command(.newSession)))
+        follow(bench, sheet) { bench.router.run(.close) }
+        XCTAssertEqual(follow(bench, sheet) { bench.router.run(.newSession) }, .chart)
     }
 
     func test_paletteNewSessionSendsStart() async throws {
         let bench = try KeyBench("busy")
         let sheet = sheet(on: bench)
-        XCTAssertTrue(PaletteModel.search("new sess", in: bench.world).contains(.newSession))
-        XCTAssertTrue(PaletteModel.search("start", in: bench.world).contains(.newSession))
-        XCTAssertFalse(PaletteModel.search("", in: bench.world).contains(.newSession), "commands need a query")
+        XCTAssertFalse(PaletteModel.search("", in: bench.world).contains(.command(.newSession)), "commands need a query")
 
         pickNewSession(bench, sheet)
         XCTAssertEqual(bench.model.ui.overlay, .newSession)
@@ -140,7 +139,7 @@ import XCTest
         XCTAssertEqual(bench.press("esc", typing: true), .chart)
         XCTAssertEqual(bench.model.ui.overlay, .none)
 
-        step(bench, sheet, .newSession(true))
+        XCTAssertEqual(follow(bench, sheet) { bench.press("⌘N") }, .chart)
         XCTAssertEqual(sheet.form.prompt, "Half a thought", "the draft waits for the next open")
         XCTAssertEqual(bench.press("⌘K", typing: true), .chart)
         XCTAssertEqual(bench.model.ui.overlay, .search, "another overlay's key replaces the sheet")
@@ -153,11 +152,38 @@ import XCTest
         pickNewSession(bench, sheet)
         XCTAssertEqual(bench.press("⌘↩", typing: true), .unused, "⌘↩ stays in the prompt")
         XCTAssertEqual(bench.press("⌘⌫", typing: true), .unused, "⌘⌫ deletes text, not the request")
+        XCTAssertEqual(bench.press("⌘↩"), .unused, "no field has focus, and the sheet still covers the request")
         XCTAssertEqual(bench.sent, [])
 
         XCTAssertEqual(bench.press("esc", typing: true), .chart)
         XCTAssertEqual(bench.press("⌘↩"), .done)
         XCTAssertEqual(bench.sent, [.decide(NeedsYou.fetch, .allow(confirmed: false))])
+    }
+
+    func test_K30_commandNOpensTheNewSessionSheet() throws {
+        let bench = try KeyBench("busy")
+        let sheet = sheet(on: bench)
+        XCTAssertEqual(follow(bench, sheet) { bench.press("⌘N") }, .chart)
+        XCTAssertEqual(bench.model.ui.overlay, .newSession)
+        XCTAssertEqual(sheet.form.folder, halo)
+        XCTAssertEqual(follow(bench, sheet) { bench.press("⌘N", typing: true) }, .chart, "its own key closes it, also from its prompt")
+        XCTAssertEqual(bench.model.ui.overlay, .none)
+        bench.press("⌘/")
+        XCTAssertEqual(follow(bench, sheet) { bench.press("⌘N") }, .chart)
+        XCTAssertEqual(bench.model.ui.overlay, .newSession, "⌘N replaces the shortcuts sheet")
+
+        let item = AppMenus.item(.newSession, bench.store.keyMap)
+        XCTAssertEqual([item.title, item.keys], ["New session…", "⌘N"])
+        XCTAssertEqual(AppMenus.file, [[.newSession]], "File › New session…")
+        XCTAssertEqual(ShortcutSheetModel.groups(bench.store.keyMap, query: "new session").flatMap(\.rows).map(\.id), ["K30"])
+        XCTAssertTrue(SettingsTable.rows(of: .shortcuts).contains { $0.keyRow == "K30" }, "a recorder in Settings › Shortcuts")
+
+        bench.store.bind(try XCTUnwrap(KeyChord("⌃⌥N")), to: .newSession)
+        XCTAssertEqual(bench.press("esc"), .chart)
+        XCTAssertEqual(bench.press("⌘N"), .unused, "the old key no longer opens it")
+        XCTAssertEqual(follow(bench, sheet) { bench.press("⌃⌥N") }, .chart)
+        XCTAssertEqual(bench.model.ui.overlay, .newSession)
+        XCTAssertEqual(AppMenus.item(.newSession, bench.store.keyMap).keys, "⌃⌥N")
     }
 
     /// Renders the sheet into .build/new-session/: ready to start, refused, and with no agent that can start.
@@ -184,6 +210,15 @@ import XCTest
             try Checkout.writePNG(image, to: Checkout.build.appending(path: "new-session/\(name).png"))
         }
     }
+}
+
+/// Runs a key or a command and lets the sheet follow chart 12, as the window's reconcile does.
+@MainActor @discardableResult
+private func follow(_ bench: KeyBench, _ sheet: NewSessionController, _ action: () -> KeyOutcome) -> KeyOutcome {
+    let before = bench.model.ui
+    let outcome = action()
+    sheet.follow(bench.model.ui, from: before, in: bench.world)
+    return outcome
 }
 
 /// Steps chart 12 and lets the sheet follow it, as the window's reconcile does.

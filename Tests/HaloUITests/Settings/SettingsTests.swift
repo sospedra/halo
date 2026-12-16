@@ -57,7 +57,8 @@ import XCTest
                 XCTAssertEqual(row.fallback, fallback, id)
             }
         }
-        XCTAssertEqual(SettingsTable.rows(of: .shortcuts).compactMap(\.keyRow), (1...29).map { "K\($0)" }, "a recorder per K row")
+        let keyRows = (1...23).map { "K\($0)" } + ["K30"] + (24...29).map { "K\($0)" }
+        XCTAssertEqual(SettingsTable.rows(of: .shortcuts).compactMap(\.keyRow), keyRows, "a recorder per K row")
         XCTAssertTrue(SettingsTable.rows(of: .shortcuts).contains { $0.control == .resetKeys })
         let buttons = Set(SettingsTable.rows.flatMap(\.buttons))
         XCTAssertEqual(buttons, Set(SettingButton.allCases), "Erase, Export, Check now, New token, Run setup, Remove hooks, Open folder")

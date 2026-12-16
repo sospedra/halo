@@ -15,6 +15,7 @@ public struct MenuItem: Identifiable {
 /// The app draws these sections, each between dividers.
 public enum AppMenus {
     public static let app: [[KeyCommand]] = [[.settings]]
+    public static let file: [[KeyCommand]] = [[.newSession]]
     public static let view: [[KeyCommand]] = [[.graph, .history], [.inspector, .filter], [.fit, .zoomIn, .zoomOut, .live]]
     public static let go: [[KeyCommand]] = [[.search, .needsYou], [.next, .previous], [.left, .right, .up, .down], [.close]]
     public static let node: [[KeyCommand]] = [
@@ -25,7 +26,7 @@ public enum AppMenus {
     public static let help: [[KeyCommand]] = [[.shortcuts]]
 
     /// Every menu, as the menu bar orders them.
-    public static let all: [[[KeyCommand]]] = [app, view, go, node, history, window, help]
+    public static let all: [[[KeyCommand]]] = [app, file, view, go, node, history, window, help]
 
     public static func items(_ sections: [[KeyCommand]], _ keyMap: KeyMap) -> [[MenuItem]] {
         sections.map { section in section.map { item($0, keyMap) } }
