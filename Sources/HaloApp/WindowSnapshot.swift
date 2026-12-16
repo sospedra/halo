@@ -4,9 +4,10 @@ import Metal
 import SpriteKit
 import SwiftUI
 
-/// The window content as a person sees it: the sky, the graph scene at its view's frame, then the grain,
-/// at the screen's scale. The scene draws through Metal, which `cacheDisplay` leaves out,
-/// so it renders offscreen through SKRenderer.
+/// The window content as a person sees it: the sky, the graph scene at its view's frame, the grain,
+/// then the chrome, at the screen's scale. The scene draws through Metal, which `cacheDisplay` leaves out,
+/// so it renders offscreen through SKRenderer, and the chrome renders through ImageRenderer.
+/// ImageRenderer draws no Liquid Glass, so the capsules show without it.
 @MainActor enum WindowSnapshot {
     static let sRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
@@ -18,16 +19,17 @@ import SwiftUI
         case noPNG
     }
 
-    static func write(scene: GraphScene, to file: URL) throws {
-        let image = try compose(scene, Frames(scene))
+    static func write(shell: Shell, to file: URL) throws {
+        let image = try compose(shell.scene, Frames(shell.scene), chrome: ShellChrome(shell: shell))
         guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { throw Failure.noPNG }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: file)
     }
 
-    private static func compose(_ scene: GraphScene, _ frames: Frames) throws -> CGImage {
+    private static func compose(_ scene: GraphScene, _ frames: Frames, chrome: some View) throws -> CGImage {
         let canvas = frames.pixels(CGRect(origin: .zero, size: frames.content))
         let graph = try SceneImage.render(scene, pixels: frames.pixels(frames.graph).size)
+        let overlay = render(chrome, frames)
         let sky = ImageRenderer(content: SkyView().frame(width: frames.content.width, height: frames.content.height))
         sky.scale = frames.scale
         guard let background = sky.cgImage else { throw Failure.noSky }
@@ -35,8 +37,19 @@ import SwiftUI
         context.draw(background, in: canvas)
         context.draw(graph, in: frames.pixels(frames.graph))
         drawGrain(in: context, scale: frames.scale)
+        if let overlay {
+            context.setBlendMode(.normal)
+            context.setAlpha(1)
+            context.draw(overlay, in: canvas)
+        }
         guard let image = context.makeImage() else { throw Failure.noCanvas }
         return image
+    }
+
+    private static func render(_ view: some View, _ frames: Frames) -> CGImage? {
+        let renderer = ImageRenderer(content: view.frame(width: frames.content.width, height: frames.content.height).environment(\.colorScheme, .dark))
+        renderer.scale = frames.scale
+        return renderer.cgImage
     }
 
     private static func context(_ size: CGSize) -> CGContext? {
@@ -93,12 +106,21 @@ import SwiftUI
         let renderer = SKRenderer(device: device)
         renderer.scene = scene
         renderer.ignoresSiblingOrder = true
-        renderer.update(atTime: CACurrentMediaTime())
+        settle(renderer)
         renderer.render(withViewport: CGRect(x: 0, y: 0, width: width, height: height), commandBuffer: commands, renderPassDescriptor: pass(target))
         commands.commit()
         commands.waitUntilCompleted()
         guard let image = read(target) else { throw WindowSnapshot.Failure.noReadback }
         return image
+    }
+
+    /// A covered window draws no frames, so tweens and layout reads wait. The snapshot steps 1.5 s of frames first.
+    static let settleFrames = 90
+    static let frameRate = 60.0
+
+    private static func settle(_ renderer: SKRenderer) {
+        let start = CACurrentMediaTime()
+        for frame in 0...settleFrames { renderer.update(atTime: start + Double(frame) / frameRate) }
     }
 
     private static func texture(_ device: MTLDevice, width: Int, height: Int) -> MTLTexture? {
