@@ -40,20 +40,57 @@ enum Subject {
     }
 }
 
-/// The store work that chart 10 asks of the runtime, through the events it reduced.
+/// The store work that chart 10 and the settings ask of the runtime, through the events it reduced.
 enum Chore: Equatable {
     case snapshot
     case prune(olderThan: Date)
+    case erase
+    case armSummary
 
-    static let retention: TimeInterval = 30 * 24 * 3600
+    static let keepKey = "sessions.keepHistory"
+    static let eraseKey = "privacy.eraseHistory"
+    static let day: TimeInterval = 24 * 3600
+    static let keptDays = 30.0
+
+    /// Sessions › Keep history for: 7, 30 or 90 days.
+    static func retention(_ settings: [String: SettingValue]) -> TimeInterval {
+        guard case .number(let days)? = settings[keepKey], days > 0 else { return keptDays * day }
+        return days * day
+    }
 
     /// Chart 10 names its timers `snapshot` (every 5 min) and `sweep` (every hour). A quit saves a snapshot too.
-    init?(after event: Event) {
+    /// Live, a fired summary and a new summary time arm the next summary.
+    init?(after event: Event, in world: World) {
         switch event.kind {
+        case .timer(let id) where id == DailySummary.timer: self = .armSummary
         case .timer(let id) where id.chart == "core" && id.name == "snapshot": self = .snapshot
-        case .timer(let id) where id.chart == "core" && id.name == "sweep": self = .prune(olderThan: event.at - Self.retention)
+        case .timer(let id) where id.chart == "core" && id.name == "sweep": self = .prune(olderThan: event.at - Self.retention(world.settings))
         case .lifecycle(.quitRequested), .lifecycle(.drained): self = .snapshot
+        case .lifecycle(.caughtUp): self = .armSummary
+        case .intent(.set(let setting), _):
+            guard let chore = Self.asked(setting, event, world) else { return nil }
+            self = chore
         default: return nil
         }
+    }
+
+    /// A setting that asks for store work: erase now, prune to a shorter history now, or a new summary time.
+    static func asked(_ setting: Setting, _ event: Event, _ world: World) -> Chore? {
+        switch setting.key {
+        case eraseKey where setting.value != .bool(false): .erase
+        case keepKey: .prune(olderThan: event.at - retention(world.settings))
+        case DailySummary.key: .armSummary
+        default: nil
+        }
+    }
+}
+
+/// When the next daily summary is due, in local time. Nil when the setting is off.
+enum SummaryClock {
+    static func delay(_ settings: [String: SettingValue], now: Date, calendar: Calendar) -> Duration? {
+        guard let time = DailySummary.time(settings) else { return nil }
+        let wanted = DateComponents(hour: time.hour, minute: time.minute, second: 0)
+        guard let next = calendar.nextDate(after: now, matching: wanted, matchingPolicy: .nextTime) else { return nil }
+        return .milliseconds(Int64((next.timeIntervalSince(now) * 1000).rounded()))
     }
 }

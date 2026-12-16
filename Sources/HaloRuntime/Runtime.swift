@@ -155,7 +155,7 @@ public actor Runtime {
         world = next
         runner.run(effects, into: &queue)
         armFlush()
-        guard let chore = Chore(after: event) else { return }
+        guard let chore = Chore(after: event, in: world) else { return }
         await run(chore)
     }
 
@@ -220,7 +220,25 @@ public actor Runtime {
         switch chore {
         case .snapshot: await saveSnapshot()
         case .prune(let cutoff): await prune(olderThan: cutoff)
+        case .erase: await erase()
+        case .armSummary: armSummary()
         }
+    }
+
+    /// Privacy › Erase history. A flush first, then the store drops the past, then one snapshot of the World
+    /// as it is now keeps the graph and the settings for the next start.
+    private func erase() async {
+        guard await write() else { return }
+        try? await parts.journal.eraseHistory()
+        try? await parts.journal.saveSnapshot(world)
+    }
+
+    /// The daily summary fires at the local time of its setting, or never when it is off.
+    private func armSummary() {
+        guard let delay = SummaryClock.delay(world.settings, now: parts.scheduler.now(), calendar: parts.calendar) else {
+            return parts.scheduler.cancel(DailySummary.timer)
+        }
+        parts.scheduler.start(DailySummary.timer, after: delay)
     }
 
     /// A flush first, so the old events still in the queue go too.

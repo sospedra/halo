@@ -103,6 +103,16 @@ public final class SQLiteStore: Store, Sendable {
         try await removeOffsetsOfMissingFiles()
     }
 
+    /// Privacy › Erase history: every event, snapshot, projected node and edge, and the hourly usage go.
+    /// Settings stay, and so do the transcript offsets, so the provider reads no old line again.
+    public func eraseHistory() async throws {
+        try await pool.write { db in
+            for table in ["events", "snapshots", "nodes", "edges", "usage_hourly"] {
+                try db.execute(sql: "DELETE FROM \(table)")
+            }
+        }
+    }
+
     // MARK: - Restart and History
 
     /// True when the log holds an event with this id.

@@ -14,6 +14,8 @@ public protocol Journal: Store {
     func restorePoint() async throws -> (world: World?, events: [Event])
     /// The newest snapshot at or before the moment, and the events after it up to the moment.
     func seekPoint(before moment: Date) async throws -> (world: World?, events: [Event])
+    /// Drops the whole past: events, snapshots and their projections. Settings stay.
+    func eraseHistory() async throws
 }
 
 /// The World after the events, applied in order. Effects are dropped, so a replay catches up in silence.

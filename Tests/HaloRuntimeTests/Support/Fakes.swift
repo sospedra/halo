@@ -75,6 +75,7 @@ actor RecordingJournal: Journal {
     func contains(_ id: EventID) async throws -> Bool { try await store.contains(id) }
     func restorePoint() async throws -> (world: World?, events: [Event]) { try await store.restorePoint() }
     func seekPoint(before moment: Date) async throws -> (world: World?, events: [Event]) { try await store.seekPoint(before: moment) }
+    func eraseHistory() async throws { try await store.eraseHistory() }
 }
 
 /// Values that a test awaits a few at a time, in the order they came, with no clock.

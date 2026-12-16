@@ -18,6 +18,8 @@ extension Runtime {
         public var drainLimit: Duration = .seconds(2)
         /// The unique part of the ids of the events the runtime makes: intents, timers, answers, lifecycle.
         public var newID: @Sendable () -> String = { UUID().uuidString }
+        /// The local calendar, for the time of the daily summary.
+        public var calendar = Calendar.current
 
         public init(reduce: @escaping Reduce, journal: any Journal, scheduler: any Scheduler) {
             self.reduce = reduce
