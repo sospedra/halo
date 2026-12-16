@@ -111,37 +111,6 @@ struct SheetButton: View {
     }
 }
 
-/// The key caps of one key equivalent, such as ⌘ and J for "⌘J". A named key, such as Space, is one cap.
-struct KeyCaps: View {
-    let keys: String
-
-    static let modifiers: Set<Character> = ["⌃", "⌥", "⇧", "⌘"]
-
-    static func caps(_ keys: String) -> [String] {
-        let marks = keys.prefix { modifiers.contains($0) }.map(String.init)
-        let rest = String(keys.dropFirst(marks.count))
-        return marks + (rest.isEmpty ? [] : [rest])
-    }
-
-    var body: some View {
-        HStack(spacing: Metrics.Onboarding.keyGap) {
-            ForEach(Array(Self.caps(keys).enumerated()), id: \.offset) { _, cap in
-                Text(cap)
-                    .font(TextStyle.ui(TypeScale.caption, .medium).font)
-                    .foregroundStyle(Tokens.Text.primary.color)
-                    .padding(.horizontal, Metrics.Onboarding.keyCapPadding)
-                    .frame(minWidth: Metrics.Onboarding.keyCap, minHeight: Metrics.Onboarding.keyCap)
-                    .background(RoundedRectangle(cornerRadius: Metrics.Onboarding.keyCapRadius, style: .continuous).fill(Tokens.Onboarding.keyCap.color))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Metrics.Onboarding.keyCapRadius, style: .continuous)
-                            .strokeBorder(Tokens.hairline.color, lineWidth: Metrics.hairlineWidth)
-                    )
-            }
-        }
-        .accessibilityLabel(keys)
-    }
-}
-
 /// A lesson picture at the screen's scale.
 struct SpecimenImage: View {
     let image: CGImage?

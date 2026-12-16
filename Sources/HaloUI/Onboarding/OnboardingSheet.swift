@@ -77,7 +77,7 @@ struct StepBody: View {
         case OnboardingFlow.permissions: PermissionsStep(guide: guide)
         case OnboardingFlow.readSession: SessionLesson()
         case OnboardingFlow.readSky: SkyLesson()
-        case OnboardingFlow.keys: KeysLesson()
+        case OnboardingFlow.keys: KeysLesson(keyMap: KeyMap(settings: guide.model.world.settings))
         default: ReadyStep(guide: guide)
         }
     }

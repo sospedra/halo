@@ -168,14 +168,17 @@ struct ShapeCard: View {
 }
 
 /// Step 6: a sample permission card and six keys, then the rule for risky commands.
+/// The keys come from the KeyMap, so a remapped key shows here as in its menu item.
 struct KeysLesson: View {
-    static let keys: [(String, String)] = [
-        ("Jump to the next session that needs you", UIKeys.needsYou),
-        (PermissionKeys.allow.title, PermissionKeys.allow.keys),
-        (PermissionKeys.deny.title, PermissionKeys.deny.keys),
-        ("Quick Look at anything", UIKeys.space),
-        ("Search sessions and files", UIKeys.search),
-        ("See every shortcut", UIKeys.shortcuts),
+    let keyMap: KeyMap
+
+    static let keys: [(String, KeyCommand)] = [
+        ("Jump to the next session that needs you", .needsYou),
+        ("Allow", .allow),
+        ("Deny", .deny),
+        ("Quick Look at anything", .quickLook),
+        ("Search sessions and files", .search),
+        ("See every shortcut", .shortcuts),
     ]
 
     var body: some View {
@@ -190,7 +193,7 @@ struct KeysLesson: View {
                         HStack {
                             Text(key.0).font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.primary.color)
                             Spacer(minLength: Metrics.Onboarding.rowGap)
-                            KeyCaps(keys: key.1)
+                            KeyCaps(caps: [keyMap.chord(key.1).caps])
                         }
                         .frame(height: Metrics.Onboarding.keyRow)
                         .accessibilityElement(children: .combine)
@@ -198,7 +201,7 @@ struct KeysLesson: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            Text("A risky command such as \(SampleRequest.mono("rm -rf")) or \(SampleRequest.mono("git push --force")) never takes \(PermissionKeys.allow.keys). It needs a click or \(PermissionKeys.allowAlways.keys).")
+            Text("A risky command such as \(SampleRequest.mono("rm -rf")) or \(SampleRequest.mono("git push --force")) never takes \(keyMap.label(.allow)). It needs a click or \(keyMap.label(.allowAlways)).")
                 .font(TextStyle.ui(TypeScale.body, .regular).font)
                 .foregroundStyle(Tokens.Text.secondary.color)
         }

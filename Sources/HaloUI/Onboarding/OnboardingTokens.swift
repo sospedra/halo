@@ -58,17 +58,13 @@ extension Metrics {
         public static let shapeCard = CGSize(width: 129, height: 153)
         public static let shapeGap: CGFloat = 10
         public static let shapeCanvas = CGSize(width: 64, height: 52)
-        /// A line drawing between its two end dots.
-        /// A talks line bows up by 12% of its length, so the line sits low in its picture.
+        /// A line drawing between its two end dots. A talks line bows up by 12% of its length,
+        /// so the line sits low in its picture.
         public static let lineCanvas = CGSize(width: 156, height: 40)
         public static let lineBase = 10.0
         public static let lineEnd = 3.5
         public static let lineVolume = 40
-        /// The key caps of the Keys step.
-        public static let keyCap: CGFloat = 22
-        public static let keyGap: CGFloat = 4
-        public static let keyCapPadding: CGFloat = 6
-        public static let keyCapRadius: CGFloat = 6
+        /// One key of the Keys step.
         public static let keyRow: CGFloat = 37
         /// The count tiles of the Ready step.
         public static let countHeight: CGFloat = 88
@@ -91,9 +87,8 @@ extension Tokens {
         /// The fill and the separators of a grouped list.
         public static let group = Tone.white(0.04)
         public static let separator = hairline
-        /// The box that shows the exact change of a setup step, and the key caps.
+        /// The box that shows the exact change of a setup step.
         public static let code = Tone.black.opacity(0.28)
-        public static let keyCap = Tone.white(0.1)
         /// A secondary button, and the selected segment of a choice.
         public static let control = Tone.white(0.1)
         public static let selected = Tone.white(0.16)
