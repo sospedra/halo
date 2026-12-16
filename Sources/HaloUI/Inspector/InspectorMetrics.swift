@@ -1,0 +1,45 @@
+import Foundation
+
+/// The sizes of the inspector panel. The panel draws with the radii, type and tokens of the design system;
+/// these are the measures only the inspector has.
+public enum InspectorMetrics {
+    /// § Screens › Inspector: it opens at 420 pt and resizes from 360 to 640 pt.
+    public static let width: CGFloat = 420
+    public static let widthRange: ClosedRange<CGFloat> = 360...640
+
+    /// The space between the panel and the window edges.
+    public static let margin: CGFloat = 12
+    /// The inner padding of the panel and its sections.
+    public static let padding: CGFloat = 16
+    /// The gap between items of a row, and between rows of a list.
+    public static let gap: CGFloat = 8
+    /// The smaller gap inside one item, such as between a label and its value.
+    public static let tightGap: CGFloat = 4
+    /// The node glyph beside the name.
+    public static let glyph: CGFloat = 28
+    /// A header button: back, forward, close.
+    public static let button: CGFloat = 26
+    /// The grab area of the resize edge.
+    public static let resizeHandle: CGFloat = 6
+    /// The narrowest column of the summary strip.
+    public static let summaryColumn: CGFloat = 84
+    /// The height of the context bar in the summary strip.
+    public static let meterHeight: CGFloat = 4
+    /// The token chart of the Usage tab.
+    public static let chartHeight: CGFloat = 140
+    /// A transcript row never draws narrower than this.
+    public static let minimumRowWidth: CGFloat = 200
+    /// The composer grows to this many lines, then scrolls.
+    public static let composerLines = 6
+    /// Rows the @ typeahead shows.
+    public static let typeaheadRows = 8
+    /// Items of one transcript page.
+    public static let transcriptPage = 50
+    /// The Activity tab reads this far back.
+    public static let activityWindow: TimeInterval = 24 * 3_600
+
+    /// The width a drag or a stored value asks for, held in range.
+    public static func clamp(_ width: CGFloat) -> CGFloat {
+        min(max(width, widthRange.lowerBound), widthRange.upperBound)
+    }
+}
