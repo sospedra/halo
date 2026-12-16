@@ -94,7 +94,7 @@ struct LaneRows: View {
             .accessibilityLabel("Lanes")
             .accessibilityValue(history.caption.time)
             .accessibilityAdjustableAction { direction in
-                _ = history.press(direction == .increment ? UIKeys.right : UIKeys.left)
+                history.adjust(by: direction == .increment ? 1 : -1)
             }
         }
     }

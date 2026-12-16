@@ -16,14 +16,16 @@ public struct HistoryOptions: Sendable {
     public init() {}
 }
 
-/// The keys only History reads (K26, K27). Space, ← and → are the UI chart's own.
+/// The History keys by their names in the default table of the KeyMap. A remapped key reaches History by this name.
 public enum HistoryKeys {
-    public static let previousMark = "⇧←", nextMark = "⇧→", slower = "[", faster = "]"
+    public static let play = KeyCommand.play.name, stepBack = KeyCommand.stepBack.name, stepForward = KeyCommand.stepForward.name
+    public static let previousMark = KeyCommand.previousMark.name, nextMark = KeyCommand.nextMark.name
+    public static let slower = KeyCommand.slower.name, faster = KeyCommand.faster.name
 }
 
 /// The History screen of one window (§ Screens › History): the range and its tape, the playhead and the World
 /// at it, play and its speed, the event list filter, and the inspector of a replay.
-/// Chart 12 owns the time region. The window steps it, then calls `follow`, `press` and `react`.
+/// Chart 12 owns the time region. The window steps it, then calls `follow`, `perform` and `react`.
 @MainActor @Observable
 public final class HistoryController {
     public let scene: GraphScene
@@ -99,10 +101,15 @@ public final class HistoryController {
 
     /// Follows the view and time regions after the window stepped chart 12.
     public func follow(_ ui: UIMachine, from before: UIMachine) {
-        let switched = ui.isHistory != before.isHistory
-        if switched { ui.isHistory ? enter() : leave() }
-        if switched || ui.time != before.time { set(ui.time) }
+        sync(ui)
         if ui.fits != before.fits, isShown { fit(animated: true) }
+    }
+
+    /// Brings the screen in line with chart 12. It compares with what the screen last followed, so a second call changes nothing.
+    private func sync(_ ui: UIMachine) {
+        let switched = ui.isHistory != isShown
+        if switched { ui.isHistory ? enter() : leave() }
+        if switched || ui.time != time { set(ui.time) }
     }
 
     private func enter() {
@@ -152,17 +159,29 @@ public final class HistoryController {
 
     // MARK: - Keys
 
-    /// K24 to K27 and esc, after chart 12 took the key. True when History used it.
+    /// K24 to K27, from the key router after chart 12 took the key. True when History used it.
+    public func perform(_ command: KeyCommand) -> Bool {
+        sync(model.ui)
+        return press(command.name)
+    }
+
+    /// A History key by its name in the default table, and esc for the replay inspector. True when History used it.
     public func press(_ key: String) -> Bool {
         guard isShown, model.ui.overlay == .none else { return false }
         switch key {
-        case UIKeys.left, UIKeys.right: return step(key == UIKeys.right ? 1 : -1, where: filter.admits)
+        case HistoryKeys.stepBack, HistoryKeys.stepForward: return step(key == HistoryKeys.stepForward ? 1 : -1, where: filter.admits)
         case HistoryKeys.previousMark, HistoryKeys.nextMark: return jump(key == HistoryKeys.nextMark ? 1 : -1)
         case HistoryKeys.slower, HistoryKeys.faster: return faster(key == HistoryKeys.faster ? 1 : -1)
-        case UIKeys.space: return time == .live ? playFromStart() : false
+        case HistoryKeys.play: return time == .live ? playFromStart() : false
         case UIKeys.escape: return closeInspector()
         default: return false
         }
+    }
+
+    /// VoiceOver's adjust on the lanes: the playhead moves one row of the event list, as ← and → do.
+    public func adjust(by direction: Int) {
+        if time != .paused { chart(.scrub) }
+        _ = step(direction, where: filter.admits)
     }
 
     /// K25: the playhead moves to the next or previous row of the event list.

@@ -2,14 +2,16 @@ import Foundation
 import HaloKit
 import HaloUI
 
-/// The History screen wired the way the window wires it: a key steps chart 12 first, then History follows
-/// the chart and takes the key. The clock stands still at the end of the busy day, and play runs only on `tick`.
+/// The History screen wired the way the window wires it: a key goes through the KeyMap router, which steps
+/// chart 12 and hands History its commands, then History follows the chart. The clock stands still after the
+/// busy day, and play runs only on `tick`.
 @MainActor final class HistoryWindow {
     static let size = CGSize(width: 1440, height: 900)
 
     let hub: ArchiveHub
     let model: ShellModel
     let history: HistoryController
+    let router: KeyRouter
 
     init(hub: ArchiveHub, now: Date? = nil) {
         self.hub = hub
@@ -24,7 +26,11 @@ import HaloUI
         options.layout = ForceLayout(runsInBackground: false)
         history = HistoryController(hub: hub, model: model, options: options)
         history.scene.textureScale = 1
+        router = KeyRouter(model: model, inspector: InspectorController(hub: hub), board: AskBoard(looks: ShellLooks()))
         history.chart = { [unowned self] event in self.step(event) }
+        var actions = KeyActions()
+        actions.history = { [unowned self] command in self.history.perform(command) }
+        router.actions = actions
     }
 
     func step(_ event: UIEvent) {
@@ -33,14 +39,13 @@ import HaloUI
         history.follow(model.ui, from: before)
     }
 
-    /// As the window does: chart 12 takes the key, History follows it, then History takes the key.
+    /// As the window does: the router runs the key's command, then History follows chart 12.
     @discardableResult
     func press(_ key: String) -> Bool {
         let before = model.ui
-        model.handle(.key(key))
+        let outcome = router.press(KeyChord(key) ?? KeyChord(key, []))
         history.follow(model.ui, from: before)
-        let used = history.press(key)
-        return used || model.ui != before
+        return outcome != .unused
     }
 
     /// Opens History and waits for its range.

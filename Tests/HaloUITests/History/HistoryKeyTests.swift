@@ -13,15 +13,15 @@ import XCTest
 
     func test_K25_arrowsStepOneEventOfTheList() async throws {
         let window = try await window()
-        await window.pressAndSettle(UIKeys.left)
+        await window.pressAndSettle(HistoryKeys.stepBack)
         XCTAssertEqual(window.model.ui.time, .paused)
         XCTAssertEqual(window.history.playhead, HistoryWindow.at("14:31:58"))
-        await window.pressAndSettle(UIKeys.left)
+        await window.pressAndSettle(HistoryKeys.stepBack)
         XCTAssertEqual(window.history.playhead, HistoryWindow.at("14:31:28"))
-        await window.pressAndSettle(UIKeys.right)
+        await window.pressAndSettle(HistoryKeys.stepForward)
         XCTAssertEqual(window.history.playhead, HistoryWindow.at("14:31:58"))
         window.history.choose(filter: .needsYou)
-        await window.pressAndSettle(UIKeys.left)
+        await window.pressAndSettle(HistoryKeys.stepBack)
         XCTAssertEqual(window.history.playhead, HistoryWindow.at("14:30:00"), "the arrows follow the list's filter")
         XCTAssertEqual(window.history.scene.world.at, HistoryWindow.at("14:30:00"))
     }
@@ -41,14 +41,14 @@ import XCTest
 
     func test_K24_spacePlaysAndPausesAtTheChosenSpeed() async throws {
         let window = try await window()
-        await window.pressAndSettle(UIKeys.left)
+        await window.pressAndSettle(HistoryKeys.stepBack)
         let start = window.history.playhead
-        await window.pressAndSettle(UIKeys.space)
+        await window.pressAndSettle(HistoryKeys.play)
         XCTAssertEqual(window.model.ui.time, .playing)
         window.history.tick(1)
         await window.history.settle()
         XCTAssertEqual(window.history.playhead, start.addingTimeInterval(1))
-        await window.pressAndSettle(UIKeys.space)
+        await window.pressAndSettle(HistoryKeys.play)
         XCTAssertEqual(window.model.ui.time, .paused)
         window.history.tick(1)
         XCTAssertEqual(window.history.playhead, start.addingTimeInterval(1), "a paused playhead stays")
@@ -56,7 +56,7 @@ import XCTest
 
     func test_K24_spaceWhileLivePlaysTheRangeFromItsStartAndPlayEndsLive() async throws {
         let window = try await window()
-        await window.pressAndSettle(UIKeys.space)
+        await window.pressAndSettle(HistoryKeys.play)
         XCTAssertEqual(window.model.ui.time, .playing)
         XCTAssertEqual(window.history.playhead, window.history.tape.axis.start)
         window.history.tick(24 * 3_600)
@@ -72,8 +72,8 @@ import XCTest
         window.press(HistoryKeys.faster)
         window.press(HistoryKeys.faster)
         XCTAssertEqual(window.history.speed, 60)
-        await window.pressAndSettle(UIKeys.left)
-        await window.pressAndSettle(UIKeys.space)
+        await window.pressAndSettle(HistoryKeys.stepBack)
+        await window.pressAndSettle(HistoryKeys.play)
         let start = window.history.playhead
         window.history.tick(0.5)
         XCTAssertEqual(window.history.playhead, start.addingTimeInterval(30))
@@ -97,7 +97,7 @@ import XCTest
 
     func test_K8_graphViewSetsTimeLive() async throws {
         let window = try await window()
-        await window.pressAndSettle(UIKeys.left)
+        await window.pressAndSettle(HistoryKeys.stepBack)
         await window.pressAndSettle(UIKeys.graph)
         XCTAssertEqual(window.model.ui.time, .live)
         XCTAssertFalse(window.history.isReplay)
@@ -107,7 +107,7 @@ import XCTest
         let window = try await window()
         window.press(UIKeys.search)
         window.press(HistoryKeys.faster)
-        XCTAssertFalse(window.history.press(HistoryKeys.faster))
         XCTAssertEqual(window.history.speed, 1)
+        XCTAssertFalse(window.history.perform(.faster))
     }
 }
