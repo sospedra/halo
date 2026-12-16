@@ -159,4 +159,11 @@ import XCTest
     private static func feed(_ world: World, _ kind: EventKind, from provider: ProviderID) -> World {
         reduce(world, Event(id: EventID(UUID().uuidString), at: world.at, provider: provider, subject: NodeID("halo/core"), kind: kind)).0
     }
+
+    /// A `set` intent from the hub socket can store any number as the step. A number that is no step resumes at the first.
+    func test_R19_aStoredStepNoIntegerHoldsResumesAtTheFirst() {
+        for wild in [1e300, -1e300, 2.5] {
+            XCTAssertEqual(OnboardingFlow.resume([OnboardingFlow.stepKey: .number(wild)]), OnboardingFlow.first)
+        }
+    }
 }

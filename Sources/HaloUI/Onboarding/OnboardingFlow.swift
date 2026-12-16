@@ -29,7 +29,7 @@ public enum OnboardingFlow {
 
     static func stored(_ settings: [String: SettingValue]) -> Int? {
         guard case .number(let value) = settings[stepKey] else { return nil }
-        return Int(value)
+        return Int(exactly: value)
     }
 
     /// The titles of the footer buttons of a step. Step 1 has no way back.
