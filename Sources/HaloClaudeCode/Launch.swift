@@ -60,6 +60,7 @@ enum LaunchArguments {
 extension ClaudeCodeProvider {
     /// `claude --bg --name <name> -- "<prompt>"` in the project folder.
     func performStart(_ project: ProjectID, prompt: String, name: String?) async -> CommandResult {
+        guard capabilities.contains(.start) else { return .unsupported }
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: project.raw, isDirectory: &isFolder), isFolder.boolValue else {
             return .refused("The folder \(project.raw) does not exist.")
@@ -69,6 +70,7 @@ extension ClaudeCodeProvider {
 
     /// `claude --resume <id> --bg "<prompt>"` in the session's folder.
     func performResume(_ node: NodeID, prompt: String?) async -> CommandResult {
+        guard capabilities.contains(.resume) else { return .unsupported }
         guard let session = Nodes.sessionID(of: node) else { return .refused("Only a session can resume.") }
         guard let folder = sessionFolder(session) else { return .refused("Halo cannot find the folder of this session.") }
         return await launch(LaunchArguments.resume(session, prompt: prompt), in: folder)

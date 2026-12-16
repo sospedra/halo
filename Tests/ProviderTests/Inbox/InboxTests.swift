@@ -85,8 +85,8 @@ final class InboxTests: XCTestCase {
     static let folder = "/Users/dev/code/meridian"
     var node: NodeID { NodeID("claude-code/session/\(Self.session)") }
 
-    /// A provider on temporary folders, with the receiver's session file, inbox socket file and transcript.
-    func rig(socket: Bool = true) throws -> (ProviderHarness, FakeReceiver) {
+    /// A hooked provider on temporary folders, with the receiver's session file, inbox socket file and transcript.
+    func rig(socket: Bool = true) async throws -> (ProviderHarness, FakeReceiver) {
         let harness = try ProviderHarness(ProviderHarness.Setup(binary: true)) { paths in
             let socketPath = paths.socketFolders[0].appending(path: "\(Self.pid).sock")
             var record: [String: Any] = ["pid": Self.pid, "sessionId": Self.session, "cwd": Self.folder, "kind": "interactive"]
@@ -100,6 +100,11 @@ final class InboxTests: XCTestCase {
         let transcript = harness.transcript(Self.session, project: "-Users-dev-code-meridian")
         let head = #"{"type":"user","uuid":"a1","cwd":"/Users/dev/code/meridian","message":{"role":"user","content":"hi"}}"#
         try ProviderHarness.write(Data((head + "\n").utf8), to: transcript)
+        try await harness.start()
+        addTeardownBlock { await harness.stop() }
+        let steps = await harness.provider.setupSteps()
+        try await harness.provider.apply(try XCTUnwrap(steps.first))
+        try await harness.waitFor("chat") { _ in harness.provider.capabilities.contains(.chat) }
         return (harness, FakeReceiver(transcript: transcript))
     }
 
@@ -110,7 +115,7 @@ final class InboxTests: XCTestCase {
     }
 
     func test_C5_deliverConfirmsFromReceiverTranscript() async throws {
-        let (harness, receiver) = try rig()
+        let (harness, receiver) = try await rig()
 
         receiver.answer(.takes)
         let taken = await deliver("Reply with the word received.", harness, receiver)
@@ -119,7 +124,7 @@ final class InboxTests: XCTestCase {
         XCTAssertEqual(write.socket, harness.paths.socketFolders[0].appending(path: "3081.sock").path)
         XCTAssertEqual(write.lines.count, 2)
         XCTAssertEqual(write.lines[0]["type"]?.string, "auth")
-        XCTAssertNotNil(write.lines[0]["token"]?.string)
+        XCTAssertEqual(write.lines[0]["token"]?.string, String(repeating: "0", count: 32))
         XCTAssertEqual(write.lines[1]["msgV"]?.number, 1)
         XCTAssertEqual(write.lines[1]["type"]?.string, "user")
         XCTAssertEqual(write.lines[1]["message"]?["role"]?.string, "user")
@@ -141,7 +146,7 @@ final class InboxTests: XCTestCase {
     }
 
     func test_C5_anotherPeerMessageDoesNotConfirmThisOne() async throws {
-        let (harness, receiver) = try rig()
+        let (harness, receiver) = try await rig()
         let wire = InboxWire(
             write: { _, lines in
                 let id = JSONValue.parse(lines[1])?["msg_id"]?.string ?? ""
@@ -156,7 +161,7 @@ final class InboxTests: XCTestCase {
     }
 
     func test_C5_sessionWithoutSocketResumesWithTheText() async throws {
-        let (harness, receiver) = try rig(socket: false)
+        let (harness, receiver) = try await rig(socket: false)
         let launcher = FakeLauncher()
         let result = await ClaudeRunner.$current.withValue(launcher.runner) {
             await deliver("Pick up where you left off.", harness, receiver)
@@ -169,7 +174,7 @@ final class InboxTests: XCTestCase {
     }
 
     func test_R5_resumeRunsClaudeWithNoOtherFlag() async throws {
-        let (harness, _) = try rig()
+        let (harness, _) = try await rig()
         let launcher = FakeLauncher()
         let result = await ClaudeRunner.$current.withValue(launcher.runner) {
             await harness.provider.perform(.resume(node, prompt: "Continue."))
@@ -188,7 +193,7 @@ final class InboxTests: XCTestCase {
     }
 
     func test_R5_resumeFindsTheFolderInTheTranscript() async throws {
-        let (harness, _) = try rig()
+        let (harness, _) = try await rig()
         try FileManager.default.removeItem(at: harness.paths.sessionsFolder.appending(path: "\(Self.pid).json"))
         let launcher = FakeLauncher()
         let result = await ClaudeRunner.$current.withValue(launcher.runner) {
@@ -199,7 +204,7 @@ final class InboxTests: XCTestCase {
     }
 
     func test_R5_startRunsClaudeInTheProjectFolder() async throws {
-        let (harness, _) = try rig()
+        let (harness, _) = try await rig()
         let project = harness.folder.appending(path: "code/lantern")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let launcher = FakeLauncher()
@@ -217,8 +222,16 @@ final class InboxTests: XCTestCase {
         XCTAssertEqual(launcher.runs.count, 1)
     }
 
+    func test_C5_hooklessProviderDoesNotDeliver() async throws {
+        let harness = try ProviderHarness()
+        try await harness.start()
+        let result = await harness.provider.perform(.deliver(node, text: "hello"))
+        XCTAssertEqual(result, .unsupported)
+        await harness.stop()
+    }
+
     func test_K14_interruptStaysUnsupported() async throws {
-        let (harness, _) = try rig()
+        let (harness, _) = try await rig()
         let result = await harness.provider.perform(.interrupt(node))
         XCTAssertEqual(result, .unsupported)
         XCTAssertFalse(harness.provider.capabilities.contains(.interrupt))

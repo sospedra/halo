@@ -34,14 +34,16 @@ public struct InboxWire: Sendable {
 
 extension ClaudeCodeProvider {
     /// C5 with decision 9.2. A session with no inbox socket gets the resume route of § Chat and references.
+    /// Without hooks the provider offers no chat, so deliver is unsupported.
     func performDeliver(_ node: NodeID, text: String) async -> CommandResult {
+        guard capabilities.contains(.chat) else { return .unsupported }
         guard let session = Nodes.sessionID(of: node) else { return .refused("Only a session takes a message.") }
         guard let socket = inboxSocket(of: session) else { return await performResume(node, prompt: text) }
         let wire = InboxWire.current
         let message = InboxMessage(id: UUID().uuidString.lowercased(), text: text)
         var watch = TranscriptWatch(file: sessionFile(session))
         do {
-            try await wire.write(socket, message.lines(token: options.token))
+            try await wire.write(socket, message.lines(token: InboxMessage.unknownToken))
         } catch {
             return .refused(String(describing: error))
         }
@@ -83,6 +85,10 @@ struct SessionFileRecord: Decodable, Sendable {
 
 /// The two lines `deliver` writes (fact 1): the auth line, then one message line with a msg_id Halo made.
 struct InboxMessage: Sendable, Equatable {
+    /// The provider does not know the receiver's token. A default-mode session accepts any token (decision 9.2),
+    /// and this is the wrong token M0 measured. Halo's own hook token never leaves Halo this way.
+    static let unknownToken = String(repeating: "0", count: 32)
+
     let id: String
     let text: String
 
