@@ -71,3 +71,24 @@ extension Font.Weight {
         }
     }
 }
+
+extension EnvironmentValues {
+    /// The Text size setting: 1.0, 1.15 or 1.3. Panels that set their fonts through `haloFont` scale by it.
+    @Entry public var haloTextSize: CGFloat = 1
+}
+
+extension View {
+    /// A font of the design system, scaled by the Text size setting of the environment.
+    public func haloFont(_ style: TextStyle) -> some View {
+        modifier(HaloFont(style: style))
+    }
+}
+
+struct HaloFont: ViewModifier {
+    let style: TextStyle
+    @Environment(\.haloTextSize) private var size
+
+    func body(content: Content) -> some View {
+        content.font(style.scaled(size).font)
+    }
+}
