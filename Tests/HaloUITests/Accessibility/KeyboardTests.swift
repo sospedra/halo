@@ -1,54 +1,70 @@
 import AppKit
 import HaloKit
 import HaloUI
-import SwiftUI
 import XCTest
 
 /// A2: the whole graph works from the keyboard, and focus shows as a 2 pt accent ring at R + 6.
 @MainActor final class KeyboardTests: XCTestCase {
-    /// The window's keys as the chart reads them, with the focus map of the scene's layout.
+    /// The window's keys as AppKit delivers them: each key event becomes a chord, and the KeyMap router runs it,
+    /// as the window's key monitor does. The focus map holds the scene's layout, as the shell builds it.
     @MainActor private struct Walk {
         let model: ShellModel
         let scene: GraphScene
         let headless: Headless
+        let router: KeyRouter
 
-        func press(_ key: String) {
+        @discardableResult
+        func press(_ characters: String, code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> KeyOutcome {
             let points = Dictionary(uniqueKeysWithValues: model.world.nodes.keys.compactMap { id in scene.position(of: id).map { (id, $0) } })
             model.update(FocusMap.make(model.world, looks: model.looks, points: points))
-            model.handle(.key(key))
+            guard let event = Self.event(characters, code: code, flags), let chord = KeyChord(event: event) else { return .unused }
+            let outcome = router.press(chord)
             scene.focused = model.ui.focusedNode
+            return outcome
+        }
+
+        static func event(_ characters: String, code: UInt16, _ flags: NSEvent.ModifierFlags) -> NSEvent? {
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+            )
         }
     }
 
-    private func walk(_ world: World) throws -> Walk {
+    /// Key codes of the keys the walks press.
+    private enum Code {
+        static let j: UInt16 = 38, enter: UInt16 = 36, tab: UInt16 = 48
+        static let arrows: [(String, UInt16)] = [("←", 123), ("→", 124), ("↓", 125), ("↑", 126)]
+    }
+
+    private func walk(_ world: World, board: AskBoard) throws -> Walk {
         let scene = Scenes.scene(world)
         scene.layout.settle()
         let headless = try XCTUnwrap(Headless(scene: scene))
         headless.frame(at: 0)
         let model = ShellModel(looks: TestLooks())
         model.show(world)
-        return Walk(model: model, scene: scene, headless: headless)
+        let inspector = InspectorController(hub: FixedHub(fixed: world), world: world)
+        return Walk(model: model, scene: scene, headless: headless, router: KeyRouter(model: model, inspector: inspector, board: board))
     }
 
     /// ⌘J reaches the oldest request, ⌘J again the next, then ⌘↩ answers it. No pointer event takes part:
-    /// the key goes through the window's key equivalents, as a person's key press would.
+    /// every key is a key event that the KeyMap router runs, as the window's key monitor runs it.
     func test_A2_keyboardWalkAnswersAPermission() throws {
         let world = try Scenes.world("needs-you")
-        let walk = try walk(world)
-        walk.press(UIKeys.needsYou)
+        let board = AskBoard(looks: TestLooks(), world: world)
+        var sent: [Intent] = []
+        board.send = { sent.append($0) }
+        let walk = try walk(world, board: board)
+        walk.press("j", code: Code.j, .command)
         XCTAssertEqual(walk.scene.focused, NeedsYou.auth)
-        walk.press(UIKeys.needsYou)
+        walk.press("j", code: Code.j, .command)
         XCTAssertEqual(walk.scene.focused, NeedsYou.perf)
         let ring = try XCTUnwrap(walk.scene.drawing(of: NeedsYou.perf)?.focusRing)
         XCTAssertEqual(ring, try XCTUnwrap(walk.scene.drawing(of: NeedsYou.perf)).radius + 6, accuracy: 1e-9)
 
-        let board = AskBoard(looks: TestLooks(), world: world)
-        var sent: [Intent] = []
-        board.send = { sent.append($0) }
-        let keys = KeyWindow(Color.clear.permissionKeys(board) { KeyFocus(node: walk.scene.focused) })
-        XCTAssertTrue(keys.press("\r", keyCode: 36, modifiers: .command))
+        XCTAssertEqual(walk.press("\r", code: Code.enter, .command), .done)
         XCTAssertEqual(sent, [.decide(NeedsYou.fetch, .allow(confirmed: false))])
-
         var core = Core(world)
         let effects = core.send(try XCTUnwrap(sent.first))
         XCTAssertEqual(effects.commands, [.decide(NeedsYou.fetch, .allow(confirmed: false))])
@@ -59,21 +75,20 @@ import XCTest
     /// ⇥ follows priority: needs you, errors, working, then the rest. Arrows take the nearest node that way.
     func test_A2_tabFollowsPriorityAndArrowsMoveByDirection() throws {
         let world = try Scenes.world("busy")
-        let walk = try walk(world)
-        walk.press(UIKeys.next)
-        let first = try XCTUnwrap(walk.scene.focused)
-        XCTAssertEqual(world.nodes[first]?.name, "auth-statechart", "Tab starts at what needs you")
-        walk.press(UIKeys.next)
+        let walk = try walk(world, board: AskBoard(looks: TestLooks(), world: world))
+        walk.press("\t", code: Code.tab)
+        XCTAssertEqual(world.nodes[try XCTUnwrap(walk.scene.focused)]?.name, "auth-statechart", "Tab starts at what needs you")
+        walk.press("\t", code: Code.tab)
         XCTAssertEqual(world.nodes[try XCTUnwrap(walk.scene.focused)]?.name, "vitest", "then errors")
-        for arrow in [UIKeys.left, UIKeys.right, UIKeys.up, UIKeys.down] {
+        for (arrow, code) in Code.arrows {
             let before = try XCTUnwrap(walk.scene.focused)
-            walk.press(arrow)
+            walk.press(arrow, code: code)
             let after = try XCTUnwrap(walk.scene.focused)
             let (from, to) = (try XCTUnwrap(walk.scene.position(of: before)), try XCTUnwrap(walk.scene.position(of: after)))
             switch arrow {
-            case UIKeys.left: XCTAssertLessThanOrEqual(to.x, from.x)
-            case UIKeys.right: XCTAssertGreaterThanOrEqual(to.x, from.x)
-            case UIKeys.up: XCTAssertGreaterThanOrEqual(to.y, from.y)
+            case "←": XCTAssertLessThanOrEqual(to.x, from.x)
+            case "→": XCTAssertGreaterThanOrEqual(to.x, from.x)
+            case "↑": XCTAssertGreaterThanOrEqual(to.y, from.y)
             default: XCTAssertLessThanOrEqual(to.y, from.y)
             }
         }
@@ -85,7 +100,7 @@ import XCTest
         let scene = Scenes.scene(world)
         scene.layout.settle()
         let headless = try XCTUnwrap(Headless(scene: scene))
-        let perf = try world.id("web-perf")
+        let perf = try world.named("web-perf")
         scene.focused = perf
         headless.frame(at: 0)
         scene.fit(animated: false)
@@ -100,29 +115,5 @@ import XCTest
         XCTAssertEqual(pixel.blue, accent.blue, accuracy: 0.12)
         scene.focused = nil
         XCTAssertNil(scene.drawing(of: perf)?.focusRing)
-    }
-}
-
-/// An offscreen window that takes key equivalents, as the app's window does.
-@MainActor final class KeyWindow {
-    let window: NSWindow
-    let host: NSView
-
-    init(_ content: some View) {
-        host = NSHostingView(rootView: content.frame(width: 200, height: 100))
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = host
-        host.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-    }
-
-    /// A key down with modifiers, sent as AppKit sends a key equivalent. True when a control took it.
-    func press(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
-        guard let event = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
-            isARepeat: false, keyCode: keyCode
-        ) else { return false }
-        return window.performKeyEquivalent(with: event)
     }
 }

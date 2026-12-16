@@ -7,8 +7,9 @@ import XCTest
 /// The screens of Halo as a person meets them, each over a fixture World, ready for the audit.
 /// A screen that another work package adds joins the list with one entry.
 @MainActor enum AuditScreens {
-    /// The screens this checkout builds. History, Settings, Shortcuts and Onboarding join when their work packages land.
-    static let names = ["graph", "requests", "inspector", "menu bar", "empty sky", "read-only"]
+    /// The screens this checkout builds. History and Onboarding join when their work packages land.
+    static let names = ["graph", "requests", "inspector", "menu bar", "empty sky", "read-only", "shortcuts", "search"]
+        + SettingsPane.allCases.map { "settings " + $0.title }
 
     static func audit(_ name: String) throws -> ScreenAudit {
         switch name {
@@ -17,7 +18,10 @@ import XCTest
         case "inspector": return try inspector()
         case "menu bar": return try menuBar()
         case "empty sky": return try empty(name, link: nil)
-        default: return try empty(name, link: "hookless")
+        case "read-only": return try empty(name, link: "hookless")
+        case "shortcuts": return try overlay(name, key: "⌘/")
+        case "search": return try overlay(name, key: "⌘K")
+        default: return try settings(name)
         }
     }
 
@@ -79,7 +83,7 @@ import XCTest
     /// The inspector on a session that asks, with its pinned request card.
     static func inspector() throws -> ScreenAudit {
         let stage = try stage("needs-you")
-        let controller = InspectorController(hub: PreviewHub(world: stage.world), world: stage.world)
+        let controller = InspectorController(hub: FixedHub(fixed: stage.world), world: stage.world)
         let asking = try XCTUnwrap(stage.board.requests.first?.node)
         controller.open(asking)
         let panel = InspectorPanel(controller: controller) { node in
@@ -120,5 +124,27 @@ import XCTest
             EmptyStates(facts: facts) {}
             Toolbar(model: stage.model) { _ in }
         })
+    }
+
+    /// An overlay of chart 12 over the window, opened by its key.
+    static func overlay(_ name: String, key: String) throws -> ScreenAudit {
+        let stage = try stage("busy")
+        stage.model.handle(.key(key))
+        return ScreenAudit(name, backdrop: stage.backdrop, content: ZStack {
+            window(stage)
+            ShortcutOverlays(model: stage.model, actions: OverlayActions())
+        })
+    }
+
+    /// One pane of the Settings window, a standard window on the system's dark window background.
+    static func settings(_ name: String) throws -> ScreenAudit {
+        let world = try Scenes.world("busy")
+        let store = SettingsStore()
+        store.show(world)
+        store.pane = try XCTUnwrap(SettingsPane.allCases.first { "settings " + $0.title == name })
+        let size = CGSize(width: 900, height: 640)
+        let background = Color(nsColor: .windowBackgroundColor).environment(\.colorScheme, .dark)
+        let sky = try XCTUnwrap(DisplayTests.render(background, size: size))
+        return ScreenAudit(name, backdrop: Backdrop(size: size, sky: sky), content: SettingsView(store: store))
     }
 }

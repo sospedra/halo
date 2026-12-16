@@ -64,10 +64,10 @@ import XCTest
         options.differentiateWithoutColor = false
         XCTAssertNil(try grayscale(Self.session("live.blocked"), options).symbol, "symbols follow the setting")
         var world = try Scenes.world("busy")
-        let linear = try world.id("linear")
+        let linear = try world.named("linear")
         world.nodes[linear]?.state = "failing"
         let busy = Scenes.scene(world)
-        XCTAssertEqual(busy.drawing(of: try world.id("next dev"))?.inside, "3000", "a listening process shows its port")
+        XCTAssertEqual(busy.drawing(of: try world.named("next dev"))?.inside, "3000", "a listening process shows its port")
         XCTAssertEqual(busy.drawing(of: linear)?.badge, true, "a failing connection shows the error badge")
         options.stateSymbols = false
         XCTAssertEqual(Scenes.scene(world, options: options).drawing(of: linear)?.badge, false)
@@ -87,7 +87,7 @@ import XCTest
         headless.frame(at: 0)
         scene.fit(animated: false)
         headless.frame(at: AuditScreens.settled)
-        let id = try world.id("web-perf")
+        let id = try world.named("web-perf")
         XCTAssertNil(scene.drawing(of: id)?.nameRadius)
         XCTAssertNotNil(curved.scene.drawing(of: id)?.nameRadius)
         let name = try XCTUnwrap(scene.texts().first { $0.text == "web-perf" })
@@ -111,7 +111,7 @@ import XCTest
         let headless = try XCTUnwrap(Headless(scene: scene))
         headless.frame(at: 0)
         headless.frame(at: AuditScreens.settled)
-        let tiny = try world.id("bundle-scan")
+        let tiny = try world.named("bundle-scan")
         XCTAssertEqual(scene.drawing(of: tiny)?.radius, 7)
         let view = GraphSKView(frame: CGRect(origin: .zero, size: Scenes.board))
         let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -159,7 +159,7 @@ import XCTest
     /// Caption line 2 shows always, on hover and focus, or never. The focused node always shows it.
     func test_A11_secondCaptionLineFollowsItsSetting() throws {
         let world = try Scenes.world("busy")
-        let id = try world.id("web-perf")
+        let id = try world.named("web-perf")
         let line2 = "3/7 · +128 −40 · $1.84"
         let expected: [(String, GraphOptions.SecondLine, Bool)] = [("always", .always, true), ("hover", .hover, false), ("never", .never, false)]
         for (value, setting, shows) in expected {

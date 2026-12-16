@@ -66,5 +66,12 @@ import AppKit
     /// Every element under this one, this one first.
     var all: [AXItem] { [self] + children.flatMap(\.all) }
 
+    /// The elements an audit checks: every element, but not the parts inside a control, such as the button
+    /// of a search field or the knob of a slider. They take their name and size from their control.
+    func audited(controls: Set<String>) -> [AXItem] {
+        let inside = controls.contains(role ?? "") ? [] : children.flatMap { $0.audited(controls: controls) }
+        return [self] + inside
+    }
+
     var summary: String { "\(path) \(role ?? "-") \"\(name)\"" }
 }

@@ -17,7 +17,7 @@ import XCTest
     /// The spec's example: Label: web-perf, Claude session in lantern. The value counts the readings.
     func test_A3_voiceOverReadsTheLabelOfAFixtureNode() throws {
         let world = try Scenes.world("busy")
-        let node = try XCTUnwrap(world.nodes[try world.id("web-perf")])
+        let node = try XCTUnwrap(world.nodes[try world.named("web-perf")])
         let speech = NodeSpeech.make(node, in: world, looks: ChartLooks())
         XCTAssertEqual(speech.label, "web-perf, Claude session in lantern")
         XCTAssertEqual(speech.value, "Thinking since \(AskText.exact(node.since)). Context 62 percent. 3 of 7 tasks. "
@@ -129,7 +129,7 @@ import XCTest
     /// Time on screen is relative. The value holds the exact time, so it does not change as the minutes pass.
     func test_A13_theValueHoldsTheExactTime() throws {
         let world = try Scenes.world("busy")
-        let id = try world.id("web-perf")
+        let id = try world.named("web-perf")
         let node = try XCTUnwrap(world.nodes[id])
         let scene = Scenes.scene(world)
         let element = try XCTUnwrap(scene.accessibility.element(of: id, in: scene))

@@ -21,8 +21,13 @@ struct AuditWaiver: Equatable {
     let name: String
     let rule: String
 
+    /// A field that ends in * matches every value that starts with what comes before it, so "settings *" covers each pane.
     func covers(_ issue: AuditIssue) -> Bool {
-        issue.screen == screen && issue.role == role && issue.name == name && issue.rule == rule
+        Self.matches(screen, issue.screen) && issue.role == role && Self.matches(name, issue.name) && issue.rule == rule
+    }
+
+    static func matches(_ pattern: String, _ value: String) -> Bool {
+        pattern.hasSuffix("*") ? value.hasPrefix(pattern.dropLast()) : pattern == value
     }
 
     static func load() throws -> [AuditWaiver] {
@@ -53,8 +58,10 @@ enum AuditRules {
     /// Roles that only hold other elements, and read their children's names.
     static let containers: Set<String> = [
         "AXGroup", "AXScrollArea", "AXSplitGroup", "AXLayoutArea", "AXList", "AXOutline", "AXTable",
-        "AXRow", "AXColumn", "AXCell", "AXTabGroup", "AXToolbar", "AXSplitter", "AXScrollBar", "AXOpaqueProviderGroup",
+        "AXRow", "AXColumn", "AXCell", "AXTabGroup", "AXToolbar", "AXOpaqueProviderGroup", "AXRadioGroup",
     ]
+    /// Parts AppKit draws inside its own controls, which take their name from the control.
+    static let parts: Set<String> = ["AXSplitter", "AXScrollBar", "AXValueIndicator", "AXGrowArea"]
 }
 
 /// What lies behind a screen: its size, the sky as the person sees it, and the texts the graph draws itself.
@@ -114,7 +121,7 @@ struct Backdrop {
 
     @discardableResult
     func run() -> [AuditIssue] {
-        let all = elements
+        let all = AXItem(host, path: name)?.audited(controls: AuditRules.actionable.union(AuditRules.parts)) ?? []
         textFrames = all.filter { $0.role == "AXStaticText" }.map { localFrame($0.frame) } + backdrop.texts.map(\.frame)
         for item in all where !item.isHidden {
             checkDescription(item)
@@ -131,7 +138,7 @@ struct Backdrop {
         guard let role = item.role, !role.isEmpty, role != "AXUnknown" else {
             return report(item, "role", "the element has no role")
         }
-        guard !AuditRules.containers.contains(role) || item.children.isEmpty else { return }
+        guard !AuditRules.parts.contains(role), !AuditRules.containers.contains(role) || item.children.isEmpty else { return }
         if item.name.isEmpty { report(item, "label", "the element has no label") }
     }
 
