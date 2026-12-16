@@ -5,9 +5,7 @@ import XCTest
 
 final class HookServerTests: XCTestCase {
     func test_C1_hookAnswersWithinOneMillisecond() async throws {
-        #if DEBUG
-        throw XCTSkip("The 1 ms budget is measured in release builds only.")
-        #endif
+        try XCTSkipIf(Build.debug, "The 1 ms budget is measured in release builds only.")
         let harness = try ProviderHarness()
         try await harness.start()
         let http = harness.http
@@ -90,4 +88,13 @@ extension Data {
     func edited(_ changes: [String: Any]) throws -> Data {
         try Fixture.edited(self, changes)
     }
+}
+
+/// Decision 9.21: budget tests measure in release builds only.
+enum Build {
+    #if DEBUG
+    static let debug = true
+    #else
+    static let debug = false
+    #endif
 }
