@@ -1,0 +1,54 @@
+name: canary
+
+# The nightly canary (§ Testing and acceptance): a scripted session on the newest Claude Code. Its hook
+# payloads are compared with Fixtures/0b, and one message goes through an inbox. A change that breaks
+# Halo's mapping turns this job red before a release.
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      # The sessions sign in with CLAUDE_CODE_OAUTH_TOKEN, from `claude setup-token`.
+      - name: Login secret
+        id: login
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::notice title=canary::No CLAUDE_CODE_OAUTH_TOKEN secret. The canary did not run."
+            echo "present=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "present=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.login.outputs.present == 'true'
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        if: steps.login.outputs.present == 'true'
+        with:
+          xcode-version: latest-stable
+
+      - name: Install the newest Claude Code
+        if: steps.login.outputs.present == 'true'
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash -s latest
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+
+      - name: Canary
+        if: steps.login.outputs.present == 'true'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: scripts/canary
