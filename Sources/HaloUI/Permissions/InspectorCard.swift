@@ -1,0 +1,183 @@
+import HaloKit
+import SwiftUI
+
+/// The full request, pinned under the inspector header: the content per tool, the Risky tag, the hint,
+/// and Allow, Always allow, Deny with a message, Deny and stop, and Pass to terminal.
+/// A risky request offers no Always allow, and its card shows the full command.
+public struct InspectorCard: View {
+    let row: AskRow
+    let content: AskContent
+    let actions: AskActions
+    @State private var message = ""
+
+    /// `input` is the request's tool input as JSON, when the World carries it.
+    public init(row: AskRow, input: Data? = nil, actions: AskActions) {
+        self.row = row
+        self.content = AskContent.make(row.call, folder: row.folder, input: input)
+        self.actions = actions
+    }
+
+    public var body: some View {
+        CardClock { now in
+            VStack(alignment: .leading, spacing: Metrics.Card.spacing) {
+                AskHeader(name: row.name, finish: row.finish, since: row.since, now: now)
+                Label(AskText.purpose(row.call, folder: row.folder), systemImage: AskText.symbol(row.call.verb))
+                    .font(TextStyle.ui(TypeScale.body, .regular).font).foregroundStyle(Tokens.Text.secondary.color)
+                if let rule = row.rule { RiskyTag(rule: rule) }
+                AskContentView(content: content)
+                if let hint = row.hint { HintLine(text: hint) }
+                answers
+                denials
+            }
+        }
+        .askCard()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(row.name), \(AskText.purpose(row.call, folder: row.folder))")
+    }
+
+    private var answers: some View {
+        HStack(spacing: Metrics.Card.buttonSpacing) {
+            CardButton(title: PermissionKeys.deny.title, keys: PermissionKeys.deny.keys) {
+                actions.decide(row.id, PermissionClicks.deny(message: message, stop: false))
+            }
+            if !row.isRisky {
+                CardButton(title: PermissionKeys.allowAlways.title, keys: PermissionKeys.allowAlways.keys) {
+                    actions.decide(row.id, PermissionClicks.allowAlways)
+                }
+            }
+            CardButton(title: PermissionKeys.allow.title, keys: row.isRisky ? PermissionKeys.allowAlways.keys : PermissionKeys.allow.keys, primary: true) {
+                actions.decide(row.id, PermissionClicks.allow)
+            }
+        }
+    }
+
+    private var denials: some View {
+        HStack(spacing: Metrics.Card.buttonSpacing) {
+            TextField(AskText.denyMessage, text: $message)
+                .textFieldStyle(.roundedBorder)
+                .font(TextStyle.ui(TypeScale.body, .regular).font)
+            Button("Deny and stop") { actions.decide(row.id, PermissionClicks.deny(message: message, stop: true)) }
+            Button("Pass to terminal") { actions.decide(row.id, PermissionClicks.pass) }
+        }
+        .buttonStyle(.borderless)
+        .font(TextStyle.ui(TypeScale.body, .regular).font)
+        .foregroundStyle(Tokens.Text.secondary.color)
+    }
+}
+
+/// The content of a request, per tool.
+public struct AskContentView: View {
+    let content: AskContent
+    @State private var opened = false
+
+    public init(content: AskContent) { self.content = content }
+
+    public var body: some View {
+        switch content {
+        case let .command(command, folder, description): commandView(command, folder, description)
+        case let .diff(path, lines, change): diffView(path, lines, change)
+        case let .fetch(domain, url): pair(domain, url)
+        case let .serverCall(server, tool, arguments): serverView(server + Captions.separator + tool, arguments)
+        case let .agent(type, prompt): pair(type ?? "Subagent", prompt.joined(separator: "\n"))
+        case let .other(tool, arguments): pair(tool, arguments)
+        }
+    }
+
+    private func commandView(_ command: String, _ folder: String?, _ description: String?) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Card.tagPadding.horizontal) {
+            CodeBox(text: command)
+            if let folder { caption(AskText.home(folder), mono: true) }
+            if let description { caption(description, mono: false) }
+        }
+    }
+
+    private func diffView(_ path: String, _ lines: [DiffLine], _ change: LineChange?) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Card.tagPadding.horizontal) {
+            caption(AskText.home(path) + (change.map { "  +\($0.added) \(Captions.minus)\($0.removed)" } ?? ""), mono: true)
+            if !lines.isEmpty { DiffView(lines: lines) }
+        }
+    }
+
+    private func serverView(_ title: String, _ arguments: String) -> some View {
+        DisclosureGroup(isExpanded: $opened) {
+            CodeBox(text: arguments)
+        } label: {
+            VStack(alignment: .leading, spacing: Metrics.Card.tagPadding.vertical) {
+                Text(title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
+                if !opened { caption(AskContent.folded(arguments), mono: true).lineLimit(1) }
+            }
+        }
+    }
+
+    private func pair(_ title: String, _ body: String) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Card.tagPadding.horizontal) {
+            Text(title).font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
+            ScrollView { CodeBox(text: body) }.frame(maxHeight: Metrics.Card.contentHeight).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func caption(_ text: String, mono: Bool) -> some View {
+        Text(text)
+            .font((mono ? TextStyle.mono(TypeScale.caption, .regular) : TextStyle.ui(TypeScale.caption, .regular)).font)
+            .foregroundStyle(Tokens.Text.secondary.color)
+            .textSelection(.enabled)
+    }
+}
+
+/// A unified diff in mono: added lines green, removed lines red.
+struct DiffView: View {
+    let lines: [DiffLine]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(line.printed).foregroundStyle(tone(line.kind).color).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .font(TextStyle.mono(TypeScale.caption, .regular).font)
+            .textSelection(.enabled)
+            .padding(Metrics.Card.codePadding)
+        }
+        .frame(maxHeight: Metrics.Card.contentHeight)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(RoundedRectangle(cornerRadius: Metrics.controlRadius).fill(Tokens.Card.code.color))
+    }
+
+    private func tone(_ kind: DiffLine.Kind) -> Tone {
+        switch kind {
+        case .added: Tokens.Card.added
+        case .removed: Tokens.Card.removed
+        case .context: Tokens.Text.primary
+        case .gap: Tokens.Text.tertiary
+        }
+    }
+}
+
+/// A question or a plan approval: the agent asks it in its terminal. The one button brings that tab to the front.
+public struct WaitCard: View {
+    let row: WaitRow
+    let actions: AskActions
+
+    public init(row: WaitRow, actions: AskActions) {
+        self.row = row
+        self.actions = actions
+    }
+
+    public var body: some View {
+        CardClock { now in
+            VStack(alignment: .leading, spacing: Metrics.Card.spacing) {
+                AskHeader(name: row.name, finish: row.finish, since: row.since, now: now)
+                Label(AskText.waitTitle(row.call), systemImage: "questionmark.bubble")
+                    .font(TextStyle.ui(TypeScale.body, .semibold).font).foregroundStyle(Tokens.Text.primary.color)
+                if let summary = row.call?.summary, summary != row.call?.tool { CodeBox(text: summary) }
+                Text(AskText.waitsInTerminal).font(TextStyle.ui(TypeScale.body, .regular).font)
+                    .foregroundStyle(Tokens.Text.secondary.color)
+                CardButton(title: AskText.focusTerminal, primary: true) { actions.send(.focusTerminal(row.node)) }
+                    .disabled(!row.hasTerminal)
+            }
+        }
+        .askCard()
+        .accessibilityElement(children: .contain)
+    }
+}
