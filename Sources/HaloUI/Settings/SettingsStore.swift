@@ -1,0 +1,119 @@
+import HaloKit
+import SwiftUI
+
+/// A muted node or project, with the name Settings shows for it.
+public struct MutedRow: Identifiable, Sendable, Hashable {
+    public let target: MuteTarget
+    public let title: String
+    public var id: MuteTarget { target }
+}
+
+/// The window's copy of the settings table. Settings and the KeyMap read it. Every change goes to the core
+/// as `Intent.set`, and shows at once: the patch that follows confirms it.
+@MainActor @Observable public final class SettingsStore {
+    public private(set) var values: [String: SettingValue] = [:]
+    public private(set) var keyMap = KeyMap.standard
+    public private(set) var muted: [MutedRow] = []
+    /// Chart 8: Claude Code posts its own notices. The Notifications pane shows the callout.
+    public private(set) var agentOwnsNotices = false
+    public var pane = SettingsPane.general
+    public var query = ""
+    @ObservationIgnored public var send: @MainActor (Intent) -> Void
+    /// The buttons the app runs itself, such as Open the data folder.
+    @ObservationIgnored public var perform: @MainActor (SettingButton) -> Void = { _ in }
+
+    public init(send: @escaping @MainActor (Intent) -> Void = { _ in }) {
+        self.send = send
+    }
+
+    /// Takes the settings, the mutes and chart 8 of a whole World.
+    public func show(_ world: World) {
+        values = world.settings
+        keyMap = KeyMap(settings: values)
+        muted = Self.muted(world)
+        agentOwnsNotices = WorldFacts.agentOwnsNotices(world)
+    }
+
+    /// Follows one patch. `world` is the World after it.
+    public func apply(_ patch: WorldPatch, to world: World) {
+        if !patch.settings.isEmpty {
+            values.merge(patch.settings) { _, new in new }
+            if patch.settings.keys.contains(where: { $0.hasPrefix(KeyMap.settingPrefix) }) { keyMap = KeyMap(settings: values) }
+        }
+        if patch.muted != nil { muted = Self.muted(world) }
+        let owns = WorldFacts.agentOwnsNotices(world)
+        if owns != agentOwnsNotices { agentOwnsNotices = owns }
+    }
+
+    /// The row's value, or its default.
+    public func value(of row: SettingRow) -> SettingValue? {
+        row.key.flatMap { values[$0] } ?? row.fallback
+    }
+
+    /// Writes one setting.
+    public func set(_ key: String, _ value: SettingValue) {
+        values[key] = value
+        if key.hasPrefix(KeyMap.settingPrefix) { keyMap = KeyMap(settings: values) }
+        send(.set(Setting(key: key, value: value)))
+    }
+
+    /// A recorder took a key for a command.
+    public func bind(_ chord: KeyChord, to command: KeyCommand) {
+        let setting = KeyMap.setting(command, chord)
+        set(setting.key, setting.value)
+    }
+
+    /// Reset all: every changed key back to the Keyboard table.
+    public func resetShortcuts() {
+        for setting in keyMap.resetAll() { set(setting.key, setting.value) }
+    }
+
+    public func unmute(_ target: MuteTarget) {
+        muted.removeAll { $0.target == target }
+        send(.mute(target, false))
+    }
+
+    public func press(_ button: SettingButton) {
+        guard let intent = button.intent else { return perform(button) }
+        send(intent)
+    }
+
+    /// The panes the sidebar lists: all of them, or those with a row that matches the search.
+    public var panes: [SettingsPane] {
+        query.isEmpty ? SettingsPane.allCases : SettingsTable.panes(matching: query)
+    }
+
+    static func muted(_ world: World) -> [MutedRow] {
+        world.muted.map { target in
+            switch target {
+            case .node(let id): MutedRow(target: target, title: world.nodes[id]?.name ?? id.raw)
+            case .project(let id): MutedRow(target: target, title: PageText.projectName(id))
+            }
+        }
+        .sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
+    }
+}
+
+// MARK: - Bindings for the controls
+
+extension SettingsStore {
+    func bool(_ row: SettingRow) -> Binding<Bool> {
+        Binding(get: { [self] in value(of: row) == .bool(true) }, set: { [self] in set(row.id, .bool($0)) })
+    }
+
+    func choice(_ row: SettingRow) -> Binding<SettingValue> {
+        Binding(get: { [self] in value(of: row) ?? .text("") }, set: { [self] in set(row.id, $0) })
+    }
+
+    func text(_ row: SettingRow) -> Binding<String> {
+        Binding(get: { [self] in
+            guard case .text(let text)? = value(of: row) else { return "" }
+            return text
+        }, set: { [self] in set(row.id, .text($0)) })
+    }
+
+    func number(_ row: SettingRow) -> Double {
+        guard case .number(let number)? = value(of: row) else { return 0 }
+        return number
+    }
+}
