@@ -112,9 +112,10 @@ class ProcessFeedTestCase: RuntimeTestCase {
     }
 
     /// A new feed on a tracker, as after a relaunch of the app. The book starts empty, the World stays.
+    /// The scripted processes run, whatever this Mac holds at their PIDs.
     func restart(on tracker: any ProcessTracker) {
         feed?.cancel()
-        let feeding = ProcessFeed(runtime: runtime, tracker: tracker)
+        let feeding = ProcessFeed(runtime: runtime, tracker: tracker, alive: { _ in true })
         feed = Task { await feeding.run() }
     }
 

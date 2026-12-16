@@ -3,14 +3,17 @@ import Foundation
 extension Charts {
     /// Chart 3. One instance per process. The instance is the node ID.
     /// The reducer writes `facts.ports` before the step, and adds the `owns` edge when the process appears.
+    /// A process that died while Halo was off gets `vanished` after the relaunch, and goes.
     public static let process = Chart<Scope, Event>(id: "process", initial: "running", states: [
         "running": Row(on: [
             "measured": [Go(to: "listening", when: Proc.ports { !$0.isEmpty })],
             "exited": Proc.exits,
+            "vanished": [Go(to: "gone")],
         ]),
         "listening": Row(on: [
             "measured": [Go(to: "running", when: Proc.ports { $0.isEmpty })],
             "exited": Proc.exits,
+            "vanished": [Go(to: "gone")],
         ]),
         "exited.ok": Row(after: [(.seconds(10), Go(to: "gone"))]),
         "exited.failed": Row(on: [

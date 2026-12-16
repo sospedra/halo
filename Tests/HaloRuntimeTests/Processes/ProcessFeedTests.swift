@@ -40,6 +40,26 @@ final class ProcessFeedTests: ProcessFeedTestCase {
         XCTAssertEqual(processes, [shell.id], "the agent and the folded children made nodes")
     }
 
+    /// Chart 3 gap: after a relaunch, a live process node whose PID is gone gets vanished and goes.
+    /// One whose PID still runs stays, and the tracker reports it again.
+    func test_R7_relaunchEndsProcessesWhosePIDIsGone() async throws {
+        try await startBashJob()
+        let asked = AskedPIDs()
+        relaunch(alive: { asked.note($0) })
+        let kept = await Processes.world(of: runtime) { _ in asked.contains(200) }
+        XCTAssertEqual(Processes.look(Processes.node(200), in: kept), .listening)
+        relaunch(alive: { $0 != 200 })
+        let swept = await Processes.world(of: runtime) { Processes.look(Processes.node(200), in: $0) == .gone }
+        XCTAssertEqual(Processes.look(Processes.node(200), in: swept), .gone)
+    }
+
+    /// A new feed with no sightings, as after a relaunch of the app, with the liveness check the test gives.
+    func relaunch(alive: @escaping @Sendable (Int32) -> Bool) {
+        feed?.cancel()
+        let feeding = ProcessFeed(runtime: runtime, tracker: ScriptedTracker(), alive: alive)
+        feed = Task { await feeding.run() }
+    }
+
     /// A daemonized job outlives its shell. It becomes a node of its own and keeps its port.
     func test_R7_foldedJobBecomesItsOwnNodeWhenItsShellExits() async throws {
         try await startBashJob()
@@ -176,5 +196,20 @@ final class ProcessFeedTests: ProcessFeedTestCase {
         }
         let world = await Processes.world(of: runtime) { world in pids.allSatisfy { world.nodes[Processes.node($0)] != nil } }
         XCTAssertEqual(pids.map { world.nodes[Processes.node($0)]?.name ?? "" }, commands.map(\.name))
+    }
+}
+
+/// The PIDs a liveness check was asked about. Each one counts as alive.
+final class AskedPIDs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pids: Set<Int32> = []
+
+    func note(_ pid: Int32) -> Bool {
+        lock.withLock { _ = pids.insert(pid) }
+        return true
+    }
+
+    func contains(_ pid: Int32) -> Bool {
+        lock.withLock { pids.contains(pid) }
     }
 }

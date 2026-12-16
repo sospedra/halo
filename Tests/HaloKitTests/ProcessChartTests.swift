@@ -31,6 +31,13 @@ final class ProcessChartTests: XCTestCase {
         XCTAssertEqual(run(.measured(.ports([3000, 3001])), from: "listening").state, "listening")
     }
 
+    // Row: running, listening | vanished | gone. A process that died while Halo was off.
+    func test_R7_vanishedProcessGoes() {
+        XCTAssertEqual(run(.vanished, from: "running").state, "gone")
+        XCTAssertEqual(run(.vanished, from: "listening").state, "gone")
+        XCTAssertEqual(run(.vanished, from: "exited.ok").state, "exited.ok")
+    }
+
     // Row 4: running, listening | exited(0) | exited.ok. Timer 10 s
     func test_R7_cleanExitStartsTheTenSecondTimer() {
         for from in ["running", "listening"] {

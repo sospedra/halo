@@ -22,15 +22,22 @@ public struct ProcessFeed: Sendable {
 
     let runtime: Runtime
     let tracker: any ProcessTracker
+    let alive: @Sendable (Int32) -> Bool
 
-    public init(runtime: Runtime, tracker: any ProcessTracker) {
+    public init(runtime: Runtime, tracker: any ProcessTracker, alive: @escaping @Sendable (Int32) -> Bool = ProcessFeed.isAlive) {
         self.runtime = runtime
         self.tracker = tracker
+        self.alive = alive
+    }
+
+    public static func isAlive(_ pid: Int32) -> Bool {
+        kill(pid, 0) == 0 || errno == EPERM
     }
 
     /// Runs until the tracker stops or the task that runs it is cancelled. One loop takes every input in order,
     /// and the runtime reduces each event before the loop takes the next input.
     public func run() async {
+        await sweep()
         let (inputs, door) = AsyncStream.makeStream(of: Input.self)
         let sightings = tracker.sightings()
         let patches = runtime.patches()
@@ -47,6 +54,20 @@ public struct ProcessFeed: Sendable {
         var book = ProcessBook()
         for await input in inputs {
             await step(input, &book)
+        }
+    }
+
+    /// After a relaunch the World still holds the processes of the last run. Each live one whose PID is gone
+    /// gets vanished, and chart 3 takes it to gone. The tracker reports the ones still running as new.
+    func sweep() async {
+        let world = await runtime.world
+        let looks = ChartLooks()
+        let live: Set<NodeLook> = [.running, .listening]
+        let gone = world.nodes.values.filter { node in
+            node.kind == .process && live.contains(looks.look(of: node)) && !(node.facts.pid.map(alive) ?? false)
+        }
+        for node in gone.sorted(by: { $0.id.raw < $1.id.raw }) {
+            await runtime.feed(event(ProcessNote(subject: node.id, kind: .vanished)))
         }
     }
 
