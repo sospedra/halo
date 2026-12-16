@@ -7,12 +7,18 @@ import XCTest
 /// R10: the usage capsule shows the 5-hour window with pace and reset, the week window,
 /// and tokens and cost today. A part with no reading is left out.
 @MainActor final class UsageCapsuleTests: XCTestCase {
-    var options = UsageSummary.Options()
-    var calendar = Calendar(identifier: .gregorian)
-
-    override func setUp() {
+    static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
-        options.calendar = calendar
+        return calendar
+    }()
+
+    var calendar: Calendar { Self.utc }
+
+    var options: UsageSummary.Options {
+        var options = UsageSummary.Options()
+        options.calendar = Self.utc
+        return options
     }
 
     /// 2026-12-16 at hh:mm UTC.
