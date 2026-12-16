@@ -350,6 +350,19 @@ enum Mapping {
     }
 }
 
+// MARK: - Settings rows
+
+extension Mapping {
+    /// settings.json changed or the hook server bound: providerChanged and agentNotifies, each when it changes.
+    static func link(_ facts: LinkFacts, after previous: LinkFacts?, at: Date) -> [Event] {
+        let moment = String(Int64((at.timeIntervalSince1970 * 1000).rounded()))
+        var draft = Draft(base: "link:" + EventKey.hashed([facts.link.rawValue, String(facts.notifies), moment]), home: Nodes.core, at: at)
+        if previous?.link != facts.link { draft.add(.providerChanged(facts.link.rawValue), on: Nodes.core) }
+        if previous?.notifies != facts.notifies { draft.add(.agentNotifies(facts.notifies), on: Nodes.core) }
+        return draft.events
+    }
+}
+
 /// Replays recorded hook payloads through the mapping table, in order, with their recorded times.
 /// The hook server feeds the same table with live payloads.
 public struct HookMapper: Sendable {
