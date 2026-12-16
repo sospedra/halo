@@ -55,8 +55,8 @@ import SwiftUI
 
     /// K9 to K11. True when the key reached a pending request.
     @discardableResult
-    public func press(_ keys: String, card: PermissionID?, focused: NodeID?) -> Bool {
-        guard let intent = PermissionKeys.intent(keys, card: card, focused: focused, in: requests) else { return false }
+    public func press(_ keys: String, on focus: KeyFocus) -> Bool {
+        guard let intent = PermissionKeys.intent(keys, on: focus, in: requests) else { return false }
         send(intent)
         return true
     }

@@ -33,14 +33,25 @@ public enum PermissionKeys {
 
     /// The intent of a key: its decision on the request of the focused card, else on the focused node's request.
     /// Nil when the key is not a permission key or nothing focused has a pending request.
-    public static func intent(_ keys: String, card: PermissionID?, focused: NodeID?, in rows: [AskRow]) -> Intent? {
-        guard let row = row(keys), let target = target(card: card, focused: focused, in: rows) else { return nil }
+    public static func intent(_ keys: String, on focus: KeyFocus, in rows: [AskRow]) -> Intent? {
+        guard let row = row(keys), let target = target(focus, in: rows) else { return nil }
         return .decide(target, row.decision)
     }
 
-    static func target(card: PermissionID?, focused: NodeID?, in rows: [AskRow]) -> PermissionID? {
-        if let card, rows.contains(where: { $0.id == card }) { return card }
-        return rows.last { $0.node == focused }?.id
+    static func target(_ focus: KeyFocus, in rows: [AskRow]) -> PermissionID? {
+        if let card = focus.card, rows.contains(where: { $0.id == card }) { return card }
+        return rows.last { $0.node == focus.node }?.id
+    }
+}
+
+/// What a key acts on: the focused card, such as the inspector card, and the focused node.
+public struct KeyFocus: Sendable, Equatable {
+    public var card: PermissionID?
+    public var node: NodeID?
+
+    public init(card: PermissionID? = nil, node: NodeID? = nil) {
+        self.card = card
+        self.node = node
     }
 }
 
@@ -59,18 +70,16 @@ public enum PermissionClicks {
 
 extension View {
     /// Answers the focused request with K9, K10 and K11 from anywhere in the window, also from the composer.
-    /// `target` names the focused card and the focused node at the moment of the key.
-    public func permissionKeys(
-        _ board: AskBoard, target: @escaping @MainActor () -> (card: PermissionID?, node: NodeID?)
-    ) -> some View {
-        background(PermissionKeyButtons(board: board, target: target))
+    /// `focus` names the focused card and the focused node at the moment of the key.
+    public func permissionKeys(_ board: AskBoard, focus: @escaping @MainActor () -> KeyFocus) -> some View {
+        background(PermissionKeyButtons(board: board, focus: focus))
     }
 }
 
 /// Hidden buttons that carry the three key equivalents.
 struct PermissionKeyButtons: View {
     let board: AskBoard
-    let target: @MainActor () -> (card: PermissionID?, node: NodeID?)
+    let focus: @MainActor () -> KeyFocus
 
     var body: some View {
         ZStack {
@@ -85,7 +94,6 @@ struct PermissionKeyButtons: View {
     }
 
     private func press(_ row: PermissionKey) {
-        let (card, node) = target()
-        board.press(row.keys, card: card, focused: node)
+        board.press(row.keys, on: focus())
     }
 }

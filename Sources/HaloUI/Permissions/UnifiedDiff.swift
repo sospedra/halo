@@ -50,11 +50,11 @@ public enum UnifiedDiff {
         guard old.count <= limit, new.count <= limit else {
             return old.map { DiffLine(.removed, $0) } + new.map { DiffLine(.added, $0) }
         }
-        let table = suffixTable(old, new)
+        let walk = Walk(old: old, new: new, table: suffixTable(old, new))
         var result: [DiffLine] = []
         var (i, j) = (0, 0)
         while i < old.count || j < new.count {
-            let step = next(old, new, table, at: (i, j))
+            let step = walk.next(i, j)
             result.append(step)
             if step.kind != .added { i += 1 }
             if step.kind != .removed { j += 1 }
@@ -62,11 +62,17 @@ public enum UnifiedDiff {
         return result
     }
 
-    static func next(_ old: [String], _ new: [String], _ table: LCSTable, at point: (Int, Int)) -> DiffLine {
-        let (i, j) = point
-        if i < old.count, j < new.count, old[i] == new[j] { return DiffLine(.context, old[i]) }
-        if i < old.count, j == new.count || table[i + 1, j] >= table[i, j + 1] { return DiffLine(.removed, old[i]) }
-        return DiffLine(.added, new[j])
+    /// The two texts with their table: each step keeps a common line, or removes or adds the line the table favors.
+    struct Walk {
+        let old: [String]
+        let new: [String]
+        let table: LCSTable
+
+        func next(_ i: Int, _ j: Int) -> DiffLine {
+            if i < old.count, j < new.count, old[i] == new[j] { return DiffLine(.context, old[i]) }
+            if i < old.count, j == new.count || table[i + 1, j] >= table[i, j + 1] { return DiffLine(.removed, old[i]) }
+            return DiffLine(.added, new[j])
+        }
     }
 
     /// The length of the longest common subsequence of every pair of suffixes.

@@ -15,7 +15,7 @@ import XCTest
         var core = start
         var sent: [Intent] = []
         board.send = { sent.append($0) }
-        XCTAssertTrue(board.press("⌘↩", card: nil, focused: NeedsYou.auth))
+        XCTAssertTrue(board.press("⌘↩", on: KeyFocus(node: NeedsYou.auth)))
         XCTAssertEqual(sent, [.decide(NeedsYou.risky, .allow(confirmed: false))])
         let effects = core.send(sent[0])
         XCTAssertEqual(core.world.permissions[NeedsYou.risky]?.state, "pending")
@@ -38,7 +38,7 @@ import XCTest
     func test_K9_commandReturnAllowsTheFocusedNodesRequest() throws {
         let (board, start) = try board()
         var core = start
-        let intent = try XCTUnwrap(PermissionKeys.intent("⌘↩", card: nil, focused: NeedsYou.perf, in: board.requests))
+        let intent = try XCTUnwrap(PermissionKeys.intent("⌘↩", on: KeyFocus(node: NeedsYou.perf), in: board.requests))
         XCTAssertEqual(intent, .decide(NeedsYou.fetch, .allow(confirmed: false)))
         let effects = core.send(intent)
         XCTAssertEqual(core.world.permissions[NeedsYou.fetch]?.state, "answered")
@@ -51,7 +51,7 @@ import XCTest
     func test_K10_optionCommandReturnAllowsARiskyRequestOnce() throws {
         let (board, start) = try board()
         var core = start
-        let intent = try XCTUnwrap(PermissionKeys.intent("⌥⌘↩", card: nil, focused: NeedsYou.auth, in: board.requests))
+        let intent = try XCTUnwrap(PermissionKeys.intent("⌥⌘↩", on: KeyFocus(node: NeedsYou.auth), in: board.requests))
         XCTAssertEqual(intent, .decide(NeedsYou.risky, .allowAlways))
         XCTAssertEqual(core.send(intent).commands, [.decide(NeedsYou.risky, .allow(confirmed: true))])
         XCTAssertEqual(core.world.permissions[NeedsYou.risky]?.state, "answered")
@@ -60,14 +60,14 @@ import XCTest
     func test_K10_optionCommandReturnAlwaysAllowsALowRiskRequest() throws {
         let (board, start) = try board()
         var core = start
-        let intent = try XCTUnwrap(PermissionKeys.intent("⌥⌘↩", card: nil, focused: NeedsYou.perf, in: board.requests))
+        let intent = try XCTUnwrap(PermissionKeys.intent("⌥⌘↩", on: KeyFocus(node: NeedsYou.perf), in: board.requests))
         XCTAssertEqual(core.send(intent).commands, [.decide(NeedsYou.fetch, .allowAlways)])
     }
 
     func test_K11_commandDeleteDeniesTheFocusedRequest() throws {
         let (board, start) = try board()
         var core = start
-        let intent = try XCTUnwrap(PermissionKeys.intent("⌘⌫", card: nil, focused: NeedsYou.auth, in: board.requests))
+        let intent = try XCTUnwrap(PermissionKeys.intent("⌘⌫", on: KeyFocus(node: NeedsYou.auth), in: board.requests))
         XCTAssertEqual(intent, .decide(NeedsYou.risky, .deny(message: nil, stop: false)))
         XCTAssertEqual(core.send(intent).commands, [.decide(NeedsYou.risky, .deny(message: nil, stop: false))])
     }
@@ -75,7 +75,7 @@ import XCTest
     /// A focused card, such as the inspector card, takes the key before the focused node.
     func test_K11_focusedCardTakesTheKeyBeforeTheFocusedNode() throws {
         let (board, _) = try board()
-        let intent = PermissionKeys.intent("⌘⌫", card: NeedsYou.fetch, focused: NeedsYou.auth, in: board.requests)
+        let intent = PermissionKeys.intent("⌘⌫", on: KeyFocus(card: NeedsYou.fetch, node: NeedsYou.auth), in: board.requests)
         XCTAssertEqual(intent, .decide(NeedsYou.fetch, .deny(message: nil, stop: false)))
     }
 
@@ -84,9 +84,9 @@ import XCTest
         var sent: [Intent] = []
         board.send = { sent.append($0) }
         let idle = board.world.nodes.values.first { board.request(of: $0.id) == nil }?.id
-        XCTAssertFalse(board.press("⌘↩", card: nil, focused: idle))
-        XCTAssertFalse(board.press("⌘↩", card: nil, focused: nil))
-        XCTAssertFalse(board.press("⌘K", card: nil, focused: NeedsYou.perf))
+        XCTAssertFalse(board.press("⌘↩", on: KeyFocus(node: idle)))
+        XCTAssertFalse(board.press("⌘↩", on: KeyFocus(node: nil)))
+        XCTAssertFalse(board.press("⌘K", on: KeyFocus(node: NeedsYou.perf)))
         XCTAssertEqual(sent, [])
     }
 
