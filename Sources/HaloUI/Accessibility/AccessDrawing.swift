@@ -21,9 +21,16 @@ public enum StateSymbol: String, Sendable, Hashable {
 
 /// What the accessibility settings change in a drawing: the focus ring, the state symbols and the text tones.
 enum AccessDrawing {
-    static func decorate(_ drawing: inout NodeDrawing, focused: Bool, options: GraphOptions) {
-        drawing.focusRing = focused && !drawing.isGone ? drawing.radius + Double(Metrics.focusGap) : nil
+    /// What a node is to the person now: its look, and whether it has the keyboard focus.
+    struct Marks {
+        let look: NodeLook
+        let focused: Bool
+    }
+
+    static func decorate(_ drawing: inout NodeDrawing, _ marks: Marks, options: GraphOptions) {
+        drawing.focusRing = marks.focused && !drawing.isGone ? drawing.radius + Double(Metrics.focusGap) : nil
         drawing.symbol = options.showsSymbols ? StateSymbol.of(drawing) : nil
+        if marks.look == .failing, options.showsSymbols { drawing.badge = true }
         drawing.name = drawing.name.map { legible($0, options) }
         drawing.captions = drawing.captions.map { legible($0, options) }
     }

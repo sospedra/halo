@@ -63,8 +63,14 @@ import XCTest
         }
         options.differentiateWithoutColor = false
         XCTAssertNil(try grayscale(Self.session("live.blocked"), options).symbol, "symbols follow the setting")
-        let busy = Scenes.scene(try Scenes.world("busy"))
-        XCTAssertEqual(busy.drawing(of: try Scenes.world("busy").id("next dev"))?.inside, "3000", "a listening process shows its port")
+        var world = try Scenes.world("busy")
+        let linear = try world.id("linear")
+        world.nodes[linear]?.state = "failing"
+        let busy = Scenes.scene(world)
+        XCTAssertEqual(busy.drawing(of: try world.id("next dev"))?.inside, "3000", "a listening process shows its port")
+        XCTAssertEqual(busy.drawing(of: linear)?.badge, true, "a failing connection shows the error badge")
+        options.stateSymbols = false
+        XCTAssertEqual(Scenes.scene(world, options: options).drawing(of: linear)?.badge, false)
     }
 
     // MARK: - A8

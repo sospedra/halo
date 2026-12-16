@@ -2,7 +2,7 @@ import Foundation
 import HaloKit
 
 /// What VoiceOver reads for a node. One function builds it from the `Node`, so the value gains each new reading for free.
-/// Label: web-perf, Claude session in lantern. Value: Thinking since 14:28. Context 62 percent. 3 of 7 tasks. …
+/// Label: web-perf, Claude session in lantern. Value: Thinking since 15 Dec 2026 at 14:28:00. Context 62 percent. …
 public struct NodeSpeech: Sendable, Equatable {
     public var label: String
     public var value: String
@@ -56,7 +56,7 @@ public struct NodeSpeech: Sendable, Equatable {
         URL(filePath: project.raw).lastPathComponent
     }
 
-    /// The state with its exact start, such as "Thinking since Dec 15, 2026 at 14:28:00".
+    /// The state with its exact start, such as "Thinking since 15 Dec 2026 at 14:28:00".
     static func state(_ node: Node, _ look: NodeLook) -> String {
         let since = " since " + SpeechWords.exact(node.since)
         if node.flags.contains(.error) { return "Error" + since }
