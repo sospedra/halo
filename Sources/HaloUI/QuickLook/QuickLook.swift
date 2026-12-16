@@ -30,10 +30,10 @@ public enum QuickLookItem: Sendable, Equatable {
         self.panel = panel
     }
 
-    /// Space with no modifier toggles Quick Look on the node. Any other key returns nil, so the caller passes it on.
+    /// The K16 key, Space by default, toggles Quick Look on the node. Any other key returns nil, so the caller passes it on.
     @discardableResult
-    public func keyDown(_ event: NSEvent, on node: NodeID?) -> Task<Void, Never>? {
-        guard Self.isSpace(event) else { return nil }
+    public func keyDown(_ event: NSEvent, on node: NodeID?, keyMap: KeyMap = .standard) -> Task<Void, Never>? {
+        guard Self.isQuickLook(event, keyMap) else { return nil }
         return Task { await toggle(node) }
     }
 
@@ -82,9 +82,9 @@ public enum QuickLookItem: Sendable, Equatable {
         return .text(title: node.name, body: QuickLookContent.toolList(server: node.name, events: events))
     }
 
-    static func isSpace(_ event: NSEvent) -> Bool {
-        let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        return event.type == .keyDown && event.charactersIgnoringModifiers == " " && held.isEmpty
+    /// The key of K16 in the KeyMap: Space unless the person changed it.
+    static func isQuickLook(_ event: NSEvent, _ keyMap: KeyMap) -> Bool {
+        event.type == .keyDown && KeyChord(event: event) == keyMap.chord(.quickLook)
     }
 }
 
