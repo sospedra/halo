@@ -145,9 +145,8 @@ import XCTest
     }
 
     /// History at 14:32 of the busy day: the replayed graph, the toolbar, the caption, the event list and the timeline.
-    /// The audit reads the History chrome. The replayed graph fits the small space over the timeline, at a zoom
-    /// where its names draw under 11 pt, so its texts stay with the graph screen's audit until the graph decides
-    /// how names read below zoom 1.
+    /// The replayed graph fits the small space over the timeline, below zoom 1, where names keep their size on screen,
+    /// so the audit reads the graph's own texts too.
     static func history() async throws -> ScreenAudit {
         let window = HistoryWindow(hub: try ArchiveHub.busyDay())
         await window.open()
@@ -159,6 +158,7 @@ import XCTest
         headless.frame(at: 0)
         window.history.fit(animated: false)
         headless.frame(at: settled)
+        let texts = scene.texts()
         scene.showsSkyOnly(true)
         headless.frame(at: settled + 0.1)
         let sky = try XCTUnwrap(headless.snapshot())
@@ -168,7 +168,7 @@ import XCTest
             Toolbar(model: window.model) { _ in }
             HistoryChrome(history: window.history)
         }
-        return ScreenAudit("history", backdrop: Backdrop(size: HistoryWindow.size, sky: sky), content: content)
+        return ScreenAudit("history", backdrop: Backdrop(size: HistoryWindow.size, sky: sky, texts: texts), content: content)
     }
 
     /// One step of the onboarding sheet over the sky it fills, as the onboarding render test stages it.
