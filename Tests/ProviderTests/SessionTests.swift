@@ -56,10 +56,14 @@ final class SessionTests: XCTestCase {
     }
 
     func test_C2_processWithTheInboxSocketBelongsToItsSession() async throws {
+        // A live process stands in for claude: a PID that is gone ends the session and its open calls.
+        let claude = try OwnershipTests.liveProcess()
+        defer { claude.terminate() }
+        let pid = claude.processIdentifier
         let harness = try ProviderHarness()
         try await harness.start()
-        let socket = "/tmp/cc-socks/94488.sock"
-        _ = try harness.http.send("POST", "/s/\(harness.token)?pid=94488&sock=\(socket)&tok=T", body: Fixture.hook("SessionStart"))
+        let socket = "/tmp/cc-socks/\(pid).sock"
+        _ = try harness.http.send("POST", "/s/\(harness.token)?pid=\(pid)&sock=\(socket)&tok=T", body: Fixture.hook("SessionStart"))
         _ = try harness.post(Fixture.hook("PreToolUse-subagent-Bash"))
         try await harness.waitFor("the subagent call") { $0.contains { $0.kind.name == "toolStarted" } }
         var server = ProcessSighting(pid: 5001, command: "node", change: .new)
