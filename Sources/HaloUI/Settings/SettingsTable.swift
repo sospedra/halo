@@ -126,6 +126,7 @@ public enum SettingControl: Sendable, Hashable {
     case statement                  // text only
     case builtInRules               // the risk rules Halo always applies
     case muted                      // the muted nodes and projects, each with Unmute
+    case hidden                     // the hidden sessions and projects, each with Unhide
     case buttons([SettingButton])
     case keys(String)               // a recorder per key of a Keyboard row
     case resetKeys
@@ -219,6 +220,8 @@ public enum SettingsTable {
             SettingRow("general.menuBarIcon", "Show the menu bar icon", .toggle(true)).detail("A drag out of the menu bar turns this off"),
         ]) + section(.general, "Window", [
             SettingRow("general.openOn", "Open on", .segments([.init("graph", "Graph"), .init("history", "History")], .text("graph"))),
+        ]) + section(.general, "Quit", [
+            SettingRow(QuitPlan.warnKey, "Warn before quitting", .toggle(true)).detail("Only while a session is running"),
         ])
 
     static let appearance =
@@ -296,6 +299,13 @@ public enum SettingsTable {
                        .segments([.init(number: 7, "7 days"), .init(number: 30, "30 days"), .init(number: 90, "90 days")], .number(30))),
         ]) + section(.sessions, "New sessions", [
             SettingRow(NewSessionFolder.setting, "Folder for new sessions", .text(.folder, "")),
+        ]) + section(.sessions, "At launch", [
+            SettingRow(ResumeSettings.atLaunch, "Resume sessions that Halo ended",
+                       .segments([.init("ask", "Ask"), .init("always", "Always"), .init("never", "Never")], .text("ask")))
+                .detail("Also the sessions that were running before a crash or a restart"),
+        ]) + section(.sessions, "Hidden", [
+            SettingRow("sessions.hidden", "Hidden sessions and projects", .only(.hidden))
+                .detail("Hide a session or a project from its menu on the graph"),
         ])
 
     static let permissions =

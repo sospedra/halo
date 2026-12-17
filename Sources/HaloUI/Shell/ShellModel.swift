@@ -42,7 +42,7 @@ public enum ShellSettings {
         world = next
     }
 
-    /// The whole copy: the graph's fields, plus Core, setup, settings, sends and mutes.
+    /// The whole copy: the graph's fields, plus Core, setup, settings, sends, mutes, and the hidden and parked sets.
     public func apply(_ patch: WorldPatch) {
         world = Self.applying(patch, to: world)
         ui.handle(.patch(patch))
@@ -68,6 +68,8 @@ public enum ShellSettings {
         for send in patch.sends { next.sends[send.id] = send }
         for id in patch.removedSends { next.sends[id] = nil }
         if let muted = patch.muted { next.muted = muted }
+        if let hidden = patch.hidden { next.hidden = hidden }
+        if let parked = patch.parked { next.parked = parked }
         return next
     }
 }

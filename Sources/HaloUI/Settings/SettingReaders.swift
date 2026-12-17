@@ -38,6 +38,7 @@ public enum SettingReaders {
         Entry(ShellSettings.dockIcon, .app, "AppServices.showDockIcon and ShellSettings.oneWayIn"),
         Entry(ShellSettings.menuBarIcon, .app, "MenuBarExtra(isInserted:) and ShellSettings.oneWayIn"),
         Entry(ShellSettings.openOn, .ui, "ShellSettings.opening, run by Shell.applySettingsAtLaunch"),
+        Entry(QuitPlan.warnKey, .ui, "QuitPlan.make, run by AppDelegate.applicationShouldTerminate"),
     ]
 
     static let appearance = [
@@ -75,6 +76,7 @@ public enum SettingReaders {
         Entry(GraphSettings.processes, .ui, "GraphFilter.hides"),
         Entry(GraphSettings.connections, .ui, "GraphFilter.hides"),
         Entry("sessions.pullRequestChecks", .runtime, "Readings.reviewsOn"),
+        Entry(ResumeSettings.atLaunch, .kit, "Park.resumesAlone and Park.forgets (chart 15)"),
         Entry(NewSessionFolder.setting, .kit, "NewSessions.folder, for Intent.start with no folder, and NewSessionFolder.suggested"),
     ]
 

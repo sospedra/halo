@@ -8,12 +8,25 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
     public var id: MuteTarget { target }
 }
 
+/// A hidden session or project, with the name Settings shows for it.
+public struct HiddenRow: Identifiable, Sendable, Hashable {
+    public let target: MuteTarget
+    public let title: String
+    public var id: MuteTarget { target }
+}
+
+/// The setting the launch reads to resume parked sessions: ask, always or never.
+public enum ResumeSettings {
+    public static let atLaunch = "sessions.resumeAtLaunch"
+}
+
 /// The window's copy of the settings table. Settings and the KeyMap read it. Every change goes to the core
 /// as `Intent.set`, and shows at once: the patch that follows confirms it.
 @MainActor @Observable public final class SettingsStore {
     public private(set) var values: [String: SettingValue] = [:]
     public private(set) var keyMap = KeyMap.standard
     public private(set) var muted: [MutedRow] = []
+    public private(set) var hidden: [HiddenRow] = []
     /// Chart 8: Claude Code posts its own notices. The Notifications pane shows the callout.
     public private(set) var agentOwnsNotices = false
     public var pane = SettingsPane.general
@@ -38,6 +51,7 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
         values = world.settings
         keyMap = KeyMap(settings: values)
         muted = Self.muted(world)
+        hidden = Self.hidden(world)
         agentOwnsNotices = WorldFacts.agentOwnsNotices(world)
     }
 
@@ -48,6 +62,7 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
             if patch.settings.keys.contains(where: { $0.hasPrefix(KeyMap.settingPrefix) }) { keyMap = KeyMap(settings: values) }
         }
         if patch.muted != nil { muted = Self.muted(world) }
+        if patch.hidden != nil { hidden = Self.hidden(world) }
         let owns = WorldFacts.agentOwnsNotices(world)
         if owns != agentOwnsNotices { agentOwnsNotices = owns }
     }
@@ -81,6 +96,11 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
         send(.mute(target, false))
     }
 
+    public func unhide(_ target: MuteTarget) {
+        hidden.removeAll { $0.target == target }
+        send(.hide(target, false))
+    }
+
     public func press(_ button: SettingButton) {
         guard let intent = button.intent(at: clock()) else { return perform(button) }
         send(intent)
@@ -92,13 +112,25 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
     }
 
     static func muted(_ world: World) -> [MutedRow] {
-        world.muted.map { target in
-            switch target {
-            case .node(let id): MutedRow(target: target, title: world.nodes[id]?.name ?? id.raw)
-            case .project(let id): MutedRow(target: target, title: PageText.projectName(id))
-            }
+        world.muted.map { MutedRow(target: $0, title: title(of: $0, in: world)) }
+            .sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
+    }
+
+    /// Sessions first, then projects, each in name order.
+    static func hidden(_ world: World) -> [HiddenRow] {
+        world.hidden.keys.map { HiddenRow(target: $0, title: title(of: $0, in: world) + (isProject($0) == 1 ? " project" : "")) }
+            .sorted { (isProject($0.target), $0.title.lowercased()) < (isProject($1.target), $1.title.lowercased()) }
+    }
+
+    static func title(of target: MuteTarget, in world: World) -> String {
+        switch target {
+        case .node(let id): world.nodes[id]?.name ?? id.raw
+        case .project(let id): PageText.projectName(id)
         }
-        .sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
+    }
+
+    static func isProject(_ target: MuteTarget) -> Int {
+        if case .project = target { 1 } else { 0 }
     }
 }
 

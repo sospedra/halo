@@ -38,7 +38,7 @@ public struct MenuBarContent<Requests: View>: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: MenuBarMetrics.gap) {
             requests
-            ForEach(model.facts.liveSessions.prefix(MenuBarMetrics.sessions), id: \.self) { id in
+            ForEach(MenuBarList.sessions(model.facts.liveSessions, in: model.world), id: \.self) { id in
                 if let node = model.world.nodes[id] {
                     SessionRow(node: node, look: model.looks.look(of: node), now: model.world.at) { open(id) }
                 }
@@ -52,6 +52,13 @@ public struct MenuBarContent<Requests: View>: View {
         .buttonStyle(.plain)
         .padding(MenuBarMetrics.padding)
         .frame(width: MenuBarMetrics.width)
+    }
+}
+
+/// The sessions the popover lists: the live ones by priority, without the hidden ones, up to eight.
+public enum MenuBarList {
+    public static func sessions(_ live: [NodeID], in world: World) -> [NodeID] {
+        Array(live.filter { !world.isHidden($0) }.prefix(MenuBarMetrics.sessions))
     }
 }
 
