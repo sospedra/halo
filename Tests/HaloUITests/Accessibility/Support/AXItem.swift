@@ -24,6 +24,7 @@ import AppKit
     var help: String? { read("accessibilityHelp") { $0.accessibilityHelp() } }
     var value: String? { read("accessibilityValue") { $0.accessibilityValue().map { "\($0)" } } }
     var isElement: Bool { read("isAccessibilityElement") { $0.isAccessibilityElement() } ?? false }
+    var isSelected: Bool { read("isAccessibilitySelected") { $0.isAccessibilitySelected() } ?? false }
     var isHidden: Bool { read("isAccessibilityHidden") { $0.isAccessibilityHidden() } ?? false }
 
     /// The frame on screen, with the origin at the bottom left of the main screen.

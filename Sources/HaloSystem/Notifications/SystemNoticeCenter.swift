@@ -16,6 +16,10 @@ public final class SystemNoticeCenter: NSObject, NoticeCenter, UNUserNotificatio
         (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
     }
 
+    public func status() async -> NoticeStatus {
+        Self.status(await center.notificationSettings().authorizationStatus)
+    }
+
     public func register(_ categories: [NoticeCategory]) async {
         center.setNotificationCategories(Set(categories.map(Self.category)))
     }
@@ -65,6 +69,15 @@ public final class SystemNoticeCenter: NSObject, NoticeCenter, UNUserNotificatio
         case UNNotificationDefaultActionIdentifier: NoticeResponse.click
         case UNNotificationDismissActionIdentifier: NoticeResponse.dismiss
         default: identifier
+        }
+    }
+
+    /// Provisional and ephemeral grants post too, so they count as allowed.
+    public static func status(_ status: UNAuthorizationStatus) -> NoticeStatus {
+        switch status {
+        case .notDetermined: .unasked
+        case .denied: .denied
+        default: .allowed
         }
     }
 

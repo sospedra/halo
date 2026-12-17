@@ -76,11 +76,12 @@ public enum Asks {
 
     /// Agents that need a person for something other than a permission: a question or a plan approval.
     /// The agent has no pending request, and the call it waits on has no request in the World.
+    /// A hidden agent waits on no surface of Halo (chart 14).
     public static func waits(_ world: World, _ looks: any AskLookSource) -> [WaitRow] {
         let asked = Set(world.permissions.values.map { AskedCall(node: $0.node, call: $0.call.id) })
         let asking = Set(world.permissions.values.filter { looks.look(of: $0) == .pending }.map(\.node))
         return world.nodes.values
-            .filter { looks.look(of: $0) == .needsYou && !asking.contains($0.id) }
+            .filter { looks.look(of: $0) == .needsYou && !asking.contains($0.id) && !world.isHidden($0.id) }
             .filter { !asked.contains(AskedCall(node: $0.id, call: $0.facts.tool?.id)) }
             .sorted { ($0.since, $0.id.raw) < ($1.since, $1.id.raw) }
             .map { wait($0, world) }

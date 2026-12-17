@@ -19,7 +19,7 @@ extension GraphScene {
         for sprite in animating.values { sprite.tick(currentTime) }
         restCamera(at: currentTime)
         sharpenSome()
-        gate.set(open: wantsFrames(frame))
+        gate.set(open: !rests && wantsFrames(frame))
         if !gate.isOpen { scheduleRefresh() }
     }
 
@@ -201,7 +201,7 @@ extension GraphScene {
     /// While the gate is closed, captions still count time. A timer draws the sessions again, and opens the gate
     /// only when a caption changed. A scene no window shows keeps no timer: its first frame after catches up.
     func scheduleRefresh() {
-        guard refreshTimer == nil, isVisible else { return }
+        guard refreshTimer == nil, isVisible, !rests else { return }
         let interval = drawings.values.contains { $0.wait != nil } ? 1.0 : 15.0
         refreshTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {

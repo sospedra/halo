@@ -11,6 +11,8 @@ enum Slot {
     case core
     case send(EventID)
     case setup(String)
+    case hidden(MuteTarget)
+    case parked(NodeID)
 
     var instance: String {
         switch self {
@@ -22,6 +24,8 @@ enum Slot {
         case .core: Core.instance
         case .send(let id): id.raw
         case .setup(let key): key
+        case .hidden(let target): Hide.instance(target)
+        case .parked(let id): id.raw
         }
     }
 
@@ -37,6 +41,8 @@ enum Slot {
         case .core: world.core
         case .send(let id): world.sends[id]?.state
         case .setup(let key): world.setup[key] ?? ""
+        case .hidden(let target): world.hidden[target]
+        case .parked(let id): world.parked[id]
         }
     }
 
@@ -62,6 +68,8 @@ enum Slot {
             world.sends[id]?.state = state
             world.sends[id]?.since = at
         case .setup(let key): world.setup[key] = state
+        case .hidden(let target): world.hidden[target] = state
+        case .parked(let id): world.parked[id] = state == "left" ? nil : state
         }
     }
 }
@@ -89,7 +97,22 @@ struct Target {
 
 /// Routes an event to every chart instance it reaches, in order, and returns their effects.
 enum Router {
+    /// Charts 14 and 15 watch the events of their session first, while it still holds the state it leaves.
     static func route(_ event: Event, _ scope: inout Scope) -> [Effect] {
+        run(watchers(event, scope.world), event, &scope) + dispatch(event, &scope)
+    }
+
+    static func watchers(_ event: Event, _ world: World) -> [Target] {
+        guard !world.hidden.isEmpty || !world.parked.isEmpty else { return [] }
+        switch event.kind {
+        case .appeared, .turnStarted, .vanished, .ended:
+            return [Hide.watcher(of: event.subject, world), Park.watcher(of: event.subject, world)].compactMap { $0 }
+        default:
+            return []
+        }
+    }
+
+    static func dispatch(_ event: Event, _ scope: inout Scope) -> [Effect] {
         switch event.kind {
         case .appeared(let seed): Derive.appeared(seed, event, &scope)
         case .toolStarted(let call): Derive.started(call, event, &scope)
@@ -102,6 +125,7 @@ enum Router {
         case .messageSent(let end): Derive.sent(end, event, &scope)
         case .usageWindow(let window): Derive.window(window, event, &scope)
         case .intent(let intent, _): Intents.route(intent, event, &scope)
+        case .lifecycle(.launched): run(targets(event, scope.world), event, &scope) + Park.launched(event, &scope)
         default: run(targets(event, scope.world), event, &scope)
         }
     }
@@ -190,6 +214,7 @@ enum Router {
         case .deliver(let node, let text):
             let hash = Chat.hash(text)
             return sends(of: node, world).filter { world.sends[EventID($0.slot.instance)]?.hash == hash }
+        case .end(let node, _): return Ends.answered(node, world)
         default: return []
         }
     }
@@ -206,6 +231,7 @@ enum Router {
             let owners = world.notices.keys.sorted { $0.raw < $1.raw }
                 .map { Target(chart: Charts.notificationOwnership, slot: .notices($0)) }
             return [core] + asks(world) { _ in true } + owners
+        case .caughtUp: return [core] + Park.all(world)
         default: return [core]
         }
     }

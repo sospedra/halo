@@ -82,7 +82,10 @@ enum Ask {
     /// The runtime loaded the World at a start. A request still pending outlived the process that held it.
     static let restarted: Test = { _, event in event.lifecycle == .loaded }
 
-    static let handsOff: Test = { scope, _ in !answersInHalo(scope) }
+    /// Halo shows nothing of a hidden session, so the agent's own dialog answers its requests too.
+    static let handsOff: Test = { scope, _ in
+        !answersInHalo(scope) || (permission(scope).map { scope.world.isHidden($0.node) } ?? false)
+    }
 
     static let leavesHooked: Test = { _, event in
         guard case .providerChanged(let link) = event.kind else { return false }

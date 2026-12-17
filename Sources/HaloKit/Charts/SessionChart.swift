@@ -11,6 +11,7 @@ extension Charts {
                 Go(to: "live.idle", run: [Session.finish, Session.closeTurn]),
             ],
             "vanished": [Go(to: "dormant", when: Session.canRest), Go(to: "ended")],
+            "commandEnded": [Go(to: "dormant", when: Session.stoppedAndRests), Go(to: "ended", when: Ends.done)],
             "ended": [Go(to: "ended")],
             "timer": [Session.clearError],
         ], initial: "live.idle"),
@@ -43,7 +44,7 @@ extension Charts {
             "appeared": [Go(to: "live.idle")],
             "turnStarted": [Go(to: "live.working", run: [Session.startTurn])],
             "ended": [Go(to: "ended")],
-        ]),
+        ], entry: [Session.forgetProcess]),
         "ended": Row(isFinal: true),
     ])
 }
@@ -69,6 +70,15 @@ enum Session {
     /// A subagent never enters dormant or sleeping. It ends when the process of its owner goes.
     static let canRest: Test = { scope, _ in scope.node?.kind != .subagent }
 
+    /// Halo stopped the session's process on request: the answer to an end command is done.
+    static let stoppedAndRests: Test = { scope, event in Ends.done(scope, event) && canRest(scope, event) }
+
+    /// True while the session's process runs: any state under live.
+    static func isLive(_ node: Node) -> Bool { node.state == "live" || node.state.hasPrefix("live.") }
+
+    /// True for a session whose process is gone and that can resume.
+    static func rests(_ node: Node) -> Bool { node.state == "dormant" }
+
     static let noOpenCall: Test = { scope, _ in scope.node?.inFlight.isEmpty ?? true }
 
     static let isWake: Test = { _, event in event.timerName == "wake" }
@@ -81,6 +91,12 @@ enum Session {
         guard case .permission = blocker else { return [scope.notice(.needsYou, "needsYou", body: blocker.call.summary)] }
         guard !Ask.answersInHalo(scope) else { return [] }   // chart 2 posts the notice with its actions
         return [scope.notice(.needsYou, "needsYou", body: Ask.text(of: blocker.call, scope))]
+    }
+
+    /// A session that rests has no process. Its PID can go to any other program, so the World drops it.
+    static let forgetProcess: Act = { scope, _ in
+        scope.world.nodes[scope.id]?.facts.pid = nil
+        return []
     }
 
     static let retract: Act = { scope, _ in [.retract(NoticeID("\(scope.instance)/needsYou"))] }

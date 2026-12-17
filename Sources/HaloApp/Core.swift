@@ -23,6 +23,8 @@ extension SQLiteStore: Journal {}
     let system: UserNotifier?
     /// Each provider's answer to a start, for the new session sheet.
     let startAnswers: AsyncStream<CommandResult>
+    /// The processes of each end command that Halo could not stop, for the notice in the window.
+    let endFailures: AsyncStream<[ProcessMark]>
     /// The hook port of this run, as config.json names it. Nil in a replay, which serves no hooks.
     let hookPort: UInt16?
     private let registry: ProviderRegistry
@@ -33,6 +35,7 @@ extension SQLiteStore: Journal {}
     init(_ options: LaunchOptions) throws {
         let place = DataPlace.of(options)
         let (startAnswers, heard) = AsyncStream<CommandResult>.makeStream()
+        let (endFailures, failed) = AsyncStream<[ProcessMark]>.makeStream()
         let claude = options.replay == nil ? Self.claudeOptions(options, place) : nil
         let watched = Self.providers(options, claude).map { provider -> any AgentProvider in
             StartWatch(base: provider) { heard.yield($0) }
@@ -43,8 +46,9 @@ extension SQLiteStore: Journal {}
         let router = answers.map { NoticeRouter($0) }
         var parts = Runtime.Parts(reduce: HaloKit.reduce, journal: try SQLiteStore(at: place.database), scheduler: SystemScheduler())
         parts.providers = registry
-        parts.terminals = options.replay == nil ? AppleTerminals.bridges() : []
+        parts.terminals = options.replay == nil ? Terminals.bridges(probe: TerminalProbe(apps: WorkspaceApps())) : []
         if let router { parts.notifier = router }
+        if options.replay == nil { Self.wireProcesses(&parts) { failed.yield($0) } }
         runtime = Runtime(parts)
         hub = LocalHub(runtime)
         setup = SetupWork(runtime: runtime)
@@ -54,9 +58,22 @@ extension SQLiteStore: Journal {}
         self.answers = answers
         self.router = router
         self.startAnswers = startAnswers
+        self.endFailures = endFailures
         self.registry = registry
         hookPort = claude?.port
         tracker = options.replay == nil ? DarwinProcessTracker { registry.owner(of: $0) != nil } : nil
+    }
+
+    /// Only a live run stops processes and checks them at launch. The PIDs of a replay belong to other programs.
+    /// No chart keeps an end that failed, so the window hears it here, as it hears the answer to a start.
+    private static func wireProcesses(_ parts: inout Runtime.Parts, failed: @escaping @Sendable ([ProcessMark]) -> Void) {
+        let ender = ProcessEnder()
+        parts.endProcesses = { marks in
+            let stopped = await ender.end(marks)
+            if !stopped { failed(marks) }
+            return stopped
+        }
+        parts.isRunning = { ender.isRunning($0) }
     }
 
     /// A replay runs on FixtureProvider alone. Every other run reads Claude Code, hookless until a setup step is approved.
@@ -93,10 +110,10 @@ extension SQLiteStore: Journal {}
     }
 
     /// Restores the World, then starts the processes, the readings and the hub socket of a live run.
+    /// It asks macOS for no permission: notifications ask on step 3 of the onboarding, or at the first notice.
     func start() async throws {
         try await runtime.start()
         services.append(Task { [setup] in await setup.run() })
-        if let system { _ = await system.authorize() }
         guard options.replay == nil else { return }
         startServices()
     }
@@ -107,6 +124,9 @@ extension SQLiteStore: Journal {}
         let readings = Readings(source: Git()) { await runtime.feed($0) }
         let patches = runtime.patches()
         services.append(Task { await readings.run(world: await runtime.world, patches: patches) })
+        let finder = TerminalFinder(bridges: runtime.parts.terminals) { await runtime.feed($0) }
+        let changes = runtime.patches()
+        services.append(Task { await finder.run(world: await runtime.world, patches: changes) })
         let socket = HubSocket(hub: hub, path: place.folder.appending(path: "hub.sock").path)
         do {
             try socket.start()

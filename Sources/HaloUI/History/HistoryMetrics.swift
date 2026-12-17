@@ -83,6 +83,15 @@ public enum HistoryMetrics {
     /// The list shows this many rows before the playhead.
     public static let rowLimit = 80
 
+    // MARK: - Old sessions
+
+    /// One old session: its name over its project, with Open transcript and Resume.
+    public static let sessionRow: CGFloat = 48
+    /// The title of the list and the notice under it.
+    public static let sessionHeader: CGFloat = 28
+    /// The ring of an old session, as the dashed outline of the graph.
+    public static let ringWidth: CGFloat = 1.5
+
     // MARK: - Fills, as opacities of the primary text color or of a tone
 
     public static let chipFill = 0.06

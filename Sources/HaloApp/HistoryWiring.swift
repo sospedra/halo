@@ -11,6 +11,12 @@ extension HistoryOptions {
 }
 
 extension Shell {
-    /// The scene the window shows: the replayed graph in History, the live graph elsewhere.
+    /// The scene the window shows: the graph as it was in History, the live graph elsewhere.
     var shownScene: GraphScene { model.ui.isHistory ? history.scene : scene }
+
+    /// `--history` opens the window on History, such as for a snapshot of that screen.
+    func openHistoryIfAsked() {
+        guard options.history, !model.ui.isHistory else { return }
+        handle(.key(UIKeys.history))
+    }
 }

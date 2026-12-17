@@ -24,7 +24,7 @@ public enum PaletteModel {
     /// K1: nodes by name, project or folder, then the commands whose title matches.
     public static func search(_ query: String, in world: World) -> [PaletteItem] {
         let wanted = query.trimmingCharacters(in: .whitespaces)
-        let nodes = world.nodes.values.filter { matches($0, wanted) }.sorted(by: before).map(item)
+        let nodes = shown(world).filter { matches($0, wanted) }.sorted(by: before).map(item)
         let commands = wanted.isEmpty ? [] : KeyCommand.allCases
             .filter { $0 != .search && $0.title.localizedCaseInsensitiveContains(wanted) }
             .map(PaletteItem.command)
@@ -34,10 +34,15 @@ public enum PaletteModel {
     /// K5: the projects of the World by name. While a filter shows one project, All projects comes first.
     public static func projects(_ query: String, in world: World, filtered: ProjectID? = nil) -> [PaletteItem] {
         let wanted = query.trimmingCharacters(in: .whitespaces)
-        let projects = Set(world.nodes.values.map(\.project)).filter { !$0.raw.isEmpty }
+        let projects = Set(shown(world).map(\.project)).filter { !$0.raw.isEmpty }
         let clear: [PaletteItem] = filtered == nil ? [] : [.allProjects]
         return (clear + projects.map { PaletteItem.project($0, title: PageText.projectName($0)) }.sorted { title($0) < title($1) })
             .filter { wanted.isEmpty || title($0).localizedCaseInsensitiveContains(wanted) }
+    }
+
+    /// A hidden session or project is on no surface, so the palette finds none of its nodes (chart 14).
+    static func shown(_ world: World) -> [Node] {
+        world.nodes.values.filter { !world.isHidden($0.id) }
     }
 
     static func matches(_ node: Node, _ wanted: String) -> Bool {

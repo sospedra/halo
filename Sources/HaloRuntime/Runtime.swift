@@ -57,8 +57,8 @@ public actor Runtime {
     // MARK: - Life
 
     /// Restores the World from the newest snapshot and the events stored after it, in silence.
-    /// Then it takes lifecycle(.launched) and lifecycle(.loaded), and starts the timers and the providers.
-    /// With no provider, lifecycle(.caughtUp) follows at once.
+    /// Then it takes lifecycle(.launched) and lifecycle(.loaded), reports the sessions that died while Halo
+    /// was off, and starts the timers and the providers. With no provider, lifecycle(.caughtUp) follows at once.
     public func start() async throws {
         guard phase == .idle else { return }
         phase = .running
@@ -73,8 +73,19 @@ public actor Runtime {
         loop = Task { await drain() }
         await submit(.lifecycle(.launched))
         await submit(.lifecycle(.loaded))
+        await reportDeadSessions()
         if parts.providers.all.isEmpty { await submit(.lifecycle(.caughtUp)) }
         sources = [listen(to: timers) { .timer($0) }] + parts.providers.all.map { listen(to: $0.events()) { .event($0) } }
+    }
+
+    /// A session that the restored World holds as live, and whose process no longer runs, gets `vanished`
+    /// before any provider speaks. Chart 15 parks it, so the launch can offer to resume it.
+    private func reportDeadSessions() async {
+        let dead = world.runningSessions.filter { !parts.isRunning($0.process) }
+        for session in dead {
+            let id = EventID("\(ProcessFeed.provider.raw)/vanished/\(parts.newID())")
+            await submit(.event(Event(id: id, at: parts.scheduler.now(), provider: ProcessFeed.provider, subject: session.node, kind: .vanished)))
+        }
     }
 
     /// Quits the way chart 10 drains: quitRequested, the answers of the commands in flight, then drained.

@@ -41,8 +41,17 @@ import SpriteKit
         didSet {
             guard isVisible != oldValue else { return }
             if isVisible { redraw(index.agents) }
-            layout.hold(!isVisible)
+            layout.hold(rests || !isVisible)
             gate.set(visible: isVisible)
+        }
+    }
+    /// A scene that no view shows rests: it keeps the World it gets, draws nothing and asks for no frames.
+    /// The window rests the live graph while History shows. It draws the World it holds when it wakes.
+    public var rests = false {
+        didSet {
+            guard rests != oldValue else { return }
+            layout.hold(rests || !isVisible)
+            if rests { stopFrames() } else { redrawEverything() }
         }
     }
     /// A click, a hover of 400 ms, an Option click and a secondary click on a node, for the window to act on.
@@ -151,7 +160,7 @@ import SpriteKit
         receivedAt = wallClock()
         accessibility.worldChanged(self, from: previous)
         redrawEverything()
-        flush()
+        if !rests { flush() }
     }
 
     /// Takes one patch from the hub. The World changes at once. The sprites follow on the next frame,
@@ -159,7 +168,7 @@ import SpriteKit
     public func apply(_ patch: WorldPatch) {
         patchCount += 1
         let waiting = accessibility.waiting(self, before: patch)
-        debt.unseen = debt.unseen || !isVisible
+        debt.unseen = debt.unseen || !isVisible || rests
         note(patch)
         world.apply(patch)
         receivedAt = wallClock()
@@ -186,6 +195,7 @@ import SpriteKit
         for id in patch.colors.keys { debt.nodes.formUnion([id] + index.family(of: id)) }
         if options.costFor == .all, !patch.nodes.isEmpty { debt.nodes.formUnion(index.agents) }
         for id in patch.touchedNodes { activity.record(id, at: patch.at) }
+        if patch.hidden != nil { debt.everything = true }
     }
 
     /// Captions count time in seconds at their finest, so the sessions draw again when the display time moved
@@ -253,9 +263,16 @@ import SpriteKit
     }
 
     func open() {
+        guard !rests else { return }
         refreshTimer?.invalidate()
         refreshTimer = nil
         gate.set(open: true)
+    }
+
+    private func stopFrames() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+        gate.set(open: false)
     }
 
     // MARK: - Reading

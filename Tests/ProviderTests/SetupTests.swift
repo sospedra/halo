@@ -1,6 +1,7 @@
 import Foundation
 import HaloClaudeCode
 import HaloKit
+import os
 import XCTest
 
 final class SetupTests: XCTestCase {
@@ -97,6 +98,60 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(entries(try settings(renewed), "Stop").count, 1)
     }
 
+    /// The settings of a person who also runs another tool on the port Halo had before.
+    static let shared = Data(#"""
+    {"model":"opus","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"guard.sh"}]}],
+    "Stop":[{"hooks":[{"type":"http","url":"http://127.0.0.1:47600/h/another-tool","timeout":5}]}]}}
+    """#.utf8)
+
+    /// A person who ran an older build has Halo's entries on the port of that build. At launch Halo moves its own
+    /// entries to the port it listens on now. Every other byte of the file stays, and the hooks step stays applied.
+    func test_hooksOnTheOldPortMoveToTheNewPort() async throws {
+        for (former, dev) in [(UInt16(47600), false), (UInt16(47601), true)] {
+            var before = ProviderHarness.Setup()
+            before.port = former
+            let older = try ProviderHarness(before) { paths in try ProviderHarness.write(Self.shared, to: paths.settingsFile) }
+            older.keepFolder = true
+            let listed = await older.provider.setupSteps()
+            try await older.provider.apply(try XCTUnwrap(listed.first { $0.id == "hooks" }))
+            let applied = String(decoding: try Data(contentsOf: older.paths.settingsFile), as: UTF8.self)
+            let config = older.folder.appending(path: "data/config.json")
+            try HookConfig(port: former, token: older.token).save(to: config)
+
+            let port = HookConfig.load(from: config, dev: dev, user: 501).config.port
+            var after = ProviderHarness.Setup()
+            after.port = port
+            after.folder = older.folder
+            let newer = try ProviderHarness(after)
+            newer.begin()
+
+            XCTAssertFalse(HookConfig.formerPorts.contains(port), "Halo listens on \(port)")
+            let moved = String(decoding: try Data(contentsOf: newer.paths.settingsFile), as: UTF8.self)
+            let expected = applied
+                .replacingOccurrences(of: ":\(former)/h/\(older.token)", with: ":\(port)/h/\(older.token)")
+                .replacingOccurrences(of: ":\(former)/s/\(older.token)", with: ":\(port)/s/\(older.token)")
+            XCTAssertEqual(moved, expected, "only the port of Halo's own entries changed")
+            XCTAssertTrue(moved.contains("http://127.0.0.1:47600/h/another-tool"), "the other tool keeps its port")
+            XCTAssertEqual(entries(try settings(newer), "Stop").filter { ($0["url"] as? String)?.contains(":\(port)/h/") == true }.count, 1)
+            let steps = await newer.provider.setupSteps()
+            XCTAssertFalse(steps.contains { $0.id == "hooks" }, "the hooks step stays applied")
+            await newer.stop()
+        }
+    }
+
+    /// A person who turned the hooks step off has no entry of Halo. The launch on a new port writes nothing.
+    func test_hooksStepThatIsOffStaysOffWhenThePortMoves() async throws {
+        var setup = ProviderHarness.Setup()
+        setup.port = HookConfig.port
+        let harness = try ProviderHarness(setup) { paths in try ProviderHarness.write(Self.shared, to: paths.settingsFile) }
+        harness.begin()
+
+        XCTAssertEqual(try Data(contentsOf: harness.paths.settingsFile), Self.shared)
+        let steps = await harness.provider.setupSteps()
+        XCTAssertTrue(steps.contains { $0.id == "hooks" }, "the step is still missing")
+        await harness.stop()
+    }
+
     func test_C1_linkStateFollowsTheHooksThePolicyAndTheServer() async throws {
         let harness = try ProviderHarness()
         try await harness.start()
@@ -141,6 +196,29 @@ final class SetupTests: XCTestCase {
         try await harness.waitFor("the hook") { $0.contains { $0.kind.name == "turnEnded" } }
         let heard = await harness.provider.health()
         XCTAssertEqual(heard.first { $0.name == "recent hook" }?.passed, true)
+        await harness.stop()
+    }
+
+    /// § Doctor checks: the age of the last hook reads in s, then min, then h, then d, as the usage capsule does.
+    func test_doctorShowsTheHookAgeInLargerUnits() async throws {
+        let start = start
+        let clock = OSAllocatedUnfairLock(initialState: start)
+        var setup = ProviderHarness.Setup()
+        setup.now = { clock.withLock { $0 } }
+        let harness = try ProviderHarness(setup)
+        try await harness.start()
+        XCTAssertEqual(try harness.post(Fixture.hook("Stop")).status, 204)
+        try await harness.waitFor("the hook") { $0.contains { $0.kind.name == "turnEnded" } }
+
+        let ages: [(TimeInterval, String)] = [
+            (45, "45 s"), (59, "59 s"), (60, "1 min"), (5 * 60 + 20, "5 min"), (59 * 60 + 59, "59 min"),
+            (3_600, "1 h"), (5 * 3_600 + 1_800, "5 h"), (47 * 3_600, "47 h"), (48 * 3_600, "2 d"), (9 * 86_400, "9 d"),
+        ]
+        for (seconds, age) in ages {
+            clock.withLock { $0 = start.addingTimeInterval(seconds) }
+            let checks = await harness.provider.health()
+            XCTAssertEqual(checks.first { $0.name == "recent hook" }?.detail, "the last hook arrived \(age) ago")
+        }
         await harness.stop()
     }
 

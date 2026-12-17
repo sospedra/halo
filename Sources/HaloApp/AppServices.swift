@@ -14,7 +14,6 @@ import Sparkle
     private let config: URL
     private var updater: SPUStandardUpdaterController?
     private var seen = SeenSettings()
-    private let channels = UpdateChannels()
     private var badge: Int?
 
     init(options: LaunchOptions, config: URL) {
@@ -35,8 +34,7 @@ import Sparkle
         mirrorMenuBarIcon(model)
         showBadge(model.facts.waiting)
         guard isInstalled else { return }
-        channels.channels = ShellSettings.updates(model.world.settings).channels
-        updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: channels, userDriverDelegate: nil)
+        updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         followUpdates(model)
         LoginItem.set(model.flag(ShellSettings.openAtLogin))
     }
@@ -51,13 +49,14 @@ import Sparkle
         if changed.contains(ShellSettings.dockIcon) { showDockIcon(model.flag(ShellSettings.dockIcon)) }
         if changed.contains(ShellSettings.menuBarIcon) { mirrorMenuBarIcon(model) }
         if changed.contains(ShellSettings.openAtLogin), isInstalled { LoginItem.set(model.flag(ShellSettings.openAtLogin)) }
-        if changed.contains(ShellSettings.install) || changed.contains(ShellSettings.channel) { followUpdates(model) }
+        if changed.contains(ShellSettings.install) { followUpdates(model) }
         if seen.fresh(ShellSettings.checkNow, in: patch).map(ShellSettings.asks) == true { updater?.checkForUpdates(nil) }
         followAddress(patch, model: model)
     }
 
     /// Advanced › Port and New token. The hook server and the hooks keep the address they started with,
-    /// so a change applies at the next launch, where the hooks step asks to be applied again.
+    /// so a change applies at the next launch. There Halo moves its hook entries to a new port,
+    /// and the hooks step asks to be applied again for a new token.
     private func followAddress(_ patch: WorldPatch, model: ShellModel) {
         if seen.fresh(ShellSettings.port, in: patch) != nil, let port = ShellSettings.hookPort(model.world.settings) {
             saveConfig { $0.port = port }
@@ -70,7 +69,7 @@ import Sparkle
     /// A config.json that does not parse is never written: the change is refused, and the reason goes to the log.
     private func saveConfig(_ change: (inout AppConfig) -> Void) {
         guard options.replay == nil else { return }
-        var saved = AppConfig.load(from: config).config
+        var saved = AppConfig.load(from: config, dev: options.dev).config
         change(&saved)
         do {
             try saved.save(to: config)
@@ -79,11 +78,9 @@ import Sparkle
         }
     }
 
-    /// Updates › Install updates and Channel.
+    /// Updates › Install updates.
     private func followUpdates(_ model: ShellModel) {
-        let policy = ShellSettings.updates(model.world.settings)
-        channels.channels = policy.channels
-        updater?.updater.automaticallyDownloadsUpdates = policy.automatic
+        updater?.updater.automaticallyDownloadsUpdates = ShellSettings.updates(model.world.settings).automatic
     }
 
     /// The menu bar item binds to a defaults copy of the setting.
@@ -110,17 +107,4 @@ enum LoginItem {
     static func set(_ on: Bool) {
         LaunchAgent.set(on)
     }
-}
-
-/// Sparkle asks which appcast channels it may offer: "beta" on the beta channel, none on stable.
-final class UpdateChannels: NSObject, SPUUpdaterDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var allowed: Set<String> = []
-
-    var channels: Set<String> {
-        get { lock.withLock { allowed } }
-        set { lock.withLock { allowed = newValue } }
-    }
-
-    func allowedChannels(for updater: SPUUpdater) -> Set<String> { channels }
 }

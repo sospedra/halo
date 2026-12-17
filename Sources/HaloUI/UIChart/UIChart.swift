@@ -96,7 +96,10 @@ typealias UIAction = Action<UIContext, UIEvent>
 public enum UICharts {
     public static let view = Chart<UIContext, UIEvent>(id: "ui.view", initial: "graph", states: [
         "graph": UINode(on: ["key": [UIRow(to: "history", when: When.key(UIKeys.history))]]),
-        "history": UINode(on: ["key": [UIRow(to: "graph", when: When.key(UIKeys.graph))]]),
+        "history": UINode(on: [
+            "key": [UIRow(to: "graph", when: When.key(UIKeys.graph))],
+            "click": [UIRow(to: "graph", when: When.clickedNode)],
+        ]),
     ])
 
     /// Entering graph sets time to live: ⌘1 is a row of this region too.
@@ -107,10 +110,12 @@ public enum UICharts {
         ]),
         "replay.paused": UINode(on: [
             "scrub": [UIRow(to: "replay.paused")],
+            "click": Rows.leaveHistory,
             "key": Rows.leaveReplay + [UIRow(to: "replay.playing", when: When.all(When.key(UIKeys.space), When.inHistory, When.noOverlay))],
         ]),
         "replay.playing": UINode(on: [
             "scrub": [UIRow(to: "replay.paused")],
+            "click": Rows.leaveHistory,
             "key": Rows.leaveReplay + [
                 UIRow(to: "replay.paused", when: When.all(When.keys([UIKeys.space, UIKeys.left, UIKeys.right]), When.inHistory, When.noOverlay)),
             ],
@@ -180,11 +185,24 @@ public enum UICharts {
     ])
 
     public static var regions: [Chart<UIContext, UIEvent>] { [view, time, camera, inspector, focus, overlay] }
+
+    /// The camera, the inspector and the focus belong to the graph.
+    static let graphRegions: Set<String> = [camera.id, inspector.id, focus.id]
+
+    /// While History shows, the graph's regions hold their states, so ⌘1 returns to the graph as it was.
+    /// A World patch still reaches them, and so does a click on a live node, which returns to the graph.
+    static func holds(_ region: String, _ event: UIEvent, in context: UIContext) -> Bool {
+        guard graphRegions.contains(region), When.inHistory(context, event) else { return false }
+        if case .patch = event { return false }
+        return event.clickedNode == nil
+    }
 }
 
 /// Rows that several states share.
 enum Rows {
     static let leaveReplay = [UIRow(to: "live", when: When.keys([UIKeys.live, UIKeys.graph]))]
+    /// A click on a live node from History, such as a search result, returns to the graph, so time is live.
+    static let leaveHistory = [UIRow(to: "live", when: When.all(When.clickedNode, When.inHistory))]
 
     static let cameraKeys = [
         UIRow(to: "fit", when: When.key(UIKeys.fit)),

@@ -46,6 +46,8 @@ enum Patch {
         patch.removedSends = gone(old.sends, new.sends).sorted { $0.raw < $1.raw }
         patch.settings = updates(old.settings, new.settings)
         patch.muted = old.muted == new.muted ? nil : new.muted
+        patch.hidden = old.hidden == new.hidden ? nil : new.hidden
+        patch.parked = old.parked == new.parked ? nil : new.parked
         return patch
     }
 
@@ -90,6 +92,8 @@ enum Patch {
         result.sends = world.sends.values.sorted { $0.id.raw < $1.id.raw }
         result.settings = world.settings
         result.muted = world.muted
+        result.hidden = world.hidden
+        result.parked = world.parked
         return result
     }
 }

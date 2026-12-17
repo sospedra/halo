@@ -26,15 +26,15 @@ enum Subject {
         switch intent {
         case .decide(let permission, _): world.permissions[permission]?.node ?? .core
         case .send(let node, _, _), .resume(let node, _), .interrupt(let node), .focusTerminal(let node), .rename(let node, _): node
-        case .mute(.node(let node), _): node
-        case .start, .mute(.project, _), .set: .core
+        case .mute(.node(let node), _), .hide(.node(let node), _), .end(let node): node
+        case .start, .mute(.project, _), .hide(.project, _), .set, .park, .resumeParked: .core
         }
     }
 
     static func of(_ command: Command, in world: World) -> NodeID {
         switch command {
         case .decide(let permission, _): world.permissions[permission]?.node ?? .core
-        case .deliver(let node, _), .resume(let node, _), .interrupt(let node): node
+        case .deliver(let node, _), .resume(let node, _), .interrupt(let node), .end(let node, _): node
         case .start, .ownNotifications: .core
         }
     }

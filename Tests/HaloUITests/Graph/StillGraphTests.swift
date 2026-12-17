@@ -222,6 +222,30 @@ import XCTest
         XCTAssertNotNil(full.drawing(of: try world.named("web-perf"))?.nameRadius)
     }
 
+    /// A session a person hid leaves the graph with what it owns, and returns when the person unhides it.
+    func test_hiddenSessionLeavesTheGraph() throws {
+        let world = try Scenes.world("busy")
+        let scene = Scenes.scene(world, options: GraphOptions())
+        let session = try world.named("halo-core")
+        let owned = try world.named("tech-spec.md")
+        let other = try world.named("web-perf")
+        XCTAssertEqual(scene.drawing(of: session)?.isGone, false)
+        XCTAssertEqual(scene.drawing(of: owned)?.isGone, false)
+
+        var hide = WorldPatch(at: world.at)
+        hide.hidden = [.node(session): "quiet"]
+        scene.apply(hide)
+        XCTAssertNotEqual(scene.drawing(of: session)?.isGone, false, "a hidden session is off the graph")
+        XCTAssertNotEqual(scene.drawing(of: owned)?.isGone, false, "what it owns leaves with it")
+        XCTAssertEqual(scene.drawing(of: other)?.isGone, false, "every other session stays")
+
+        var unhide = WorldPatch(at: world.at)
+        unhide.hidden = [:]
+        scene.apply(unhide)
+        XCTAssertEqual(scene.drawing(of: session)?.isGone, false, "Unhide shows it again")
+        XCTAssertEqual(scene.drawing(of: owned)?.isGone, false)
+    }
+
     /// Tasks, lines and cost show under a name with the pointer on the node or the focus, and not otherwise.
     /// The Details setting shows them always.
     func test_detailsShowOnHoverByDefault() throws {

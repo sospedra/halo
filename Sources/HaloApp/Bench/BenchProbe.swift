@@ -29,6 +29,7 @@ import Foundation
         "patch-apply": SceneProbes.patchApply,
         "zoom-frames": SceneProbes.zoomFrames,
         "layout-churn": SceneProbes.layoutChurn,
+        "chat-open": ChatProbes.open,
     ]
 
     /// Runs the probe the arguments name and exits. Returns at once when they name none.

@@ -6,6 +6,7 @@ public struct ClaudeCodeProvider: AgentProvider {
     public let options: ClaudeCodeOptions
     let shared = Shared()
     let claims = ClaimBook()
+    let pages = PageBook()
 
     public init(options: ClaudeCodeOptions) {
         self.options = options
@@ -19,7 +20,9 @@ public struct ClaudeCodeProvider: AgentProvider {
     public var hookPort: UInt16? { shared.port.read { $0 } }
 
     /// Starts every source. The stream ends, and every held request passes, when the consumer stops.
+    /// Halo's own hook entries move to this run's port first, so the first listing of the setup steps finds them.
     public func events() -> AsyncStream<Event> {
+        moveHooks()
         let engine = Engine(options: options, shared: shared)
         return AsyncStream { continuation in
             let task = Task { await engine.run(into: continuation) }
@@ -34,7 +37,7 @@ public struct ClaudeCodeProvider: AgentProvider {
         case let .deliver(node, text): await performDeliver(node, text: text)
         case let .start(project, prompt, name): await performStart(project, prompt: prompt, name: name)
         case let .resume(node, prompt): await performResume(node, prompt: prompt)
-        case .interrupt: .unsupported
+        case .interrupt, .end: .unsupported
         case let .ownNotifications(own): await performOwnNotifications(own)
         }
     }
@@ -42,8 +45,11 @@ public struct ClaudeCodeProvider: AgentProvider {
     /// C4: the newest items first, read tail first. A session outside the index opens on demand, never indexed.
     public func transcript(_ node: NodeID, _ page: Page) async throws -> [TranscriptItem] {
         guard let source = transcriptSource(node) else { return [] }
-        return TranscriptPages.page(source.url, page, filter: source.filter)
+        return TranscriptPages.page((source.url, source.filter), page, book: pages)
     }
+
+    /// The bytes that `transcript(_:_:)` took from disk since the provider started.
+    public var transcriptBytesRead: UInt64 { pages.bytesRead }
 
     /// § Process ownership with decision 9.18, in Ownership.swift.
     public func owner(of process: ProcessSighting) -> NodeID? {
@@ -67,6 +73,18 @@ public struct ClaudeCodeProvider: AgentProvider {
         setup.port = entryPort
         setup.token = options.token
         return setup
+    }
+
+    /// At launch: the hook entries an older build wrote for its port take the port of this run, in one safe edit.
+    /// A settings file with no entry of Halo, such as one whose hooks step is off, is not written. A session that
+    /// runs keeps the old address until it restarts, and is read-only until then, as one that started before the hooks.
+    /// A file Halo may not write stays as it is, and the hooks step lists as missing with the reason on Retry.
+    func moveHooks() {
+        guard options.port != 0 else { return }
+        let address = HookAddress(port: options.port, token: options.token)
+        try? SettingsFile.edit(options.paths.settingsFile) { fields in
+            fields = HookEntries.moved(.object(fields), to: address).object ?? fields
+        }
     }
 
     public func apply(_ step: SetupStep) async throws {
@@ -99,7 +117,7 @@ public struct ClaudeCodeProvider: AgentProvider {
     /// hooks, so the check fails only when a live session wrote to its transcript and no hook came within a minute.
     func recentHook() -> Check {
         let hook = shared.lastHook.read { $0 }
-        let ago = hook.map { "the last hook arrived \(Int(options.now().timeIntervalSince($0).rounded())) s ago" }
+        let ago = hook.map { "the last hook arrived \(HookAge.text(options.now().timeIntervalSince($0))) ago" }
         guard let written = shared.activity.read({ $0 }) else {
             return Check(name: "recent hook", passed: true, detail: ago ?? "no live session wrote since Halo started")
         }
@@ -150,6 +168,19 @@ extension ClaudeCodeProvider {
             ((try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
         }
         return projects.map { $0.appending(path: "\(session).jsonl") }.first { manager.fileExists(atPath: $0.path) }
+    }
+}
+
+/// The age of the last hook as doctor words it: 45 s, then 5 min, then 3 h, then 2 d, as the usage capsule
+/// words the age of a reading.
+enum HookAge {
+    static func text(_ seconds: TimeInterval) -> String {
+        let whole = Int(max(seconds, 0).rounded())
+        let minutes = whole / 60
+        if whole < 60 { return "\(whole) s" }
+        if minutes < 60 { return "\(minutes) min" }
+        if minutes < 48 * 60 { return "\(minutes / 60) h" }
+        return "\(minutes / (24 * 60)) d"
     }
 }
 

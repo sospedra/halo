@@ -45,8 +45,7 @@ public struct OnboardingSheet: View {
 
 struct SheetSurface: ViewModifier {
     let drawing: OnboardingSheet.Drawing
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Metrics.panelRadius, style: .continuous) }
+    var shape = RoundedRectangle(cornerRadius: Metrics.panelRadius, style: .continuous)
 
     func body(content: Content) -> some View {
         switch drawing {
@@ -75,9 +74,9 @@ struct StepBody: View {
         case OnboardingFlow.first: WelcomeStep()
         case OnboardingFlow.connect: ConnectStep(guide: guide)
         case OnboardingFlow.permissions: PermissionsStep(guide: guide)
-        case OnboardingFlow.readSession: SessionLesson()
-        case OnboardingFlow.readSky: SkyLesson()
-        case OnboardingFlow.keys: KeysLesson(keyMap: KeyMap(settings: guide.model.world.settings))
+        case OnboardingFlow.readSession: SessionLesson(guide: guide)
+        case OnboardingFlow.readSky: SkyLesson(guide: guide)
+        case OnboardingFlow.keys: KeysLesson(guide: guide, keyMap: KeyMap(settings: guide.model.world.settings))
         default: ReadyStep(guide: guide)
         }
     }

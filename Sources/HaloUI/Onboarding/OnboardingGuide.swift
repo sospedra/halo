@@ -73,6 +73,7 @@ import SwiftUI
         let next = min(max(step, OnboardingFlow.first), OnboardingFlow.last)
         window.handle(.onboarding(next))
         store(next)
+        if next == OnboardingFlow.permissions { Task { await readAnswers() } }
     }
 
     /// Step 7 ends. The onboarding opens again only from Help.
@@ -125,11 +126,35 @@ import SwiftUI
         window.send(.set(Setting(key: key, value: value)))
     }
 
+    /// The option of a choice that shows as picked.
+    public func picked(_ choice: LessonChoice) -> String? {
+        choice.picked(in: model.world.settings)
+    }
+
+    /// A click on an option of a choice, stored at once under the key Settings uses.
+    public func pick(_ choice: LessonChoice, _ value: String) {
+        window.send(.set(choice.setting(value)))
+    }
+
     /// An Allow button: macOS asks the person, and the row shows the answer.
     public func ask(_ ask: OnboardingAsk) async {
         guard asking.insert(ask).inserted else { return }
         grants[ask] = await system.ask(ask)
         asking.remove(ask)
+    }
+
+    /// Open System Settings, on a row macOS denied.
+    public func openSettings(_ ask: OnboardingAsk) {
+        system.openSettings(ask)
+    }
+
+    /// Step 3 opened, or the person came back to Halo, maybe from System Settings. Each row takes the answer
+    /// macOS holds now, with no prompt. A row with no answer yet keeps its Allow button.
+    public func readAnswers() async {
+        for ask in OnboardingAsk.allCases {
+            guard let held = await system.read(ask) else { continue }
+            grants[ask] = held
+        }
     }
 
     // MARK: - The halo command

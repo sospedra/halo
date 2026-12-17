@@ -53,6 +53,7 @@ struct ComposerView: View {
             Button("Focus terminal") { controller.send(.focusTerminal(node)) }
                 .buttonStyle(.link)
                 .haloFont(InspectorStyle.caption)
+                .terminalFocus(node, in: controller.world)
         }
     }
 
@@ -128,6 +129,7 @@ struct SendBubbles: View {
                     Text(reason).haloFont(InspectorStyle.caption).foregroundStyle(InspectorStyle.error)
                     Button("Retry") { controller.retry(send) }.buttonStyle(.link)
                     Button("Focus terminal") { controller.send(.focusTerminal(node)) }.buttonStyle(.link)
+                        .terminalFocus(node, in: controller.world)
                 }
                 .haloFont(InspectorStyle.caption)
             }

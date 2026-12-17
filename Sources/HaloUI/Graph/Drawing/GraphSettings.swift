@@ -17,9 +17,9 @@ public struct GraphFilter: Sendable, Equatable {
 
     static let dormantSpans: [String: TimeInterval?] = ["never": 0, "1h": 3600, "24h": 24 * 3600, "7d": 7 * 24 * 3600, "always": nil]
 
-    /// The one place where the nodes a person hid from Halo leave the graph. The World does not carry its
-    /// hidden set on this branch yet: once it does, this reads it for the node and for its project.
-    static func isHidden(_ node: Node, in world: World) -> Bool { false }
+    /// The one place where the nodes a person hid from Halo leave the graph: a hidden node, everything a hidden
+    /// session owns, and every node of a hidden project.
+    static func isHidden(_ node: Node, in world: World) -> Bool { world.isHidden(node.id) }
 
     /// True when the node stays off the graph.
     func hides(_ node: Node, _ look: NodeLook, now: Date) -> Bool {

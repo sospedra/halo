@@ -16,6 +16,7 @@ struct HaloMain: App {
     /// AppKit reads a stray argument, such as the value after a bare `--replay-instant`, as a file to open,
     /// and a launch that opens files shows no window.
     init() {
+        IconFiles.writeIfAsked(LaunchOptions(arguments: CommandLine.arguments))
         #if HALO_BENCH
         BenchProbe.runIfAsked()
         #endif
@@ -75,7 +76,7 @@ struct MenuBarWindow: View {
                 openWindow(id: HaloMain.settingsID)
                 NSApp.activate()
             },
-            quit: { Shell.quit() }
+            quit: { Shell.quitFromPerson() }
         )
         .environment(\.haloTextSize, AppearanceSettings.textScale(shell.model.world.settings))
         .onAppear { shell.openWindow = { openWindow(id: HaloMain.windowID) } }
@@ -138,13 +139,16 @@ struct MenuBarWindow: View {
         if status != EXIT_SUCCESS { exit(status) }
     }
 
-    /// The core drains first: chart 10 gives notifications back, flushes the store and saves a snapshot.
+    /// A quit first asks while a session runs (round 1, item 5). Then the core drains: chart 10 gives
+    /// notifications back, flushes the store and saves a snapshot.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let shell else { return .terminateNow }
         guard !quitting else { return .terminateLater }
+        let answer = QuitDialog.answer(for: shell)
+        guard answer.quits else { return .terminateCancel }
         quitting = true
         Task {
-            await shell.stop()
+            await shell.quit(with: answer)
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

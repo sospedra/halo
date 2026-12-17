@@ -3,9 +3,12 @@ import Foundation
 
 /// config.json in the data folder, mode 0600: the hook port and the token that every hook URL carries.
 public struct HookConfig: Codable, Equatable, Sendable {
-    /// The port that every user shared before each got their own. A config that names it keeps it.
-    public static let port: UInt16 = 47600
-    public static let devPort: UInt16 = 47601
+    /// The port of the first user's Halo, and the port of every dev run. A config that names another port keeps it.
+    public static let port: UInt16 = 4256
+    public static let devPort: UInt16 = 4257
+    /// The ports Halo gave before 4256: 47600, 47601 for a dev run, then one of 47602 to 47999 per user.
+    /// A config that names one of them takes a port of this build, and the hook entries follow at launch.
+    public static let formerPorts: ClosedRange<UInt16> = 47600...47999
 
     public var port: UInt16
     public var token: String
@@ -26,8 +29,9 @@ public struct HookConfig: Codable, Equatable, Sendable {
         public var problem: String?
     }
 
-    /// The saved config. A missing port or token gets a free port of this user's own and a fresh 256-bit token,
-    /// saved first. A dev run always listens on the dev port, and its config says so, so `halo --dev` and the tap reach it.
+    /// The saved config. A missing port or token, and a port of an older build, gets a free port of this user's own
+    /// and a fresh 256-bit token, saved first. A dev run always listens on the dev port, and its config says so,
+    /// so `halo --dev` and the tap reach it.
     public static func load(from file: URL, dev: Bool = false, user: uid_t = getuid()) -> Loaded {
         let fields: [String: JSONValue]
         do {
@@ -47,7 +51,8 @@ public struct HookConfig: Codable, Equatable, Sendable {
 
     /// The saved values, with a fresh port or token where one is missing, and the dev port in a dev run.
     static func settled(_ fields: [String: JSONValue], dev: Bool, user: uid_t) -> HookConfig {
-        let saved = fields[HaloConfig.portKey]?.number.flatMap { UInt16(exactly: $0) }
+        let named = fields[HaloConfig.portKey]?.number.flatMap { UInt16(exactly: $0) }
+        let saved = named.flatMap { formerPorts.contains($0) ? nil : $0 }
         let token = fields[HaloConfig.tokenKey]?.string.flatMap { $0.isEmpty ? nil : $0 }
         let retired = fields["retired"]?.array.map { $0.compactMap(\.string) }
         let port = dev ? devPort : saved ?? HookPort.pick(user: user)
@@ -84,16 +89,19 @@ public struct HookConfig: Codable, Equatable, Sendable {
     }
 }
 
-/// The hook port of a first run. Each user starts at another place in the band and takes the first free port,
-/// so two users of one Mac get different ports, also when one of them is not signed in at that moment.
+/// The hook port of a first run. The first user of a Mac starts at 4256, and each other user one place further,
+/// and takes the first free port from there. So two users of one Mac get different ports, also when one of them
+/// is not signed in at that moment. No user gets the dev port.
 enum HookPort {
-    static let band: ClosedRange<UInt16> = 47602...47999
+    static let ports: [UInt16] = [HookConfig.port] + Array(4258...4320)
+    /// macOS gives its first user this id.
+    static let firstUser = 501
 
     static func pick(user: uid_t) -> UInt16 {
-        let size = UInt32(band.count)
-        let start = UInt32(user) % size
-        let ports = (0..<size).lazy.map { UInt16(UInt32(band.lowerBound) + (start + $0) % size) }
-        return ports.first(where: isFree) ?? UInt16(UInt32(band.lowerBound) + start)
+        let count = ports.count
+        let start = ((Int(user) - firstUser) % count + count) % count
+        let ordered = ports[start...] + ports[..<start]
+        return ordered.first(where: isFree) ?? ports[start]
     }
 
     /// True when nothing holds the port on 127.0.0.1.

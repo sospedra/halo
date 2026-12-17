@@ -20,6 +20,12 @@ extension Runtime {
         public var newID: @Sendable () -> String = { UUID().uuidString }
         /// The local calendar, for the time of the daily summary.
         public var calendar = Calendar.current
+        /// Stops the processes of an end command, and those under them. True when none of them runs any more.
+        /// The app passes HaloSystem's ProcessEnder. Without one, such as in a replay, nothing is stopped.
+        public var endProcesses: @Sendable ([ProcessMark]) async -> Bool = { _ in false }
+        /// True while the process the World knows still runs under its PID. At launch, a live session
+        /// whose process is gone gets `vanished`. Without a check every process counts as running.
+        public var isRunning: @Sendable (ProcessMark) -> Bool = { _ in true }
 
         public init(reduce: @escaping Reduce, journal: any Journal, scheduler: any Scheduler) {
             self.reduce = reduce

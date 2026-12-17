@@ -86,7 +86,8 @@ public enum Reading: Codable, Sendable, Equatable {
     case cost(Decimal)                 // the real total, from the status line. It replaces any estimate
     case estimatedCost(Decimal)        // one message's estimated cost. Added while no real cost has arrived (C-2)
     case tasks(TaskProgress), lines(LineChange)
-    case ports([UInt16]), compacting(Bool), terminal(TerminalRef)
+    case ports([UInt16]), compacting(Bool)
+    case terminal(TerminalRef?)        // nil clears it: the session's process is in no terminal any more
     case transcript(String)            // the transcript path, for the chat footer (C-2)
 }
 

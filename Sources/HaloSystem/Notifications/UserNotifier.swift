@@ -9,6 +9,8 @@ public actor UserNotifier: Notifier {
     private let center: any NoticeCenter
     private let pressed = Broadcast<NoticeAction>()
     private var setup: Task<Void, Never>?
+    /// The first ask for the permission to post: the Allow button of the onboarding, else the first notice.
+    private var firstAsk: Task<Bool, Never>?
     /// Notifications › Sound for Needs you.
     private var sound = true
 
@@ -25,12 +27,21 @@ public actor UserNotifier: Notifier {
         UserNotifier(center: SystemNoticeCenter())
     }
 
-    /// Asks the person for permission to post.
+    /// Asks the person for permission to post, as the Allow button of the onboarding does.
+    /// Halo never asks at launch. A notice that comes first asks by itself.
     public func authorize() async -> Bool {
-        await center.authorize()
+        let ask = Task { [center] in await center.authorize() }
+        firstAsk = firstAsk ?? ask
+        return await ask.value
+    }
+
+    /// What macOS holds for Halo now. It shows no prompt.
+    public func status() async -> NoticeStatus {
+        await center.status()
     }
 
     public func post(_ notice: Notice) async {
+        await askOnce()
         await registerCategories()
         await center.add(Self.request(for: notice, sound: sound))
     }
@@ -46,6 +57,15 @@ public actor UserNotifier: Notifier {
 
     public nonisolated func actions() -> AsyncStream<NoticeAction> {
         pressed.subscribe()
+    }
+
+    /// The first notice asks macOS, and every notice waits for the answer. macOS shows its prompt only when
+    /// it holds no answer yet.
+    private func askOnce() async {
+        if firstAsk == nil {
+            firstAsk = Task { [center] in await center.authorize() }
+        }
+        _ = await firstAsk?.value
     }
 
     /// Every post waits for the one registration of the categories.

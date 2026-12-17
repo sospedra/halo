@@ -97,6 +97,46 @@ final class UserNotifierTests: XCTestCase {
         XCTAssertEqual(center.removed, ["notice-perm-1"])
     }
 
+    func test_firstNoticeAsksOnceAndBeforeItPosts() async {
+        let center = FakeNoticeCenter()
+        let notifier = UserNotifier(center: center)
+        await notifier.playsSound(false)
+        await notifier.retract(NoticeID(raw: "old"))
+        _ = notifier.actions()
+        XCTAssertEqual(center.asks, 0, "a notifier that posts nothing asks nothing")
+
+        await notifier.post(permissionNotice(choices: [.allow, .deny]))
+        await notifier.post(permissionNotice(choices: [.allow, .deny]))
+        XCTAssertEqual(center.asks, 1)
+        XCTAssertEqual(center.asksBeforeFirstRequest, 1, "the ask comes before the first request")
+        XCTAssertEqual(center.requests.count, 2)
+    }
+
+    func test_anAskOfTheOnboardingCountsAsTheFirstAsk() async {
+        let center = FakeNoticeCenter()
+        let notifier = UserNotifier(center: center)
+        let allowed = await notifier.authorize()
+        await notifier.post(permissionNotice(choices: [.allow, .deny]))
+        XCTAssertTrue(allowed)
+        XCTAssertEqual(center.asks, 1, "the first notice does not ask again")
+    }
+
+    func test_statusReadsTheCenterAndAsksNothing() async {
+        let center = FakeNoticeCenter()
+        let notifier = UserNotifier(center: center)
+        center.held = .denied
+        let status = await notifier.status()
+        XCTAssertEqual(status, .denied)
+        XCTAssertEqual(center.asks, 0)
+    }
+
+    func test_systemCenterReadsTheAnswerMacOSHolds() {
+        XCTAssertEqual(SystemNoticeCenter.status(.notDetermined), .unasked)
+        XCTAssertEqual(SystemNoticeCenter.status(.denied), .denied)
+        XCTAssertEqual(SystemNoticeCenter.status(.authorized), .allowed)
+        XCTAssertEqual(SystemNoticeCenter.status(.provisional), .allowed)
+    }
+
     func test_R4_systemCenterNamesClickAndDismissal() {
         XCTAssertEqual(SystemNoticeCenter.action(UNNotificationDefaultActionIdentifier), NoticeResponse.click)
         XCTAssertEqual(SystemNoticeCenter.action(UNNotificationDismissActionIdentifier), NoticeResponse.dismiss)
@@ -112,7 +152,19 @@ final class FakeNoticeCenter: NoticeCenter, @unchecked Sendable {
     private var gone: [String] = []
     private var handler: (@Sendable (NoticeResponse) -> Void)?
 
+    private var asked = 0
+    private var askedBeforeFirst = 0
+    private var answer = NoticeStatus.unasked
+
     var requests: [NoticeRequest] { lock.withLock { added } }
+    /// How many times the person was asked, in all and before the first request.
+    var asks: Int { lock.withLock { asked } }
+    var asksBeforeFirstRequest: Int { lock.withLock { askedBeforeFirst } }
+    /// What macOS holds for Halo.
+    var held: NoticeStatus {
+        get { lock.withLock { answer } }
+        set { lock.withLock { answer = newValue } }
+    }
     var removed: [String] { lock.withLock { gone } }
 
     /// The buttons a person sees on a posted request.
@@ -127,9 +179,21 @@ final class FakeNoticeCenter: NoticeCenter, @unchecked Sendable {
         lock.withLock { handler }?(NoticeResponse(request: request, action: action))
     }
 
-    func authorize() async -> Bool { true }
+    func authorize() async -> Bool {
+        lock.withLock { asked += 1 }
+        return true
+    }
+
+    func status() async -> NoticeStatus { held }
     func register(_ categories: [NoticeCategory]) async { lock.withLock { self.categories = categories } }
-    func add(_ request: NoticeRequest) async { lock.withLock { added.append(request) } }
+
+    func add(_ request: NoticeRequest) async {
+        lock.withLock {
+            if added.isEmpty { askedBeforeFirst = asked }
+            added.append(request)
+        }
+    }
+
     func remove(_ identifiers: [String]) async { lock.withLock { gone += identifiers } }
     func listen(_ handler: @escaping @Sendable (NoticeResponse) -> Void) { lock.withLock { self.handler = handler } }
 }

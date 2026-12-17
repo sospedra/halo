@@ -40,6 +40,8 @@ extension Metrics {
         public static let knobInset: CGFloat = 2
         public static let disabledOpacity = 0.45
         public static let buttonPaddingX: CGFloat = 16
+        /// The space beside the title of one segment of a choice.
+        public static let segmentPadding: CGFloat = 10
         public static let buttonGap: CGFloat = 8
         /// The Halo mark of the Welcome step, as a session of this ring radius.
         public static let markRadius = 44.0
@@ -50,6 +52,11 @@ extension Metrics {
         /// The session of the first lesson, and the canvas it draws on.
         public static let lessonRadius = 56.0
         public static let lessonCanvas = CGSize(width: 260, height: 250)
+        /// With Motion on Lively, the session of the first lesson drifts this far from its place.
+        public static let drift: CGFloat = 4
+        /// The old session beside its choice, and the specimen of a thing the graph hides.
+        public static let oldSessionCanvas = CGSize(width: 32, height: 32)
+        public static let hiddenOpacity = 0.3
         public static let legendIcon: CGFloat = 28
         public static let legendSymbol: CGFloat = 19
         public static let legendDot: CGFloat = 10
@@ -79,6 +86,8 @@ extension Motion {
     public enum Onboarding {
         /// The arc of the progress ring turns once in this time.
         public static let ringTurn = 1.2
+        /// With Motion on Lively, the session of the first lesson drifts once around in this time.
+        public static let driftTurn = 6.0
     }
 }
 
