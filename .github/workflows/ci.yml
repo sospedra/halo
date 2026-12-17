@@ -49,7 +49,7 @@ jobs:
         run: scripts/lint-state
 
       - name: Test IDs
-        run: scripts/check-ids --report
+        run: scripts/check-ids
 
       - name: HaloKit size
         run: |
