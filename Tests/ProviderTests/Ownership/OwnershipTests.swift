@@ -58,24 +58,39 @@ final class OwnershipTests: XCTestCase {
     }
 
     /// § Process ownership 7: the shell of a subagent's Bash call, and every process under it, belong to that subagent.
+    /// The session runs in a live process: the provider watches its PID, and a PID that is gone ends the session,
+    /// with its open calls, at a moment the test does not control.
     func test_R7_processesUnderASubagentShellBelongToTheSubagent() async throws {
+        let claude = try Self.liveProcess()
+        defer { claude.terminate() }
+        let pid = claude.processIdentifier
         let harness = try ProviderHarness()
-        let socket = try live(harness)
+        let socket = try live(harness, pid: pid)
         try await harness.start()
-        _ = try harness.http.send("POST", "/s/\(harness.token)?pid=\(Self.claude)&sock=\(socket)&tok=T", body: Fixture.hook("SessionStart"))
+        _ = try harness.http.send("POST", "/s/\(harness.token)?pid=\(pid)&sock=\(socket)&tok=T", body: Fixture.hook("SessionStart"))
         _ = try harness.post(Fixture.hook("PreToolUse-subagent-Bash"))
         try await harness.waitFor("the subagent call") { $0.contains { $0.kind.name == "toolStarted" } }
         let provider = harness.provider
 
-        XCTAssertEqual(provider.owner(of: sighting(Self.claude, parent: Self.terminal, ["claude"])), Self.session)
-        let shell = sighting(5001, parent: Self.claude, ["/bin/zsh", "-c", "source ~/.zshrc; eval 'echo from-subagent'"])
+        XCTAssertEqual(provider.owner(of: sighting(pid, parent: Self.terminal, ["claude"])), Self.session)
+        let shell = sighting(5001, parent: pid, ["/bin/zsh", "-c", "source ~/.zshrc; eval 'echo from-subagent'"])
         XCTAssertEqual(provider.owner(of: shell), Self.subagent)
         XCTAssertEqual(provider.owner(of: sighting(5002, parent: 5001, ["/bin/echo", "hello"])), Self.subagent)
         let server = exporting(socket, sighting(5003, parent: 5001, ["node", "server.js"]))
         XCTAssertEqual(provider.owner(of: server), Self.subagent)
-        let other = sighting(5004, parent: Self.claude, ["/bin/zsh", "-c", "eval 'swift build'"])
+        let other = sighting(5004, parent: pid, ["/bin/zsh", "-c", "eval 'swift build'"])
         XCTAssertEqual(provider.owner(of: other), Self.session)
+        XCTAssertFalse(harness.events.contains { $0.kind == .vanished }, "the session stayed live")
         await harness.stop()
+    }
+
+    /// A process that lives until the test ends it, standing in for a running claude.
+    static func liveProcess() throws -> Process {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sleep")
+        process.arguments = ["600"]
+        try process.run()
+        return process
     }
 
     /// A shell starts a child in the background and exits. launchd adopts the child, which keeps the shell's group.
