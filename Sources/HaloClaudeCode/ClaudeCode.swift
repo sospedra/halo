@@ -73,16 +73,13 @@ public struct ClaudeCodeProvider: AgentProvider {
         if step.id == StatusLineSetup.stepID { return try statusLine.apply(step) }
         guard step.id == HookEntries.stepID else { throw SetupError.unknownStep(step.id) }
         try SettingsFile.edit(options.paths.settingsFile) { fields in
-            fields = hooks(in: .object(fields), undoes: step.undoes).object ?? fields
+            let settings = options.retiredTokens.reduce(JSONValue.object(fields)) { HookEntries.removed(from: $0, token: $1) }
+            let changed = step.undoes
+                ? HookEntries.removed(from: settings, token: options.token)
+                : HookEntries.merged(into: settings, port: entryPort, token: options.token)
+            fields = changed.object ?? fields
         }
         refreshLink()
-    }
-
-    /// The settings without the entries of any retired token, then with this token's entries, or without them for the undo.
-    func hooks(in settings: JSONValue, undoes: Bool) -> JSONValue {
-        let cleaned = options.retiredTokens.reduce(settings) { HookEntries.removed(from: $0, token: $1) }
-        guard !undoes else { return HookEntries.removed(from: cleaned, token: options.token) }
-        return HookEntries.merged(into: cleaned, port: entryPort, token: options.token)
     }
 
     public func health() async -> [Check] {

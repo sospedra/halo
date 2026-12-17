@@ -69,7 +69,9 @@ extension SQLiteStore: Journal {}
     /// uses new values in memory.
     private static func claudeOptions(_ options: LaunchOptions, _ place: DataPlace) -> ClaudeCodeOptions {
         let loaded = AppConfig.load(from: place.config, dev: options.dev)
-        if let problem = loaded.problem { Console.error("Halo runs on values in memory and left config.json as it is: \(problem)") }
+        if let problem = loaded.problem {
+            Console.error("Halo runs on values in memory and left config.json as it is: \(problem)")
+        }
         TapPlace.current = TapPlace(helper: HelperCommand.url(), dataFolder: place.folder)
         var paths = ClaudePaths.standard(home: .homeDirectory)
         paths.offsetsFile = place.offsets
