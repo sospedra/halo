@@ -94,6 +94,8 @@ enum Router {
         case .appeared(let seed): Derive.appeared(seed, event, &scope)
         case .toolStarted(let call): Derive.started(call, event, &scope)
         case .toolEnded(let id, _): Derive.ended(id, event, &scope)
+        case .turnEnded: Derive.turnEnded(event, &scope)
+        case .commandEnded(.decide(let id, .deny), .done): Derive.denied(id, event, &scope)
         case .blocked(let blocker): Derive.blocked(blocker, event, &scope)
         case .measured(let reading): Derive.measured(reading, event, &scope)
         case .linked: Derive.linked(event, &scope)
@@ -127,7 +129,7 @@ enum Router {
         switch event.kind {
         case .turnStarted: return [subject].compactMap { $0 } + owned(event.subject, .process, world) + sends(of: event.subject, world)
         case .unblocked: return [subject].compactMap { $0 } + asks(world) { $0.node == event.subject }
-        case .turnEnded, .slept, .exited: return [subject].compactMap { $0 }
+        case .slept, .exited: return [subject].compactMap { $0 }
         case .vanished: return lineage(of: event.subject, world).compactMap { Target.node($0, in: world) }
         case .ended: return ending(event.subject, world)
         case .messageReceived(let end): return end.peer.map { [message(EdgeID(from: $0, to: event.subject, kind: .talks), end)] } ?? []

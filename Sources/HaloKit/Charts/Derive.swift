@@ -56,6 +56,38 @@ enum Derive {
         return effects + call.paths.flatMap { touched($0, event, &scope) }
     }
 
+    /// The turn ends every call still open on its agent. A call stopped with Esc gets no toolEnded,
+    /// so each server that holds one lets it go too.
+    static func turnEnded(_ event: Event, _ scope: inout Scope) -> [Effect] {
+        let open = scope.world.nodes[event.subject]?.inFlight.map(\.id) ?? []
+        let effects = Router.run(Target.node(event.subject, in: scope.world), event, &scope)
+        return effects + release(open, event, &scope)
+    }
+
+    /// A call the person denied in Halo never runs, so it gets no toolEnded. Once the agent has the answer,
+    /// the call leaves its agent and its server.
+    static func denied(_ id: PermissionID, _ event: Event, _ scope: inout Scope) -> [Effect] {
+        let effects = Router.run(Target(chart: Charts.permission, slot: .permission(id)), event, &scope)
+        guard let asked = scope.world.permissions[id] else { return effects }
+        let agent = holder(of: asked.call.id, from: asked.node, in: scope.world) ?? asked.node
+        scope.world.nodes[agent]?.inFlight.removeAll { $0.id == asked.call.id }
+        return effects + release([asked.call.id], event, &scope)
+    }
+
+    /// Each server that holds one of the calls lets it go and takes the event.
+    static func release(_ calls: [ToolCallID], _ event: Event, _ scope: inout Scope) -> [Effect] {
+        let ids = Set(calls)
+        guard !ids.isEmpty else { return [] }
+        let servers = scope.world.nodes.values.filter { $0.kind == .connection && $0.inFlight.contains { ids.contains($0.id) } }
+            .map(\.id).sorted { $0.raw < $1.raw }
+        var effects: [Effect] = []
+        for server in servers {
+            scope.world.nodes[server]?.inFlight.removeAll { ids.contains($0.id) }
+            effects += Router.run(Target.node(server, in: scope.world), event, &scope)
+        }
+        return effects
+    }
+
     /// The agent whose calls hold `id`: the subject, or an agent it owns.
     static func holder(of id: ToolCallID, from subject: NodeID, in world: World) -> NodeID? {
         if world.nodes[subject]?.inFlight.contains(where: { $0.id == id }) == true { return subject }

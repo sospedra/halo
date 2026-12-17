@@ -57,6 +57,20 @@ final class ConnectionChartTests: XCTestCase {
         XCTAssertEqual(result.world.nodes[server]?.flags, [.error])
     }
 
+    // Row 4b: calling | turnEnded, or commandEnded of a deny: the reducer let the dropped call go | ready when open calls reach 0
+    func test_droppedCallReadiesWithoutCounting() {
+        let deny = Decision.deny(message: nil, stop: false)
+        let drops: [EventKind] = [.turnEnded(.interrupted), .commandEnded(.decide(PermissionID("claude-code/permission/p1"), deny), .done)]
+        for kind in drops {
+            let done = Kit.step(chart, server.raw, from: "calling", in: world(state: "calling", callers: [Kit.s1]), Kit.event(kind))
+            XCTAssertEqual(done.state, "ready", kind.name)
+            XCTAssertEqual(done.world.nodes[server]?.facts.calls, 0, kind.name)
+            XCTAssertEqual(done.world.nodes[server]?.flags, [], kind.name)
+            let open = Kit.step(chart, server.raw, from: "calling", in: world(state: "calling", open: 1, callers: [Kit.s1]), Kit.event(kind))
+            XCTAssertEqual(open.state, "calling", kind.name)
+        }
+    }
+
     // Row 5: ready, failing | after 24 h with no call, or every caller ended | gone
     func test_serverIsGoneAfterADayOrWhenEveryCallerEnded() {
         for from in ["ready", "failing"] {

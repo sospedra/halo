@@ -14,6 +14,8 @@ extension Charts {
                 Go(when: Conn.ended(ok: true, open: true), run: [Conn.count]),
                 Go(to: "failing", when: Conn.ended(ok: false, open: false)),
             ],
+            "turnEnded": [Go(to: "ready", when: Conn.noOpenCall)],
+            "commandEnded": [Go(to: "ready", when: Conn.noOpenCall)],
         ], entry: [Conn.link]),
         "failing": Row(on: [
             "toolStarted": [Go(to: "calling")],
@@ -41,6 +43,9 @@ enum Conn {
             return isOk == ok && isOpen == open
         }
     }
+
+    /// The reducer let go a call that never ends: its turn ended, or the person denied it.
+    static let noOpenCall: Test = { scope, _ in scope.node?.inFlight.isEmpty ?? true }
 
     /// Every agent that called this server has ended.
     static let callersEnded: Test = { scope, _ in
