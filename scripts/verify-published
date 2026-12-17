@@ -1,0 +1,152 @@
+#!/bin/bash
+# Checks a Halo release as a person gets it: every file, the checksums, the Developer ID signature and the
+# notarization of the app and the disk image, the appcast and its Sparkle signature, and an install through install.sh.
+# Usage: scripts/verify-published v0.1.0      the files of that GitHub release
+#        scripts/verify-published --latest    the files behind releases/latest/download, which install.sh fetches
+#        scripts/verify-published --dir DIR   files on disk, such as .build/release after scripts/release --local
+# It needs the network for a release, and installs only into a temporary folder.
+# The last line is PUBLISHED_OK when every check holds.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="sospedra/halo"
+TEAM_ID="LL826YGHVV"
+BUNDLE_ID="me.sospedra.halo"
+FEED_URL="https://github.com/$REPO/releases/latest/download/appcast.xml"
+SPARKLE_KEY="5JSEnjdLip1VDPh8Q03DrUFtIgzf9mwrvYXs98t3QXM="
+FILES=(Halo.zip Halo.dmg appcast.xml install.sh checksums.txt)
+WORK="$(mktemp -d)"
+FILES_DIR=""
+BASE_URL=""
+TAG=""
+
+step() { printf '==> %s\n' "$*"; }
+fail() {
+  printf 'verify-published: %s\n' "$*" >&2
+  exit 1
+}
+trap 'rm -rf "$WORK"' EXIT
+
+parse() {
+  case "${1:-}" in
+    --latest)
+      BASE_URL="https://github.com/$REPO/releases/latest/download"
+      ;;
+    --dir)
+      [ -n "${2:-}" ] || fail "--dir needs a folder"
+      FILES_DIR="$(cd "$2" && pwd)"
+      BASE_URL="file://$FILES_DIR"
+      ;;
+    v[0-9]*)
+      TAG="$1"
+      BASE_URL="https://github.com/$REPO/releases/download/$TAG"
+      ;;
+    *)
+      fail "usage: scripts/verify-published <tag> | --latest | --dir <folder>"
+      ;;
+  esac
+}
+
+fetch() {
+  if [ -n "$FILES_DIR" ]; then return; fi
+  FILES_DIR="$WORK/files"
+  mkdir -p "$FILES_DIR"
+  local name
+  for name in "${FILES[@]}"; do
+    curl -fsSL --proto-redir =https -o "$FILES_DIR/$name" "$BASE_URL/$name" || fail "could not download $BASE_URL/$name"
+  done
+}
+
+check_files() {
+  step "every file is there"
+  local name
+  for name in "${FILES[@]}"; do
+    [ -s "$FILES_DIR/$name" ] || fail "$name is missing or empty"
+  done
+  step "checksums.txt holds for every file"
+  local listed
+  listed="$(awk '{print $2}' "$FILES_DIR/checksums.txt" | sort | tr '\n' ' ')"
+  [ "$listed" = "Halo.dmg Halo.zip appcast.xml install.sh " ] || fail "checksums.txt lists '$listed'"
+  (cd "$FILES_DIR" && shasum -a 256 -c checksums.txt >/dev/null) || fail "a file does not match checksums.txt"
+}
+
+plist() { # $1: key
+  /usr/libexec/PlistBuddy -c "Print :$1" "$WORK/app/Halo.app/Contents/Info.plist" 2>/dev/null || true
+}
+
+check_app() {
+  step "Halo.app: Developer ID signature, team, notarization and staple"
+  mkdir -p "$WORK/app"
+  ditto -x -k "$FILES_DIR/Halo.zip" "$WORK/app" || fail "Halo.zip does not unpack"
+  local app="$WORK/app/Halo.app"
+  [ -d "$app" ] || fail "Halo.zip holds no Halo.app at its top"
+  codesign --verify --deep --strict "$app" 2>/dev/null || fail "Halo.app has a broken signature"
+  local details
+  details="$(codesign -dv "$app" 2>&1)"
+  grep -q "^TeamIdentifier=$TEAM_ID$" <<<"$details" || fail "Halo.app is not signed by team $TEAM_ID"
+  grep -q "^Identifier=$BUNDLE_ID$" <<<"$details" || fail "Halo.app is not $BUNDLE_ID"
+  grep -q "flags=.*runtime" <<<"$details" || fail "Halo.app runs without the hardened runtime"
+  spctl --assess --type execute -vv "$app" 2>&1 | grep -q "source=Notarized Developer ID" || fail "Gatekeeper does not accept Halo.app as notarized"
+  xcrun stapler validate "$app" >/dev/null 2>&1 || fail "Halo.app carries no notarization ticket"
+
+  step "Halo.app: universal, the halo command, the feed and the update key"
+  local archs
+  archs="$(lipo -archs "$app/Contents/MacOS/Halo")"
+  [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "Halo is not universal: $archs"
+  [ -x "$app/Contents/Helpers/halo" ] || fail "Halo.app has no Contents/Helpers/halo"
+  codesign --verify --strict "$app/Contents/Helpers/halo" 2>/dev/null || fail "the halo command has a broken signature"
+  [ "$(plist SUFeedURL)" = "$FEED_URL" ] || fail "SUFeedURL is '$(plist SUFeedURL)'"
+  [ "$(plist SUPublicEDKey)" = "$SPARKLE_KEY" ] || fail "SUPublicEDKey is not Halo's update key"
+  if [ -n "$TAG" ]; then
+    [ "v$(plist CFBundleShortVersionString)" = "$TAG" ] || fail "Halo.app is version $(plist CFBundleShortVersionString), not $TAG"
+  fi
+}
+
+check_dmg() {
+  step "Halo.dmg: notarized and stapled"
+  spctl --assess --type open --context context:primary-signature -vv "$FILES_DIR/Halo.dmg" 2>&1 |
+    grep -q "source=Notarized Developer ID" || fail "Gatekeeper does not accept Halo.dmg as notarized"
+  xcrun stapler validate "$FILES_DIR/Halo.dmg" >/dev/null 2>&1 || fail "Halo.dmg carries no notarization ticket"
+}
+
+xpath() { # $1: the local name of the element, $2: the local name of an attribute, or empty for the text
+  local path="//*[local-name()='$1']"
+  if [ -n "$2" ]; then path="$path/@*[local-name()='$2']"; fi
+  xmllint --xpath "string($path)" "$FILES_DIR/appcast.xml" 2>/dev/null || true
+}
+
+check_appcast() {
+  step "appcast.xml: version, address, length and Sparkle signature of Halo.zip"
+  xmllint --noout "$FILES_DIR/appcast.xml" 2>/dev/null || fail "appcast.xml is not well-formed XML"
+  local short build url length signature
+  short="$(xpath shortVersionString '')"
+  build="$(xpath version '')"
+  url="$(xpath enclosure url)"
+  length="$(xpath enclosure length)"
+  signature="$(xpath enclosure edSignature)"
+  [ "$short" = "$(plist CFBundleShortVersionString)" ] || fail "appcast.xml offers $short, Halo.zip holds $(plist CFBundleShortVersionString)"
+  [ "$build" = "$(plist CFBundleVersion)" ] || fail "appcast.xml offers build $build, Halo.zip holds $(plist CFBundleVersion)"
+  [ "$url" = "https://github.com/$REPO/releases/download/v$short/Halo.zip" ] || fail "the enclosure points to $url"
+  [ "$length" = "$(stat -f %z "$FILES_DIR/Halo.zip")" ] || fail "the enclosure length $length is not the size of Halo.zip"
+  [ -n "$signature" ] || fail "the enclosure has no sparkle:edSignature"
+  xcrun swift "$ROOT/scripts/verify-update.swift" "$WORK/app/Halo.app" "$FILES_DIR/Halo.zip" "$signature" >/dev/null 2>&1 ||
+    fail "the Sparkle signature of Halo.zip does not verify with the app's SUPublicEDKey"
+}
+
+check_install() {
+  step "install.sh installs Halo into a temporary folder"
+  mkdir -p "$WORK/Applications"
+  HALO_BASE_URL="$BASE_URL" HALO_INSTALL_DIR="$WORK/Applications" HALO_NO_OPEN=1 sh "$FILES_DIR/install.sh" >"$WORK/install.log" 2>&1 ||
+    fail "install.sh failed: $(tail -1 "$WORK/install.log")"
+  [ -d "$WORK/Applications/Halo.app" ] || fail "install.sh put no Halo.app in place"
+  codesign --verify --deep --strict "$WORK/Applications/Halo.app" 2>/dev/null || fail "the installed Halo.app has a broken signature"
+}
+
+parse "$@"
+fetch
+check_files
+check_app
+check_dmg
+check_appcast
+check_install
+echo "PUBLISHED_OK"
