@@ -10,6 +10,8 @@ import HaloKit
 ///    When a process exits, launchd adopts its children, so a folded child becomes a node of its own.
 /// 4. A process waits while its owner is not in the World, and while its parent is outside the tracked tree
 ///    until its session's PID says it is the agent itself.
+/// 5. The tracker shows a process only once it has lived 2 s, or when it listens. So a hook, a status line run
+///    or a build step that ends sooner reaches no step of this path: no event, no reduce and no patch.
 ///
 /// Every event comes from provider "system", about a node "system/process/<pid>".
 public struct ProcessFeed: Sendable {
