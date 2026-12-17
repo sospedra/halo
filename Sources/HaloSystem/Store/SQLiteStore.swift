@@ -106,14 +106,15 @@ public final class SQLiteStore: Store, Sendable {
         try await removeOffsetsOfMissingFiles()
     }
 
-    /// Privacy › Erase history: every event, snapshot, projected node and edge, and the hourly usage go.
+    /// Privacy › Erase history: every event with its subject and provider names, snapshot, projected node
+    /// and edge, and the hourly usage go.
     /// Settings stay, and so do the transcript offsets, so the provider reads no old line again.
     /// The files keep no trace: secure_delete zeroes the freed pages, VACUUM rebuilds the database,
     /// and a truncating checkpoint empties the WAL.
     public func eraseHistory() async throws {
         try await pool.write { db in
             try db.execute(sql: "PRAGMA secure_delete = ON")
-            for table in ["events", "snapshots", "nodes", "edges", "usage_hourly"] {
+            for table in ["events", "subjects", "providers", "snapshots", "nodes", "edges", "usage_hourly"] {
                 try db.execute(sql: "DELETE FROM \(table)")
             }
         }
