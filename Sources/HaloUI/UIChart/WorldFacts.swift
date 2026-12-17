@@ -24,6 +24,11 @@ public struct WorldFacts: Sendable, Equatable {
     static let resting: Set<NodeLook> = [.idle, .sleeping]
     static let live: Set<NodeLook> = [.thinking, .tool, .needsYou, .idle, .sleeping]
 
+    /// The nodes that count. A hidden node, and a node of a hidden session or project, counts on no surface (chart 14).
+    static func shown(_ world: World) -> [Node] {
+        world.hidden.isEmpty ? Array(world.nodes.values) : world.nodes.values.filter { !world.isHidden($0.id) }
+    }
+
     public init(_ world: World, looks: some LookSource, recent: TimeInterval = 24 * 3600) {
         let shown = Self.shown(world)
         let sessions = shown.filter { $0.kind == .session || $0.kind == .teammate }
@@ -37,11 +42,6 @@ public struct WorldFacts: Sendable, Equatable {
         let live = sessionLooks.filter { Self.live.contains($0.1) }.map(\.0)
         liveSessions = live.sorted { Self.before($0, $1, looks) }.map(\.id)
         hasRecentSession = !live.isEmpty || sessionLooks.contains { $0.1 == .dormant && world.at.timeIntervalSince($0.0.since) < recent }
-    }
-
-    /// The nodes that count. A hidden node, and a node of a hidden session or project, counts on no surface (chart 14).
-    static func shown(_ world: World) -> [Node] {
-        world.hidden.isEmpty ? Array(world.nodes.values) : world.nodes.values.filter { !world.isHidden($0.id) }
     }
 
     /// Chart 8: an agent posts its own notices, so Halo posts none for it. Settings shows the callout.
