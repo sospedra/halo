@@ -61,13 +61,13 @@ public enum KeyOutcome: Sendable, Equatable {
         return run(command)
     }
 
-    /// A command, from a key, a menu item or a toolbar button. While the new session sheet is open, K9 to K11
-    /// answer no request behind it: ⌘⌫ and ⌘↩ go to its text fields.
+    /// A command, from a key, a menu item or a toolbar button. While a sheet covers the requests, K9 to K11
+    /// answer none behind it: ⌘⌫ and ⌘↩ go to the sheet.
     @discardableResult
     public func run(_ command: KeyCommand) -> KeyOutcome {
         switch command.spec.target {
         case .permission:
-            guard model.ui.overlay != .newSession else { return .unused }
+            guard !sheetCoversRequests else { return .unused }
             return board.press(command.name, on: focus) ? .done : .unused
         case .copy: return copy()
         case .settings:
@@ -84,6 +84,15 @@ public enum KeyOutcome: Sendable, Equatable {
     /// The inspector of the graph takes its keys only while the graph shows.
     private func drivesInspector(_ command: KeyCommand) -> Bool {
         view == .graph && inspector.handle(command.name, focused: model.ui.focusedNode)
+    }
+
+    /// The new session sheet takes the keys in its text fields. The onboarding hides the cards,
+    /// and its Keys step answers a sample request with them.
+    private var sheetCoversRequests: Bool {
+        switch model.ui.overlay {
+        case .newSession, .onboarding: true
+        default: false
+        }
     }
 
     /// What K9 to K11 act on: the focused card, else the focused node.
