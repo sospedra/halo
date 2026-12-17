@@ -3,7 +3,7 @@ import HaloFixtures
 
 /// The flags of one app run. An unknown argument, such as one macOS adds, is skipped.
 ///
-/// 1. `--dev`: port 47601 and the data folder Halo-dev, so it runs beside an installed Halo.
+/// 1. `--dev`: port 4257 and the data folder Halo-dev, so it runs beside an installed Halo.
 /// 2. `--replay <file>`: FixtureProvider alone replays the log at 10x on a temporary database.
 /// 3. `--replay-speed <x>`: replays at x times the recorded pace. `--replay-instant` applies the whole log at once.
 /// 4. `--snapshot <png>`: writes the window content to the file once the World has loaded.

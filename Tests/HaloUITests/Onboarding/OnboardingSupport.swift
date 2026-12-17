@@ -52,9 +52,9 @@ enum OnboardingWorlds {
             Add to ~/.claude/settings.json:
             {
               "hooks" : {
-                "PermissionRequest" : [ { "hooks" : [ { "timeout" : 600, "type" : "http", "url" : "http://127.0.0.1:47600/h/…" } ] } ],
+                "PermissionRequest" : [ { "hooks" : [ { "timeout" : 600, "type" : "http", "url" : "http://127.0.0.1:4256/h/…" } ] } ],
                 "SessionStart" : [ { "hooks" : [ { "async" : true, "type" : "command", "command" : "curl -s -m 1 --data-binary @- …" } ] } ],
-                "Stop" : [ { "hooks" : [ { "timeout" : 2, "type" : "http", "url" : "http://127.0.0.1:47600/h/…" } ] } ]
+                "Stop" : [ { "hooks" : [ { "timeout" : 2, "type" : "http", "url" : "http://127.0.0.1:4256/h/…" } ] } ]
               }
             }
             """),

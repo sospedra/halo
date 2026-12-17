@@ -104,7 +104,7 @@ final class DoctorTests: XCTestCase {
 
         XCTAssertEqual(rig.run("doctor"), 1)
         XCTAssertEqual(failures(rig), [
-            "fail  hook server: 127.0.0.1:47600 answered in 12.0 ms, over 5 ms. Fix: quit Halo, then run: halo",
+            "fail  hook server: 127.0.0.1:4256 answered in 12.0 ms, over 5 ms. Fix: quit Halo, then run: halo",
         ])
     }
 
@@ -114,7 +114,7 @@ final class DoctorTests: XCTestCase {
 
         XCTAssertEqual(rig.run("doctor"), 1)
         XCTAssertEqual(failures(rig).count, 1)
-        XCTAssertTrue(failures(rig)[0].hasPrefix("fail  hook server: 127.0.0.1:47600 answered 404"))
+        XCTAssertTrue(failures(rig)[0].hasPrefix("fail  hook server: 127.0.0.1:4256 answered 404"))
     }
 
     func test_doctorFailsWhenTheSavedStatusLineCommandFails() throws {

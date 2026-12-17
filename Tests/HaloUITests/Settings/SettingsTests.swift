@@ -40,7 +40,7 @@ import XCTest
         .privacy: [("privacy.statement", nil), ("privacy.data", nil)],
         .updates: [("updates.install", .text("auto")), ("updates.channel", .text("stable")), ("updates.check", nil)],
         .advanced: [
-            ("advanced.port", .number(47600)), ("advanced.token", nil), ("advanced.setup", nil), ("advanced.data", nil),
+            ("advanced.port", .number(4256)), ("advanced.token", nil), ("advanced.setup", nil), ("advanced.data", nil),
             ("advanced.debugUnknown", .bool(false)), ("advanced.performanceOverlay", .bool(false)),
         ],
     ]
@@ -81,6 +81,13 @@ import XCTest
             XCTAssertNotEqual(setting.value, row.fallback, "\(row.id) changed")
             XCTAssertEqual(store.value(of: row), setting.value, "\(row.id) shows at once")
         }
+    }
+
+    /// Advanced › Port names the release port until config.json names the port of this run.
+    func test_defaultPortsAre4256And4257() throws {
+        let row = try XCTUnwrap(SettingsTable.row("advanced.port"))
+        XCTAssertEqual(row.fallback, .number(4256))
+        XCTAssertEqual(SettingsStore().number(row), 4256)
     }
 
     /// Advanced › Port shows the port config.json names: not the table's default, not an older copy in the World.

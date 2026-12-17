@@ -337,7 +337,7 @@ public enum SettingsTable {
 
     static let advanced =
         section(.advanced, "Hooks", [
-            SettingRow("advanced.port", "Port", Field(control: .number, fallback: .number(47600)))
+            SettingRow("advanced.port", "Port", Field(control: .number, fallback: .number(4256)))
                 .detail("The hook server listens on this port of 127.0.0.1"),
             SettingRow("advanced.token", "Token", .only(.buttons([.newToken]))).detail("Every hook URL carries it"),
             SettingRow("advanced.setup", "Setup", .only(.buttons([.runSetup, .removeHooks])))
