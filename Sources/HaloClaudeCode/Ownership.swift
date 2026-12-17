@@ -33,8 +33,10 @@ extension ClaudeCodeProvider {
     }
 
     /// The claude binary, or a runtime such as node that runs the claude script.
+    /// The tracker asks this of every new process on the Mac, so the name comes from the text of the path:
+    /// a URL of a relative path reads the working folder from the system each time.
     static func isClaude(_ process: ProcessSighting) -> Bool {
-        let names = [process.command] + process.arguments.prefix(2).map { URL(filePath: $0).lastPathComponent }
+        let names = [Substring(process.command)] + process.arguments.prefix(2).map { $0.split(separator: "/").last ?? "" }
         return names.contains("claude")
     }
 

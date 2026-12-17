@@ -10,15 +10,26 @@ final class ProcessWatch: Sendable {
     }
 
     let descriptor: Int32 = kqueue()
-    private static let notes = NOTE_EXIT | UInt32(bitPattern: NOTE_EXITSTATUS | NOTE_FORK | NOTE_EXEC)
+    private static let life = NOTE_EXIT | UInt32(bitPattern: NOTE_EXITSTATUS | NOTE_FORK)
+    private static let exec = UInt32(bitPattern: NOTE_EXEC)
 
     deinit { close(descriptor) }
 
-    /// Starts to watch one process. False when the process is already gone.
+    /// Starts to watch the exit and the forks of one process. False when the process is already gone.
     func add(_ pid: Int32) -> Bool {
+        register(pid, Self.life)
+    }
+
+    /// Watches the execs of the process too. A process that runs a command execs once at its start,
+    /// so the tracker asks only for a process that it shows.
+    func follow(_ pid: Int32) -> Bool {
+        register(pid, Self.life | Self.exec)
+    }
+
+    private func register(_ pid: Int32, _ notes: UInt32) -> Bool {
         var change = kevent(
             ident: UInt(pid), filter: Int16(EVFILT_PROC), flags: UInt16(EV_ADD | EV_RECEIPT),
-            fflags: Self.notes, data: 0, udata: nil
+            fflags: notes, data: 0, udata: nil
         )
         var receipt = kevent()
         guard kevent(descriptor, &change, 1, &receipt, 1, nil) == 1 else { return false }

@@ -14,6 +14,14 @@ enum ProcessTable {
         return Set(pids.prefix(Int(filled)))
     }
 
+    /// The children of one process, for the moment it forks.
+    static func children(of pid: Int32) -> Set<Int32> {
+        var pids = [Int32](repeating: 0, count: 512)
+        let filled = pids.withUnsafeMutableBytes { proc_listchildpids(pid, $0.baseAddress, Int32($0.count)) }
+        guard filled > 0 else { return [] }
+        return Set(pids.prefix(Int(filled)).filter { $0 > 0 })
+    }
+
     /// A first sight of one process: parent, executable name, arguments and environment. No working folder.
     /// With `needsArguments`, nil for a process of this user whose arguments cannot be read yet, such as one in its spawn.
     /// macOS shows no environment for its own binaries, such as /bin/sh, and no arguments for another user's processes.
