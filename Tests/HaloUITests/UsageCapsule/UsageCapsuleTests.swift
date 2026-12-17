@@ -82,6 +82,14 @@ import XCTest
         XCTAssertEqual(UsageSummary.make(world([five]), now: at(14), options: options).gauge?.title, "5-hour window · 40% · 15 min ago")
     }
 
+    func test_R10_anOldReadingShowsItsAgeInHoursThenDays() {
+        let hours = window("session", used: 0.4, resets: at(17), length: 5 * 3_600, read: at(14).addingTimeInterval(-36 * 3_600))
+        let days = window("session", used: 0.4, resets: at(17), length: 5 * 3_600, read: at(14).addingTimeInterval(-3 * 86_400))
+
+        XCTAssertEqual(UsageSummary.make(world([hours]), now: at(14), options: options).gauge?.title, "5-hour window · 40% · 36 h ago")
+        XCTAssertEqual(UsageSummary.make(world([days]), now: at(14), options: options).gauge?.title, "5-hour window · 40% · 3 d ago")
+    }
+
     func test_R10_paceSettingOffHidesThePace() {
         var world = world([window("session", used: 0.62, resets: at(17, 20), length: 5 * 3_600)])
         world.settings[UsageSummary.paceSetting] = .bool(false)

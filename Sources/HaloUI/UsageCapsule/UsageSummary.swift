@@ -91,9 +91,13 @@ private struct UsageWindows {
         "\(Int((used * 100).rounded()))%"
     }
 
+    /// The age of a reading older than 10 minutes: 15 min ago, then 3 h ago, then 2 d ago.
     func age(_ window: UsageWindow) -> String {
         guard let read = window.readAt, now.timeIntervalSince(read) > UsageSummary.staleAge else { return "" }
-        return " · \(Int(now.timeIntervalSince(read) / 60)) min ago"
+        let minutes = Int(now.timeIntervalSince(read) / 60)
+        if minutes < 60 { return " · \(minutes) min ago" }
+        if minutes < 48 * 60 { return " · \(minutes / 60) h ago" }
+        return " · \(minutes / (24 * 60)) d ago"
     }
 
     /// The share of the window gone by now, from 0 to 1.
