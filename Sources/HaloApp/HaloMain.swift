@@ -87,6 +87,7 @@ struct MenuBarWindow: View {
     private(set) var shell: Shell?
     @ObservationIgnored let keys = WindowKeys()
     @ObservationIgnored private var failure: (any Error)?
+    @ObservationIgnored private var status = EXIT_SUCCESS
     @ObservationIgnored private var quitting = false
     @ObservationIgnored private var termination: (any DispatchSourceSignal)?
 
@@ -127,8 +128,14 @@ struct MenuBarWindow: View {
             try await shell.start()
         } catch {
             Console.error("Halo could not start: \(error)")
+            status = EXIT_FAILURE
             Shell.quit()
         }
+    }
+
+    /// A start that failed exits with a failure status, so launchd's KeepAlive starts Halo again.
+    func applicationWillTerminate(_ notification: Notification) {
+        if status != EXIT_SUCCESS { exit(status) }
     }
 
     /// The core drains first: chart 10 gives notifications back, flushes the store and saves a snapshot.

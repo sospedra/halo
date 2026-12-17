@@ -21,9 +21,10 @@ enum Codec {
     }
 
     /// The events of fetched rows, in their order. They decode outside the reader, so a read holds it briefly.
-    static func events(_ rows: [StoredEvent]) throws -> [Event] {
+    /// A row that does not decode, after a downgrade or a bad write, is skipped. It stays for diagnostics.
+    static func events(_ rows: [StoredEvent]) -> [Event] {
         let decoder = HaloJSON.decoder()
-        return try rows.map { try EventPayload.event($0, decoder) }
+        return rows.compactMap { try? EventPayload.event($0, decoder) }
     }
 }
 

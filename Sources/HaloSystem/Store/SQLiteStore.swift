@@ -57,7 +57,7 @@ public final class SQLiteStore: Store, Sendable {
             let start = try id.map { try Self.sequence(of: $0, db) } ?? 0
             return try StoredEvent.fetch(db, "WHERE e.seq > ? ORDER BY e.seq LIMIT ?", [start, limit])
         }
-        return try Codec.events(rows)
+        return Codec.events(rows)
     }
 
     public func events(in range: DateInterval, about node: NodeID?) async throws -> [Event] {
@@ -69,7 +69,7 @@ public final class SQLiteStore: Store, Sendable {
             let clauses = "WHERE e.subject = (SELECT n FROM subjects WHERE raw = ?) AND e.at >= ? AND e.at <= ? ORDER BY e.at, e.seq"
             return try StoredEvent.fetch(db, clauses, [node.raw] + bounds)
         }
-        return try Codec.events(rows)
+        return Codec.events(rows)
     }
 
     /// Saves the World as it stands after every event stored so far. The runtime flushes before it calls this.
@@ -125,14 +125,14 @@ public final class SQLiteStore: Store, Sendable {
         }
     }
 
-    /// The newest snapshot, and every event stored after it, in the order they arrived.
+    /// The newest snapshot that decodes, and every event stored after it, in the order they arrived.
+    /// A snapshot that does not decode stays in the table for diagnostics, and an older one takes its place.
     public func restorePoint() async throws -> (world: World?, events: [Event]) {
-        let (row, rows) = try await pool.read { db in
-            let row = try SnapshotRow.fetch(db, "SELECT at, through, world FROM snapshots ORDER BY seq DESC LIMIT 1")
-            let rows = try StoredEvent.fetch(db, "WHERE e.seq > ? ORDER BY e.seq", [row?.through ?? 0])
-            return (row, rows)
+        let (world, rows) = try await pool.read { db in
+            let (world, through) = try Self.newestReadableSnapshot(db)
+            return (world, try StoredEvent.fetch(db, "WHERE e.seq > ? ORDER BY e.seq", [through]))
         }
-        return (try row.map { try Codec.unpack($0.world) }, try Codec.events(rows))
+        return (world, Codec.events(rows))
     }
 
     /// The newest snapshot at or before the moment, and the events after it up to the moment, in the order
@@ -143,7 +143,7 @@ public final class SQLiteStore: Store, Sendable {
             let window: StatementArguments = [row?.at ?? -Double.greatestFiniteMagnitude, moment.stored, row?.through ?? 0]
             return (row, try StoredEvent.fetch(db, "WHERE e.at >= ? AND e.at <= ? AND e.seq > ? ORDER BY e.seq", window))
         }
-        return (try row.map { try Codec.unpack($0.world) }, try Codec.events(rows))
+        return (try row.map { try Codec.unpack($0.world) }, Codec.events(rows))
     }
 
     // MARK: - Projections
@@ -195,6 +195,14 @@ public final class SQLiteStore: Store, Sendable {
             throw Failure.unknownEvent(id)
         }
         return seq
+    }
+
+    private static func newestReadableSnapshot(_ db: Database) throws -> (World?, Int64) {
+        let rows = try Row.fetchCursor(db, sql: "SELECT through, world FROM snapshots ORDER BY seq DESC")
+        while let row = try rows.next() {
+            if let world = try? Codec.unpack(row["world"]) { return (world, row["through"]) }
+        }
+        return (nil, 0)
     }
 
     private static func thinSnapshots(_ db: Database) throws {
