@@ -6,30 +6,33 @@ import XCTest
 
 /// The bridges run on a fake script runner. No test drives a real terminal window.
 final class AppleTerminalsTests: XCTestCase {
-    func test_terminalLocatesTheTabThatShowsTheTTY() async {
-        let runner = FakeScriptRunner(["is-running": "true", "terminal-locate": "4127/2"])
-        let bridge = AppleTerminalBridge.terminal(runner: runner)
+    func test_terminalKnowsASessionByTheAppAboveIt() async {
+        let desk = Desk()
+        desk.sessionUnderApp("com.apple.Terminal")
+        let bridge = AppleTerminalBridge.terminal(runner: desk.scripts, probe: desk.probe)
 
-        let ref = await bridge.locate(pid: 4242, tty: "/dev/ttys004")
+        let ref = await bridge.locate(pid: Desk.session, tty: nil)
+        let other = await AppleTerminalBridge.iTerm2(runner: desk.scripts, probe: desk.probe).locate(pid: Desk.session, tty: nil)
 
-        XCTAssertEqual(ref, TerminalRef(bridge: "apple-terminal", tty: "/dev/ttys004", handle: "4127/2"))
-        XCTAssertEqual(runner.calls.map(\.script), ["is-running", "terminal-locate"])
-        XCTAssertEqual(runner.calls.map(\.arguments), [["com.apple.Terminal"], ["/dev/ttys004"]])
+        XCTAssertEqual(ref, TerminalRef(bridge: "apple-terminal", tty: "/dev/ttys004"))
+        XCTAssertNil(other)
+        XCTAssertTrue(desk.scripts.calls.isEmpty, "finding a session sends no Apple event")
     }
 
     func test_shortTTYNameIsReadAsItsDevicePath() async {
-        let runner = FakeScriptRunner(["is-running": "true", "iterm2-locate": "w0t1p0:4E1B"])
-        let bridge = AppleTerminalBridge.iTerm2(runner: runner)
+        let desk = Desk()
+        desk.sessionUnderApp("com.googlecode.iterm2")
+        let bridge = AppleTerminalBridge.iTerm2(runner: desk.scripts, probe: desk.probe)
 
-        let ref = await bridge.locate(pid: 4242, tty: "ttys009")
+        let ref = await bridge.locate(pid: Desk.session, tty: "ttys009")
 
-        XCTAssertEqual(ref, TerminalRef(bridge: "iterm2", tty: "/dev/ttys009", handle: "w0t1p0:4E1B"))
-        XCTAssertEqual(runner.calls.last?.arguments, ["/dev/ttys009"])
+        XCTAssertEqual(ref, TerminalRef(bridge: "iterm2", tty: "/dev/ttys009"))
     }
 
-    func test_tabThatNoWindowShowsIsNotLocated() async {
-        let runner = FakeScriptRunner(["is-running": "true", "terminal-locate": ""])
-        let ref = await AppleTerminalBridge.terminal(runner: runner).locate(pid: 4242, tty: "/dev/ttys004")
+    func test_sessionOfAnotherAppIsNotLocated() async {
+        let desk = Desk()
+        desk.sessionUnderApp("com.mitchellh.ghostty", environment: ["TERM_PROGRAM": "Apple_Terminal"])
+        let ref = await AppleTerminalBridge.terminal(runner: desk.scripts, probe: desk.probe).locate(pid: Desk.session, tty: nil)
         XCTAssertNil(ref)
     }
 
@@ -37,11 +40,11 @@ final class AppleTerminalsTests: XCTestCase {
         let runner = FakeScriptRunner(["is-running": "false"])
         let bridge = AppleTerminalBridge.iTerm2(runner: runner)
 
-        let ref = await bridge.locate(pid: 4242, tty: "/dev/ttys004")
         let focused = await bridge.focus(TerminalRef(bridge: "iterm2", tty: "/dev/ttys004"))
+        let typed = await bridge.type("ls", into: TerminalRef(bridge: "iterm2", tty: "/dev/ttys004"))
 
-        XCTAssertNil(ref)
         XCTAssertFalse(focused)
+        XCTAssertFalse(typed)
         XCTAssertEqual(runner.calls.map(\.script), ["is-running", "is-running"])
         XCTAssertEqual(runner.calls.first?.arguments, ["com.googlecode.iterm2"])
     }
@@ -97,20 +100,18 @@ final class AppleTerminalsTests: XCTestCase {
         XCTAssertEqual(AppleTerminals.bridges(runner: FakeScriptRunner([:])).map(\.id), ["apple-terminal", "iterm2"])
     }
 
-    func test_locateReadsTheControllingTerminalOfThePID() async throws {
+    func test_readerReadsTheControllingTerminalOfThePID() throws {
         let pid = try startUnderPseudoTerminal()
         let tty = try runCommand("/bin/ps", ["-o", "tty=", "-p", "\(pid)"])
-        let runner = FakeScriptRunner(["is-running": "true", "terminal-locate": "1/1"])
-
-        let ref = await AppleTerminalBridge.terminal(runner: runner).locate(pid: pid, tty: nil)
+        let reader = DarwinProcessReader()
 
         XCTAssertTrue(tty.hasPrefix("ttys"), "the child has no terminal: \(tty)")
-        XCTAssertEqual(ref?.tty, "/dev/" + tty)
-        XCTAssertEqual(runner.calls.last?.arguments, ["/dev/" + tty])
+        XCTAssertEqual(reader.tty(of: pid), "/dev/" + tty)
+        XCTAssertNotEqual(reader.tty(of: reader.parent(of: pid) ?? 0), "/dev/" + tty, "script holds the other end")
     }
 
     func test_processWithoutTerminalIsNotLocated() async {
-        let runner = FakeScriptRunner(["is-running": "true", "terminal-locate": "1/1"])
+        let runner = FakeScriptRunner(["is-running": "true"])
         let ref = await AppleTerminalBridge.terminal(runner: runner).locate(pid: 1, tty: nil)
         XCTAssertNil(ref)
         XCTAssertTrue(runner.calls.isEmpty)

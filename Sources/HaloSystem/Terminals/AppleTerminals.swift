@@ -24,17 +24,20 @@ public struct OsaScriptRunner: ScriptRunner {
 
 /// Terminal and iTerm2 as TerminalBridges, through AppleScript from the session's TTY.
 public enum AppleTerminals {
-    public static func bridges(runner: any ScriptRunner = OsaScriptRunner()) -> [any TerminalBridge] {
-        [AppleTerminalBridge.terminal(runner: runner), AppleTerminalBridge.iTerm2(runner: runner)]
+    public static func bridges(runner: any ScriptRunner = OsaScriptRunner(), probe: TerminalProbe = TerminalProbe()) -> [any TerminalBridge] {
+        [AppleTerminalBridge.terminal(runner: runner, probe: probe), AppleTerminalBridge.iTerm2(runner: runner, probe: probe)]
     }
 }
 
-/// One scriptable terminal app. It finds a tab by its TTY, brings it to the front, and types into it.
-/// Each call first checks that the app runs, so Halo never launches a terminal.
+/// One scriptable terminal app. It knows its sessions by the app above them, brings a tab to the front by its
+/// TTY, and types into it. Finding a session runs no script, so macOS shows its Automation prompt at the first
+/// focus. A refused prompt, or a tab that is gone, brings the app to the front.
+/// Each script first checks that the app runs, so Halo never launches a terminal.
 public struct AppleTerminalBridge: TerminalBridge {
     private struct Scripts: Sendable {
         var bundle: String
-        var locate: AppleScript
+        /// What the app writes in TERM_PROGRAM of its sessions.
+        var program: String
         var focus: AppleScript
         var type: AppleScript
     }
@@ -42,44 +45,52 @@ public struct AppleTerminalBridge: TerminalBridge {
     public let id: String
     private let scripts: Scripts
     private let runner: any ScriptRunner
+    private let probe: TerminalProbe
 
-    private init(id: String, scripts: Scripts, runner: any ScriptRunner) {
+    private init(id: String, scripts: Scripts, runner: any ScriptRunner, probe: TerminalProbe) {
         self.id = id
         self.scripts = scripts
         self.runner = runner
+        self.probe = probe
     }
 
-    public static func terminal(runner: any ScriptRunner = OsaScriptRunner()) -> AppleTerminalBridge {
+    public static func terminal(runner: any ScriptRunner = OsaScriptRunner(), probe: TerminalProbe = TerminalProbe()) -> AppleTerminalBridge {
         let scripts = Scripts(
-            bundle: "com.apple.Terminal",
-            locate: AppleScripts.terminalLocate, focus: AppleScripts.terminalFocus, type: AppleScripts.terminalType
+            bundle: "com.apple.Terminal", program: "Apple_Terminal",
+            focus: AppleScripts.terminalFocus, type: AppleScripts.terminalType
         )
-        return AppleTerminalBridge(id: "apple-terminal", scripts: scripts, runner: runner)
+        return AppleTerminalBridge(id: "apple-terminal", scripts: scripts, runner: runner, probe: probe)
     }
 
-    public static func iTerm2(runner: any ScriptRunner = OsaScriptRunner()) -> AppleTerminalBridge {
+    public static func iTerm2(runner: any ScriptRunner = OsaScriptRunner(), probe: TerminalProbe = TerminalProbe()) -> AppleTerminalBridge {
         let scripts = Scripts(
-            bundle: "com.googlecode.iterm2",
-            locate: AppleScripts.iTermLocate, focus: AppleScripts.iTermFocus, type: AppleScripts.iTermType
+            bundle: "com.googlecode.iterm2", program: "iTerm.app",
+            focus: AppleScripts.iTermFocus, type: AppleScripts.iTermType
         )
-        return AppleTerminalBridge(id: "iterm2", scripts: scripts, runner: runner)
+        return AppleTerminalBridge(id: "iterm2", scripts: scripts, runner: runner, probe: probe)
     }
 
-    /// With no `tty`, the bridge reads the PID's controlling terminal.
+    /// With no `tty`, the reference takes the controlling terminal of the PID.
     public func locate(pid: Int32, tty: String?) async -> TerminalRef? {
-        guard let tty = (tty ?? TerminalTTY.of(pid: pid)).map(TerminalTTY.path), await isRunning() else { return nil }
-        guard let handle = await runner.run(scripts.locate, [tty]), !handle.isEmpty else { return nil }
-        return TerminalRef(bridge: id, tty: tty, handle: handle)
+        guard let seat = probe.seat(of: pid), owns(seat) else { return nil }
+        return TerminalRef(bridge: id, tty: tty.map(TerminalTTY.path) ?? seat.tty)
     }
 
     public func focus(_ ref: TerminalRef) async -> Bool {
-        guard let tty = tty(of: ref), await isRunning() else { return false }
-        return await runner.run(scripts.focus, [tty]) == "true"
+        guard let tty = tty(of: ref) else { return false }
+        if await isRunning(), await runner.run(scripts.focus, [tty]) == "true" { return true }
+        return await probe.activate(scripts.bundle)
     }
 
     public func type(_ text: String, into ref: TerminalRef) async -> Bool {
         guard let tty = tty(of: ref), await isRunning() else { return false }
         return await runner.run(scripts.type, [tty, text]) == "true"
+    }
+
+    /// The app is above the session. Under a server of the app that launchd adopted, the session says it in TERM_PROGRAM.
+    private func owns(_ seat: TerminalSeat) -> Bool {
+        guard let app = seat.app else { return seat.set("TERM_PROGRAM") == scripts.program }
+        return app == scripts.bundle
     }
 
     /// A reference that another bridge found is not this bridge's to use.
