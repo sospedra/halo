@@ -13,10 +13,12 @@ import HaloUI
     static let board = CGSize(width: 1440, height: 900)
 
     /// Every frame of a moving graph updates the scene, encodes it and waits for the GPU. The layout ticks
-    /// between frames, outside the timing, as the window's simulation runs on its own task.
+    /// between frames, outside the timing, as the window's simulation runs on its own task. The graph draws
+    /// the most it can and moves, in lively motion, so the budget holds for the heaviest settings.
     static func frames(_ context: BenchProbe.Context, sessions: Int) async throws -> [Result] {
         let world = SyntheticGraph.world(sessions: sessions)
         let scene = GraphScene(size: board, looks: ChartLooks(), layout: ForceLayout(runsInBackground: false))
+        scene.options = SceneProbes.everything(.lively)
         scene.show(world)
         scene.layout.settle(limit: 600)
         let offscreen = try Offscreen(scene: scene, scale: 2)

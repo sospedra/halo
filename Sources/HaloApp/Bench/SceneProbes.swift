@@ -7,10 +7,22 @@ import HaloUI
 @MainActor enum SceneProbes {
     typealias Result = BenchProbe.Result
 
+    /// The options that draw the most: every process, curved names and every caption line, in a motion.
+    static func everything(_ motion: LayoutMotion) -> GraphOptions {
+        var options = GraphOptions()
+        options.motion = motion
+        options.curvedNames = true
+        options.secondLine = .always
+        options.shown.processes = .all
+        return options
+    }
+
     /// A scene that draws every node of a synthetic graph, with nothing kept off it by the Sessions settings.
-    static func scene(sessions: Int) throws -> (GraphScene, Offscreen, World) {
+    /// It keeps the motion a new person has, still, unless the probe asks for the lively one.
+    static func scene(sessions: Int, motion: LayoutMotion = .still) throws -> (GraphScene, Offscreen, World) {
         let world = SyntheticGraph.world(sessions: sessions)
         var options = GraphOptions()
+        options.motion = motion
         options.shown.processes = .all
         let scene = GraphScene(size: GraphProbes.board, looks: ChartLooks())
         scene.options = options
@@ -64,10 +76,16 @@ import HaloUI
     }
 
     /// Not a budget: ten patches a second for 20 s on the 300-node graph, with the layout on its own task and a
-    /// 120 Hz frame loop, as the window runs. Reports the CPU of the process, of the main thread, and of the rest,
-    /// which is the layout task.
+    /// 120 Hz frame loop, as the window runs, in each motion. Reports the CPU of the process and of the main thread.
+    /// The rest is the layout task.
     static func layoutChurn(_ context: BenchProbe.Context) async throws -> [Result] {
-        let (scene, offscreen, world) = try scene(sessions: 15)
+        var results: [Result] = []
+        for motion in [LayoutMotion.still, .lively] { results.append(try await churn(motion)) }
+        return results
+    }
+
+    private static func churn(_ motion: LayoutMotion) async throws -> Result {
+        let (scene, offscreen, world) = try scene(sessions: 15, motion: motion)
         try await settle(scene, offscreen)
         let loop = FrameLoop(scene: scene, offscreen: offscreen)
         loop.start()
@@ -85,7 +103,7 @@ import HaloUI
         loop.stop()
         let detail = String(format: "process %.1f %%, main thread %.1f %%, %d frames in %.0f s, layout asleep at the end: ", all, main, scene.frameCount - frames, seconds)
             + "\(scene.layout.current().asleep)"
-        return [Result(name: "layout-churn", value: all - main, detail: detail)]
+        return Result(name: "layout-churn-\(motion.rawValue)", value: all - main, detail: detail)
     }
 
     /// Frames until the layout rests and the scene asks for none, for 10 s at most.
