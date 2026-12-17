@@ -40,12 +40,21 @@ struct TranscriptLine: Sendable {
     var isPeerMessage: Bool { origin?.text("kind") == "peer" }
 
     static func tokens(_ usage: JSONValue) -> TokenCount? {
-        let count = { (key: String) in usage[key]?.count ?? 0 }
+        let count = { (key: String) in Self.count(usage[key]?.number) }
         guard usage["input_tokens"] != nil || usage["output_tokens"] != nil else { return nil }
         return TokenCount(
             input: count("input_tokens"), output: count("output_tokens"),
             cacheRead: count("cache_read_input_tokens"), cacheWrite: count("cache_creation_input_tokens")
         )
+    }
+
+    /// No message has a trillion tokens. Sums of counts in this range never overflow.
+    static let countLimit = 1e12
+
+    /// A count from a line: a number from 0 to `countLimit`. Anything else, also not finite, counts as 0.
+    static func count(_ number: Double?) -> Int {
+        guard let number, number >= 0, number <= countLimit else { return 0 }
+        return Int(number)
     }
 
     static func date(_ text: String) -> Date? {
