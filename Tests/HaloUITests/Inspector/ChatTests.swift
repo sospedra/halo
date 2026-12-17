@@ -71,6 +71,53 @@ import XCTest
     }
 }
 
+/// A hub that holds every read of an older transcript page until the test lets it go.
+final class HeldPagesHub: Hub, @unchecked Sendable {
+    let base: RecordingHub
+    private let lock = NSLock()
+    private var open = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var asked: [Page] = []
+
+    init(_ base: RecordingHub) {
+        self.base = base
+    }
+
+    var pages: [Page] { lock.withLock { asked } }
+
+    func release() {
+        let waiting = lock.withLock {
+            open = true
+            defer { waiters = [] }
+            return waiters
+        }
+        for waiter in waiting { waiter.resume() }
+    }
+
+    func transcript(_ node: NodeID, _ page: Page) async throws -> [TranscriptItem] {
+        lock.withLock { asked.append(page) }
+        if page.before != nil { await hold() }
+        return try await base.transcript(node, page)
+    }
+
+    private func hold() async {
+        await withCheckedContinuation { continuation in
+            let pass = lock.withLock {
+                if !open { waiters.append(continuation) }
+                return open
+            }
+            if pass { continuation.resume() }
+        }
+    }
+
+    func world() async -> World { await base.world() }
+    func patches() -> AsyncStream<WorldPatch> { base.patches() }
+    func send(_ intent: Intent, from surface: SurfaceID) async -> IntentResult { await base.send(intent, from: surface) }
+    func world(at moment: Date) async throws -> World { try await base.world(at: moment) }
+    func events(in range: DateInterval, about node: NodeID?) async throws -> [Event] { try await base.events(in: range, about: node) }
+    func health() async -> [ProviderID: [Check]] { await base.health() }
+}
+
 @MainActor
 final class ChatTests: XCTestCase {
     /// One turn as the provider reads it: the prompt, thinking, a tool call, the agent's words, thinking,
@@ -270,6 +317,69 @@ final class ChatTests: XCTestCase {
             XCTAssertLessThanOrEqual(above.slot.maxY, below.slot.minY + 0.5, "row \(above.row) reaches into row \(below.row) \(when)", file: file, line: line)
         }
         return placed
+    }
+
+    /// Card item 4: the last messages show first, while the pages before them are still being read.
+    func test_chatShowsTheLastMessagesBeforeTheOlderOnes() async throws {
+        let base = try RecordingHub.busy()
+        let halo = try base.fixed.id("halo-core")
+        let rows = (0..<6).flatMap { turn -> [TranscriptItem] in
+            let steps = (0..<30).map { Self.step("t\(turn)-step-\($0)", ToolCall(id: ToolCallID("t\(turn)-\($0)"), tool: "Read", verb: .read, summary: "file \($0)"), minute: turn * 40 + 1 + $0) }
+            return [row("t\(turn)-prompt", .user, "prompt \(turn)", minute: turn * 40)] + steps + [row("t\(turn)-reply", .assistant, "reply \(turn)", minute: turn * 40 + 35)]
+        }
+        base.transcript(halo, rows: rows)
+        let hub = HeldPagesHub(base)
+        let controller = InspectorController(hub: hub, world: base.fixed)
+        controller.open(halo)
+        for _ in 0..<1_000 where controller.rows(of: halo).isEmpty { await Task.yield() }
+        let newest = Self.messages(Array(rows.suffix(50)))
+        XCTAssertEqual(newest, ["t4-reply", "t5-prompt", "t5-reply"])
+        XCTAssertEqual(controller.rows(of: halo).map(\.id), newest, "the newest page shows while the page before it is held")
+        XCTAssertEqual(hub.pages.first, Page(limit: 50))
+
+        hub.release()
+        await controller.settle()
+        XCTAssertEqual(controller.rows(of: halo).map(\.id), Self.messages(rows))
+        XCTAssertEqual(hub.pages.dropFirst().first?.before, rows.suffix(50).first?.id, "the page before starts at the oldest row read")
+    }
+
+    /// The list stays at its bottom when a message arrives, and at the row the person reads when older rows load.
+    func test_listFollowsNewMessagesAndKeepsItsPlace() async throws {
+        let hub = try RecordingHub.busy()
+        let halo = try hub.fixed.id("halo-core")
+        let rows = (0..<120).map { row("m\($0)", $0 % 2 == 0 ? .user : .assistant, "Message \($0). " + Self.wrapped, minute: $0) }
+        hub.transcript(halo, rows: rows)
+        let controller = InspectorController(hub: hub, world: hub.fixed)
+        controller.open(halo)
+        await controller.settle()
+        let window = ChatWindow(controller)
+        let table = try XCTUnwrap(window.table)
+        XCTAssertEqual(table.numberOfRows, 50)
+        XCTAssertEqual(table.visibleRect.maxY, table.frame.height, accuracy: 1, "the chat opens at its newest message")
+
+        var patch = WorldPatch(at: hub.fixed.at)
+        patch.nodes = [try XCTUnwrap(hub.fixed.nodes[halo])]
+        hub.transcript(halo, rows: rows + [row("new", .assistant, "A new reply. " + Self.wrapped, minute: 121)])
+        controller.apply(patch)
+        await controller.settle()
+        window.settle()
+        XCTAssertEqual(table.numberOfRows, 51)
+        XCTAssertEqual(table.visibleRect.maxY, table.frame.height, accuracy: 1, "a new message comes into view")
+        XCTAssertTrue(table.rows(in: table.visibleRect).contains(50))
+
+        table.scrollRowToVisible(12)
+        window.settle()
+        let reading = table.row(at: CGPoint(x: 0, y: table.visibleRect.minY + 1))
+        let id = controller.rows(of: halo)[reading].id
+        let into = table.visibleRect.minY - table.rect(ofRow: reading).minY
+        controller.loadOlder(halo)
+        await controller.settle()
+        window.settle()
+        XCTAssertGreaterThan(table.numberOfRows, 51, "older messages loaded")
+        let moved = try XCTUnwrap(controller.rows(of: halo).firstIndex { $0.id == id })
+        XCTAssertGreaterThan(moved, reading)
+        XCTAssertEqual(table.visibleRect.minY - table.rect(ofRow: moved).minY, into, accuracy: 1, "the row the person reads stays in place")
+        try assertNoOverlap(window, "after older messages loaded")
     }
 }
 #endif

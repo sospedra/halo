@@ -34,9 +34,10 @@ final class TranscriptScroll: NSScrollView {
 /// The table of the transcript, its data source and its delegate.
 ///
 /// A row's height is the height its SwiftUI view needs at the width of the table. Measuring one means laying
-/// out its Markdown, so the table measures only the rows in reach of the screen and gives the others an
-/// estimate. A row that comes into reach is measured before it shows. A row whose words change height later
-/// reports it. After each change the list stays at its bottom, or at the row the person reads.
+/// out its Markdown, so the table measures the rows on screen and gives the others an estimate. Once those
+/// are drawn it measures the rows half a screen away, so a row has its true height before it scrolls in.
+/// A row whose words change height later reports it. After each change the list stays at its bottom, or at
+/// the row the person reads.
 ///
 /// Every change waits for the layout of the scroll view. SwiftUI hands over rows in the middle of its own
 /// update, and a row measured there has no Markdown yet: Textual parses in an action that SwiftUI holds back
@@ -50,6 +51,9 @@ final class TranscriptScroll: NSScrollView {
     var loadOlder: () -> Void = {}
 
     private let table = NSTableView()
+    /// Where a new row view waits, in the window, until the table takes it. A view lays out its words for
+    /// the window it is in, so a view measured outside a window would lay them out again once it shows.
+    private let stage = NSView()
     private var rows: [TranscriptItem] = []
     private var positions: [String: Int] = [:]
     private var names: [NodeID: String] = [:]
@@ -69,6 +73,8 @@ final class TranscriptScroll: NSScrollView {
         var rows: [TranscriptItem]?
         var textSize: CGFloat?
         var heights: [String: CGFloat] = [:]
+        /// The next layout also measures the rows half a screen away.
+        var ahead = false
     }
 
     override init() {
@@ -84,6 +90,8 @@ final class TranscriptScroll: NSScrollView {
         table.delegate = self
         table.setAccessibilityLabel("Transcript")
         scroll.documentView = table
+        stage.isHidden = true
+        scroll.addSubview(stage)
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -135,7 +143,7 @@ final class TranscriptScroll: NSScrollView {
     // MARK: - Layout
 
     /// One layout of the list: the new look, the new rows, the reported heights, then the true height of
-    /// every row in reach of the screen.
+    /// every row on screen. The rows half a screen away wait for the layout after this one is drawn.
     private func arrange() {
         guard !arranging, scroll.contentView.frame.width > 0 else { return }
         arranging = true
@@ -143,9 +151,20 @@ final class TranscriptScroll: NSScrollView {
         takeLook()
         takeRows()
         takeHeights()
-        settle()
+        settle(waiting.ahead ? reach : scroll.contentView.bounds)
+        waiting.ahead = false
         dropFarCells()
         askForOlder()
+        lookAhead()
+    }
+
+    /// Asks for one more layout, on the next turn of the main loop, when a row half a screen away has no true height.
+    private func lookAhead() {
+        guard !unmeasured(in: reach).isEmpty else { return }
+        Task { @MainActor [weak self] in
+            self?.waiting.ahead = true
+            self?.scroll.needsLayout = true
+        }
     }
 
     /// A new width or text size outdates every height. A new height of the screen alone moves the list only.
@@ -155,11 +174,14 @@ final class TranscriptScroll: NSScrollView {
         let resized = size != screen
         screen = size
         waiting.textSize = nil
-        guard next != look else { return resized ? keepPlace {} : () }
-        look = next
-        table.tableColumns.first?.width = next.width
-        heights.outdate()
-        keepPlace { table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count)) }
+        if next != look {
+            look = next
+            table.tableColumns.first?.width = next.width
+            heights.outdate()
+            keepPlace { table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count)) }
+        } else if resized {
+            keepPlace {}
+        }
     }
 
     /// Rows added at either end go in beside the rows on screen, which keep their views.
@@ -197,29 +219,34 @@ final class TranscriptScroll: NSScrollView {
         }
     }
 
-    /// Gives every row in reach of the screen its true height. A pass can bring other rows into reach,
+    /// Gives every row in a part of the list its true height. A pass can bring other rows into that part,
     /// so it repeats until none is left.
-    private func settle() {
+    private func settle(_ part: @autoclosure () -> NSRect) {
         for _ in 0..<InspectorMetrics.transcriptSettlePasses {
-            let unmeasured = rowsInReach().filter { heights.measured(rows[$0].id) == nil }
-            guard !unmeasured.isEmpty else { return }
+            let rows = unmeasured(in: part())
+            guard !rows.isEmpty else { return }
             keepPlace {
-                for row in unmeasured { heights.set(measure(row), for: rows[row].id) }
-                table.noteHeightOfRows(withIndexesChanged: IndexSet(unmeasured))
+                for row in rows { heights.set(measure(row), for: self.rows[row].id) }
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(rows))
             }
         }
     }
 
-    /// The rows on screen and half a screen above and below, so a row is measured before it scrolls in.
-    private func rowsInReach() -> Range<Int> {
+    private func unmeasured(in part: NSRect) -> [Int] {
+        let range = table.rows(in: part)
+        return (range.location..<(range.location + range.length)).filter { heights.measured(rows[$0].id) == nil }
+    }
+
+    /// The screen and half a screen above and below it.
+    private var reach: NSRect {
         let screen = scroll.contentView.bounds
-        let reach = table.rows(in: screen.insetBy(dx: 0, dy: -screen.height / 2))
-        return reach.location..<(reach.location + reach.length)
+        return screen.insetBy(dx: 0, dy: -screen.height / 2)
     }
 
     private func dropFarCells() {
         guard cells.count > InspectorMetrics.transcriptCells else { return }
-        let near = Set(rowsInReach().map { rows[$0].id })
+        let range = table.rows(in: reach)
+        let near = Set(rows[range.location..<(range.location + range.length)].map(\.id))
         cells = cells.filter { near.contains($0.key) || $0.value.superview != nil }
     }
 
@@ -242,6 +269,7 @@ final class TranscriptScroll: NSScrollView {
         let cell = Cell(rootView: makeRow(item))
         cell.clipsToBounds = true
         cells[item.id] = cell
+        stage.addSubview(cell)
         return cell
     }
 

@@ -14,7 +14,8 @@ import SwiftUI
     static let runs = 3
 
     /// The core as the app runs it, on a home folder with one made-up session of 40 MB. Each run opens a new
-    /// window on the Activity tab, clicks Chat, and waits for the first transcript rows to draw.
+    /// window on the session's Activity tab, clicks Chat, and waits for the first transcript rows to draw.
+    /// The detail also times a new window that opens the inspector on Chat at once, with nothing read before.
     static func open(_ context: BenchProbe.Context) async throws -> [Result] {
         let home = try BenchHome(context.work.appending(path: "home"))
         let file = home.paths.projectsFolders[0].appending(path: "\(BenchHome.project)/\(session).jsonl")
@@ -24,15 +25,21 @@ import SwiftUI
         try await Measure.wait(for: "the long session") { await core.isLive() }
         try await Measure.wait(for: "its node") { await core.runtime.world.nodes[node] != nil }
         let read = try await readTime(core)
+        var clicks: [Opening] = []
         var opens: [Opening] = []
-        for _ in 0..<runs { opens.append(try await openChat(core)) }
+        for _ in 0..<runs {
+            clicks.append(try await openChat(core, from: .activity))
+            opens.append(try await openChat(core, from: nil))
+        }
         await core.runtime.stop()
-        let slowest = opens.map(\.milliseconds).max() ?? .nan
-        let stall = opens.map(\.stall).max() ?? .nan
+        let list = { (values: [Double]) in values.map { String(format: "%.0f", $0) }.joined(separator: ", ") }
         let detail = String(format: "%d MB, %d lines, %d turns. ", shape.bytes / 1_048_576, shape.lines, shape.turns)
-            + "Slowest of \(runs) cold windows: " + opens.map { String(format: "%.0f", $0.milliseconds) }.joined(separator: ", ")
-            + String(format: " ms, %d rows drawn. Newest page read %.1f ms. Longest main thread stall %.0f ms", opens.last?.rows ?? 0, read, stall)
-        return [Result(name: "chat-open", value: slowest, detail: detail)]
+            + "Slowest of \(runs) new windows, Activity then a click on Chat: \(list(clicks.map(\.first))) ms, "
+            + "main thread held \(list(clicks.map(\.held))) ms at most. "
+            + "The inspector opened on Chat: \(list(opens.map(\.first))) ms, held \(list(opens.map(\.held))) ms. "
+            + String(format: "Newest page read %.1f ms off the main thread. ", read)
+            + "Code colors and older pages settled \(list(clicks.map(\.settled))) ms after the click"
+        return [Result(name: "chat-open", value: clicks.map(\.first).max() ?? .nan, detail: detail)]
     }
 
     /// The provider's read of the newest page alone, off the main thread.
@@ -42,13 +49,16 @@ import SwiftUI
         return Measure.milliseconds(ContinuousClock.now - start)
     }
 
+    /// One open: when the first rows were drawn, when the pixels settled, and the longest the main thread was held.
     struct Opening {
-        let milliseconds: Double
-        let stall: Double
-        let rows: Int
+        let first: Double
+        let settled: Double
+        let held: Double
     }
 
-    private static func openChat(_ core: BenchCore) async throws -> Opening {
+    /// A new window. With a tab to start from, the inspector shows that tab and the clock starts at the click
+    /// on Chat. With none, the inspector is closed and the clock starts as it opens on the session.
+    private static func openChat(_ core: BenchCore, from tab: InspectorTab?) async throws -> Opening {
         let controller = InspectorController(hub: core.hub)
         let following = Task { await controller.run() }
         defer { following.cancel() }
@@ -57,34 +67,35 @@ import SwiftUI
         let host = NSHostingView(rootView: InspectorPanel(controller: controller).frame(height: size.height))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = host
-        controller.open(node, tab: .activity)
+        if let tab { controller.open(node, tab: tab) }
         await controller.settle()
-        _ = ChatFrame(of: host)
+        host.layoutSubtreeIfNeeded()
         let pulse = Pulse()
         var frames = ChatFrames()
-        controller.select(.chat)
+        controller.open(node, tab: .chat)
         try await Measure.wait(for: "the first rows", limit: .seconds(120)) {
             try? await Task.sleep(for: .milliseconds(1))
-            return frames.add { ChatFrame(of: host) }
+            return frames.add { ChatFrame(of: host, pulse) }
         }
-        return Opening(milliseconds: frames.settled, stall: pulse.stop(), rows: frames.last?.rows ?? 0)
+        return Opening(first: frames.first, settled: frames.settled, held: pulse.stop())
     }
 }
 
-/// One frame of the window: layout, then every layer into a bitmap, as a display pass does.
+/// One frame of the window: layout, then the transcript drawn into a bitmap, as a display pass draws what
+/// changed. A list with no rows on screen has nothing to draw.
 @MainActor private struct ChatFrame {
     let rows: Int
     let pixels: Int
 
-    init(of host: NSView) {
+    /// The drawing is the probe's own work, so the pulse does not count it.
+    init(of host: NSView, _ pulse: Pulse) {
         host.layoutSubtreeIfNeeded()
-        let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)
-        bitmap.map { host.cacheDisplay(in: host.bounds, to: $0) }
-        rows = Self.table(in: host).map(Self.drawnRows) ?? 0
-        pixels = bitmap.map(Self.hash) ?? 0
+        let table = Self.table(in: host)
+        rows = table.map(Self.rowsOnScreen) ?? 0
+        pixels = rows > 0 ? pulse.skipping { table?.enclosingScrollView.map(Self.draw) ?? 0 } : 0
     }
 
-    private static func drawnRows(_ table: NSTableView) -> Int {
+    private static func rowsOnScreen(_ table: NSTableView) -> Int {
         let visible = table.rows(in: table.visibleRect)
         guard visible.length > 0 else { return 0 }
         return (visible.location..<(visible.location + visible.length))
@@ -96,18 +107,22 @@ import SwiftUI
         return view.subviews.lazy.compactMap { table(in: $0) }.first
     }
 
-    private static func hash(_ bitmap: NSBitmapImageRep) -> Int {
+    /// Draws the view and returns a hash of its pixels.
+    private static func draw(_ view: NSView) -> Int {
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return 0 }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
         guard let data = bitmap.bitmapData else { return 0 }
         let words = UnsafeRawBufferPointer(start: data, count: bitmap.bytesPerRow * bitmap.pixelsHigh).bindMemory(to: UInt64.self)
         return Int(truncatingIfNeeded: words.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ $1) &* 1_099_511_628_211 })
     }
 }
 
-/// The frames since the click. The first rows are on screen at the first frame with rows whose pixels the next
-/// frame repeats: Markdown draws one frame after its row, so a frame with rows alone is too early.
+/// The frames since the click. The first rows are on screen at the end of the first frame that draws rows.
+/// The pixels settle at the first frame that the next one repeats: code colors and older pages come later.
 @MainActor private struct ChatFrames {
     private let start = ContinuousClock.now
-    private(set) var last: ChatFrame?
+    private var last: ChatFrame?
+    private(set) var first = Double.nan
     private(set) var settled = Double.nan
     private var lastAt = 0.0
 
@@ -119,6 +134,7 @@ import SwiftUI
             last = frame
             lastAt = at
         }
+        if frame.rows > 0, first.isNaN { first = at }
         guard let last, frame.rows > 0, last.rows == frame.rows, last.pixels == frame.pixels else { return false }
         settled = lastAt
         return true
@@ -142,6 +158,13 @@ import SwiftUI
         let now = ContinuousClock.now
         longest = max(longest, Measure.milliseconds(now - last))
         last = now
+    }
+
+    /// Runs work that the pulse does not count.
+    func skipping<Value>(_ work: () -> Value) -> Value {
+        tick()
+        defer { last = ContinuousClock.now }
+        return work()
     }
 
     /// Stops the tick. Returns the longest gap in milliseconds.

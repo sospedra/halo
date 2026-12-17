@@ -130,6 +130,7 @@ public final class InspectorController {
         composing = false
         notice = nil
         load(node)
+        readAhead(node)
     }
 
     public func close() {
@@ -293,10 +294,23 @@ public final class InspectorController {
         guard let kind = world.nodes[node]?.kind else { return }
         let tab = navigation.tab(of: node, kind: kind)
         switch tab {
-        case .chat, .transcript: refresh("transcript:" + node.raw) { [weak self] in await self?.loadTranscript(node) }
+        case .chat, .transcript: readTranscript(node)
         case .preview, .overview, .usage: return
         default: refresh("events:" + node.raw) { [weak self] in await self?.loadEvents(node, kind) }
         }
+    }
+
+    private func readTranscript(_ node: NodeID) {
+        refresh("transcript:" + node.raw) { [weak self] in await self?.loadTranscript(node) }
+    }
+
+    /// Reads the newest rows of a node that has a Chat or Transcript tab while another tab shows, so a click
+    /// on that tab finds its rows read.
+    private func readAhead(_ node: NodeID) {
+        guard let kind = world.nodes[node]?.kind, transcripts[node] == nil else { return }
+        let tabs = InspectorTab.tabs(for: kind)
+        guard tabs.contains(.chat) || tabs.contains(.transcript) else { return }
+        readTranscript(node)
     }
 
     /// The newest page, merged with the older rows already read. Then older pages, until the chat has rows to show.
@@ -306,7 +320,7 @@ public final class InspectorController {
         let ids = Set(fresh.map(\.id))
         let start = fresh.first?.at ?? .distantFuture
         let older = (transcripts[node] ?? []).filter { !ids.contains($0.id) && $0.at <= start }
-        transcripts[node] = older + fresh
+        if older + fresh != transcripts[node] { transcripts[node] = older + fresh }
         if page.count < InspectorMetrics.transcriptPage { readToStart.insert(node) }
         fill(node)
     }
