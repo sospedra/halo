@@ -29,7 +29,7 @@ import XCTest
     /// With Reduce Motion, 5 s of the busy fixture draw the same picture: no orbit, breath, swell or turning dot.
     /// Without it, the same 5 s move, so the check can see motion.
     func test_A5_reduceMotionLeavesNoMovingSprite() throws {
-        var options = GraphOptions()
+        var options = GraphOptions.board
         options.reduceMotion = true
         let world = try Scenes.world("busy")
         let (scene, headless) = try settled(world, options)
@@ -38,7 +38,7 @@ import XCTest
         for second in 1...5 { headless.frame(at: AuditScreens.settled + Double(second)) }
         XCTAssertEqual(Pixels(start)?.bytes, Pixels(try XCTUnwrap(headless.image()))?.bytes, "a sprite moved")
 
-        let (moving, live) = try settled(world, GraphOptions())
+        let (moving, live) = try settled(world, GraphOptions.board)
         let before = try XCTUnwrap(live.image())
         moving.layout.advance(ticks: 120)
         live.frame(at: AuditScreens.settled + 1.3)
@@ -47,10 +47,10 @@ import XCTest
 
     /// A message with Reduce Motion brightens its whole line in place. Nothing travels along it.
     func test_A5_aMessageBrightensItsLineInsteadOfTravelling() throws {
-        var options = GraphOptions()
+        var options = GraphOptions.board
         options.reduceMotion = true
         XCTAssertNil(try swellHalfway(options), "no bulge runs along the line")
-        XCTAssertNotNil(try swellHalfway(GraphOptions()), "without Reduce Motion the bulge travels")
+        XCTAssertNotNil(try swellHalfway(GraphOptions.board), "without Reduce Motion the bulge travels")
     }
 
     /// The swell of a talks line 300 ms after its message leaves. The line rests first, whatever state the fixture
@@ -110,7 +110,7 @@ import XCTest
     /// Increase Contrast: white text, lines 1.5 times their width, opaque glass and a flat sky in sky.base.
     func test_A6_increaseContrastWhitensTextThickensLinesAndFlattensTheSky() throws {
         let world = try Scenes.world("busy")
-        var options = GraphOptions()
+        var options = GraphOptions.board
         options.increaseContrast = true
         let plain = Scenes.scene(world)
         let (scene, headless) = try settled(world, options)
@@ -155,7 +155,7 @@ import XCTest
         XCTAssertTrue(stage.texts.allSatisfy { $0.size >= TypeScale.minimum - 0.01 }, "\(stage.texts.filter { $0.size < 11 })")
         var world = try Scenes.world("busy")
         world.settings = [AppearanceSettings.textSize: .number(1.3)]
-        let (scene, _) = try settled(world, GraphOptions())
+        let (scene, _) = try settled(world, GraphOptions.board)
         XCTAssertEqual(scene.options.textSize, 1.3)
         let large = Dictionary(scene.texts().map { ($0.text, $0.size) }) { first, _ in first }
         let small = Dictionary(stage.texts.map { ($0.text, $0.size) }) { first, _ in first }
@@ -205,7 +205,7 @@ import XCTest
         XCTAssertEqual(pixels.tone(at: CGPoint(x: 200, y: 150))?.hex, Tokens.Glass.opaque.hex, "an opaque panel")
         XCTAssertTrue(Self.isFlat(try XCTUnwrap(Self.render(ZStack { SkyView(); GrainView() }.environment(\._accessibilityReduceTransparency, true))), Tokens.Sky.base))
 
-        var options = GraphOptions()
+        var options = GraphOptions.board
         options.reduceTransparency = true
         let (scene, headless) = try settled(try Scenes.world("busy"), options)
         scene.showsSkyOnly(true)

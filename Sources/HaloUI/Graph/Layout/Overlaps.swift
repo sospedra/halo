@@ -67,11 +67,23 @@ struct OverlapResolver {
     }
 
     private func part(_ a: Int, _ b: Int, _ buffers: KineticBuffers) -> Bool {
-        guard let push = deepest(a, b, buffers) else { return false }
+        guard meet(a, b, buffers), let push = deepest(a, b, buffers) else { return false }
         guard let shareB = share(a, b, buffers) else { return false }
         buffers.position[a] -= push * (1 - shareB)
         buffers.position[b] += push * shareB
         return true
+    }
+
+    /// True when a part of b comes within the gap of a part of a. Most pairs whose boxes meet fail this,
+    /// so it runs first and makes no array.
+    private func meet(_ a: Int, _ b: Int, _ buffers: KineticBuffers) -> Bool {
+        let shift = buffers.position[b] - buffers.position[a]
+        let gap = CGFloat(LayoutTuning.gap)
+        for partB in shapes[b].parts {
+            let moved = partB.offsetBy(dx: CGFloat(shift.x), dy: CGFloat(shift.y)).insetBy(dx: -gap, dy: -gap)
+            for partA in shapes[a].parts where partA.intersects(moved) { return true }
+        }
+        return false
     }
 
     /// The share of the push b takes: all of it when a is pinned, the link's share when a link holds them,
@@ -170,17 +182,23 @@ struct OverlapResolver {
 
     /// The box of a project: every footprint of its nodes, and its label.
     private func box(of cluster: Cluster, _ buffers: KineticBuffers) -> CGRect? {
-        let frames = cluster.members.filter { !shapes[$0].parts.isEmpty }.map { Self.moved(shapes[$0].bounds, by: buffers.position[$0]) }
-        guard let first = frames.first else { return nil }
-        let box = frames.dropFirst().reduce(first) { $0.union($1) }
+        var box = CGRect.null
+        for index in cluster.members where !shapes[index].parts.isEmpty {
+            box = box.union(Self.moved(shapes[index].bounds, by: buffers.position[index]))
+        }
+        guard !box.isNull else { return nil }
         return label(of: cluster, buffers).map { box.union($0) } ?? box
     }
 
     /// The label's frame over the project's sessions.
     private func label(of cluster: Cluster, _ buffers: KineticBuffers) -> CGRect? {
         guard let size = cluster.label else { return nil }
-        let bodies = cluster.sessions.compactMap { index in shapes[index].parts.first.map { Self.moved($0, by: buffers.position[index]) } }
-        return ClusterLabel.frame(size, over: bodies)
+        var bodies = CGRect.null
+        for index in cluster.sessions {
+            guard let body = shapes[index].parts.first else { continue }
+            bodies = bodies.union(Self.moved(body, by: buffers.position[index]))
+        }
+        return bodies.isNull ? nil : ClusterLabel.frame(size, over: [bodies])
     }
 
     /// Things a session owns keep out of their project's label. The label stays where the sessions put it.
@@ -196,6 +214,8 @@ struct OverlapResolver {
     }
 
     private func clear(_ index: Int, of label: CGRect, _ buffers: KineticBuffers) -> Bool {
+        let gap = CGFloat(LayoutTuning.gap)
+        guard Self.moved(shapes[index].bounds, by: buffers.position[index]).insetBy(dx: -gap, dy: -gap).intersects(label) else { return false }
         let parts = shapes[index].parts.map { Self.moved($0, by: buffers.position[index]) }
         guard let push = Self.parting([label], parts) else { return false }
         buffers.position[index] += push

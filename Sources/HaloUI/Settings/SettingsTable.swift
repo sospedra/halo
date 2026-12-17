@@ -228,16 +228,17 @@ public enum SettingsTable {
             SettingRow("appearance.glow", "Glow", .slider(SliderSpec(range: 0...1, low: "Soft", high: "Bright"), 0.45)),
             SettingRow("appearance.grain", "Grain", .slider(SliderSpec(range: 0...1, low: "None", high: "More"), 0.3)),
         ]) + section(.appearance, "Nodes", [
-            SettingRow("appearance.names", "Names", .segments([.init("curved", "Curved"), .init("straight", "Straight")], .text("curved"))),
-            SettingRow("appearance.secondLine", "Second line",
-                       .menu([.init("always", "Always"), .init("hover", "On hover"), .init("never", "Never")], "always"))
-                .detail("Tasks, lines changed and cost"),
+            SettingRow("appearance.names", "Names", .segments([.init("straight", "Straight"), .init("curved", "Curved")], .text("straight"))),
+            SettingRow("appearance.details", "Details", .segments([.init("hover", "On hover"), .init("always", "Always")], .text("hover")))
+                .detail("Tasks, lines changed and cost under a name"),
+            SettingRow("appearance.motion", "Motion", .segments([.init("still", "Still"), .init("lively", "Lively")], .text("still")))
+                .detail("Still keeps every node in its place. Lively lets them move"),
             SettingRow("appearance.lineWeight", "Line weight shows traffic", .toggle(true)),
         ]) + section(.appearance, "Accessibility", [
             SettingRow("appearance.symbols", "Show state with symbols too", .toggle(true))
                 .detail("Adds ! to errors and a hand to requests, not only color"),
             SettingRow("appearance.textSize", "Text size", .slider(SliderSpec(range: 1...1.3, step: 0.15, low: "A", high: "A"), 1)),
-            SettingRow("appearance.motion", "Motion and transparency", .only(.accessibilityLink))
+            SettingRow("appearance.reduceMotion", "Motion and transparency", .only(.accessibilityLink))
                 .detail("Halo follows Reduce Motion and Reduce Transparency"),
         ])
 
@@ -282,13 +283,15 @@ public enum SettingsTable {
 
     static let sessions =
         section(.sessions, "On the graph", [
-            SettingRow("sessions.dormantFor", "Show dormant sessions for",
-                       .menu([.init("1h", "1 hour"), .init("24h", "24 hours"), .init("7d", "7 days"), .init("always", "Always")], "24h")),
+            SettingRow("sessions.dormantFor", "Show old sessions for",
+                       .menu([.init("never", "Never"), .init("1h", "1 hour"), .init("24h", "24 hours"), .init("7d", "7 days"),
+                              .init("always", "Always")], "never"))
+                .detail("History lists the sessions that left the graph"),
             SettingRow("sessions.artifacts", "Artifacts",
                        .menu([.init("documents", "Documents and shared files"), .init("all", "Every written file"), .init("none", "None")],
                              "documents")),
             SettingRow("sessions.processes", "Processes",
-                       .menu([.init("all", "All"), .init("listening", "Only those that listen"), .init("none", "None")], "all")),
+                       .menu([.init("listening", "Only those that listen"), .init("all", "All"), .init("none", "None")], "listening")),
             SettingRow("sessions.connections", "Show connections", .toggle(true)),
             SettingRow("sessions.pullRequestChecks", "Pull request checks through gh", .toggle(true)).detail("Needs gh signed in"),
         ]) + section(.sessions, "History", [

@@ -43,8 +43,9 @@ extension GraphScene {
         layoutCooling = frame.cooling
         guard let chrome = heldFit, !timeline.isRunning(AnimationKey.camera) else { return }
         if settled { return refit(animated: true) }
-        guard frameCount - fitLooked >= Self.fitLookFrames else { return }
+        guard boundsChanged, frameCount - fitLooked >= Self.fitLookFrames else { return }
         fitLooked = frameCount
+        boundsChanged = false
         if let bounds = contentBounds(), !chrome.free(in: size).insetBy(dx: -1, dy: -1).contains(viewRect(of: bounds)) {
             refit(animated: true)
         }
@@ -62,9 +63,9 @@ extension GraphScene {
 
     /// Zooms to a node and what it owns.
     public func zoom(to id: NodeID, animated: Bool = true) {
-        let owned = world.edges.values.filter { $0.from == id && $0.kind == .owns }.map(\.to)
-        let boxes = boxes()
-        let parts = ([id] + owned).compactMap { boxes[$0] }
+        flush()
+        let owned = (index.lines[id] ?? []).compactMap { world.edges[$0] }.filter { $0.from == id && $0.kind == .owns }.map(\.to)
+        let parts = ([id] + owned).compactMap { body(of: $0) }
         guard let first = parts.first else { return }
         let box = parts.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -ShapeDetail.zoomMargin, dy: -ShapeDetail.zoomMargin)
         var pose = CameraPose.fit(box, in: size)
@@ -86,31 +87,57 @@ extension GraphScene {
     }
 
     func ease(to target: CameraPose, animated: Bool) {
-        let before = rig.pose.zoom
         layoutZoom = target.zoom
-        syncLayout()
-        guard animated, !options.reduceMotion else {
+        reserveText()
+        guard animated, !options.reduceMotion, isVisible else {
             rig.set(target)
-            zoomChanged(from: before)
+            settleCamera()
             return
         }
         let start = rig.pose
         let ease = Tween(Motion.camera) { [weak self] progress in self?.rig.set(start.interpolated(to: target, progress)) }
-        timeline.run(AnimationKey.camera, ease.then { [weak self] in self?.zoomChanged(from: before) })
+        timeline.run(AnimationKey.camera, ease.then { [weak self] in self?.settleCamera() })
         open()
     }
 
-    /// Captions show or hide at zoom 0.6 and 1.25, and keep their size below zoom 1.
-    /// The layout keeps room for them at their new size.
-    func zoomChanged(from before: CGFloat) {
-        let after = rig.pose.zoom
+    /// A scroll, a pinch or a key moved the camera. The event does nothing else: the captions, the labels, the
+    /// layout and the textures follow once the camera rests.
+    func cameraMoved() {
+        heldFit = nil
+        rest.moved = true
+        open()
+    }
+
+    /// The frame after the last camera event starts the wait. The frame that ends it settles the camera.
+    func restCamera(at time: TimeInterval) {
+        if rest.moved {
+            rest.moved = false
+            rest.restsAt = time + Motion.cameraRest
+        }
+        guard let restsAt = rest.restsAt, time >= restsAt, !timeline.isRunning(AnimationKey.camera) else { return }
+        settleCamera()
+    }
+
+    /// The camera came to rest. Captions and labels take their size at the new zoom, nodes draw again when a
+    /// caption mark lies between the two zooms, the lively layout keeps room for the text, and the sprites in view
+    /// queue to draw sharp. Captions show or hide at zoom 0.6 and 1.25, and keep their size below zoom 1.
+    func settleCamera() {
+        let before = rest.zoom
+        rest = CameraRest(zoom: rig.pose.zoom)
         layoutZoom = nil
-        for sprite in sprites.values { sprite.captionScale = captionScale }
-        labels.place(boxes(), scale: captionScale)
-        if Self.drawsDifferently(before, after) { redraw(changed: true) }
+        work.textPasses += 1
+        if captionScale != max(Metrics.captionMinimumScale, 1 / before) {
+            for sprite in sprites.values { sprite.captionScale = captionScale }
+        }
+        if Self.drawsDifferently(before, rest.zoom) {
+            redrawEverything()
+            flush()
+        }
         applyDetail()
-        placeNodes()
-        syncLayout()
+        syncLabels()
+        reserveText()
+        queueSharpening()
+        boundsChanged = true
         open()
     }
 
@@ -124,6 +151,7 @@ extension GraphScene {
 
     /// The node under a point of the scene. Every node has a hit area of 28 pt or more on screen, at any zoom.
     public func node(at point: CGPoint) -> NodeID? {
+        flush()
         var best: (id: NodeID, distance: CGFloat)?
         let least = Metrics.hitArea / 2 / rig.pose.zoom
         for (id, drawing) in drawings where !drawing.isGone {
@@ -165,10 +193,8 @@ extension GraphScene {
         switch gesture {
         case .pan(let last):
             let now = event.locationInWindow
-            heldFit = nil
-            rig.set(rig.pose.panned(by: CGVector(dx: now.x - last.x, dy: now.y - last.y)))
+            pan(by: CGVector(dx: now.x - last.x, dy: now.y - last.y))
             gesture = .pan(last: now)
-            open()
         case .drag(let id, _):
             layout.pin(id, at: event.location(in: self), dragging: true)
             gesture = .drag(id, moved: true)
@@ -201,8 +227,9 @@ extension GraphScene {
     override public func mouseMoved(with event: NSEvent) {
         let id = node(at: event.location(in: self))
         guard id != hovered else { return }
+        let before = hovered
         hovered = id
-        redraw(changed: true)
+        redraw([before, id].compactMap { $0 })
         let delay = Motion.hoverDelay
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             MainActor.assumeIsolated {
@@ -215,9 +242,7 @@ extension GraphScene {
     /// A trackpad scroll pans. A mouse wheel zooms around the pointer.
     override public func scrollWheel(with event: NSEvent) {
         if event.hasPreciseScrollingDeltas {
-            heldFit = nil
-            rig.set(rig.pose.panned(by: CGVector(dx: event.scrollingDeltaX, dy: -event.scrollingDeltaY)))
-            open()
+            pan(by: CGVector(dx: event.scrollingDeltaX, dy: -event.scrollingDeltaY))
         } else {
             zoom(by: 1 + event.scrollingDeltaY * ShapeDetail.wheelZoom, at: event.location(in: self))
         }
@@ -227,11 +252,21 @@ extension GraphScene {
         zoom(by: 1 + event.magnification, at: event.location(in: self))
     }
 
-    /// Zooms around a point of the scene, between 0.25 and 4.
+    /// Moves the sky by a distance in view points. Only the camera moves.
+    public func pan(by delta: CGVector) {
+        rig.set(rig.pose.panned(by: delta))
+        cameraMoved()
+    }
+
+    /// Zooms around a point of the scene, between 0.25 and 4. Only the camera moves: the names and shapes
+    /// draw sharp at the new zoom once it rests.
     public func zoom(by factor: CGFloat, at point: CGPoint) {
-        let before = rig.pose.zoom
-        heldFit = nil
         rig.set(rig.pose.zoomed(by: factor, around: point))
-        zoomChanged(from: before)
+        cameraMoved()
+    }
+
+    /// Shows the graph at its own size, zoom 1, around the middle of the window.
+    public func actualSize(animated: Bool = true) {
+        move(to: CameraPose(center: rig.pose.center, zoom: 1), animated: animated)
     }
 }

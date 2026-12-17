@@ -58,13 +58,15 @@ struct SymbolDot: Hashable {
 extension TextureStore {
     /// The focus ring: 2 pt in accent.
     func focusRing(radius: Double) -> Sized? {
-        let key = ["focus", Int((radius * 4).rounded())] as [AnyHashable]
-        return cached(key) { sized(AccessRaster.focusRing(radius: radius, scale: scale), scale: scale) }
+        let pixels = pixels
+        let key = ["focus", Int((radius * 4).rounded()), pixels] as [AnyHashable]
+        return cached(key) { sized(AccessRaster.focusRing(radius: radius, scale: pixels), scale: pixels) }
     }
 
     func symbolDot(_ dot: SymbolDot) -> Sized? {
-        let key = ["symbolDot", Int((dot.radius * 4).rounded()), dot.tone, dot.symbol] as [AnyHashable]
-        return cached(key) { sized(AccessRaster.symbolDot(dot, scale: scale), scale: scale) }
+        let pixels = pixels
+        let key = ["symbolDot", Int((dot.radius * 4).rounded()), dot.tone, dot.symbol, pixels] as [AnyHashable]
+        return cached(key) { sized(AccessRaster.symbolDot(dot, scale: pixels), scale: pixels) }
     }
 }
 

@@ -14,8 +14,8 @@ import XCTest
         ],
         .appearance: [
             ("appearance.background", .text("mesh")), ("appearance.glow", .number(0.45)), ("appearance.grain", .number(0.3)),
-            ("appearance.names", .text("curved")), ("appearance.secondLine", .text("always")), ("appearance.lineWeight", .bool(true)),
-            ("appearance.symbols", .bool(true)), ("appearance.textSize", .number(1)),
+            ("appearance.names", .text("straight")), ("appearance.details", .text("hover")), ("appearance.motion", .text("still")),
+            ("appearance.lineWeight", .bool(true)), ("appearance.symbols", .bool(true)), ("appearance.textSize", .number(1)),
         ],
         .notifications: [
             ("notifications.owner", .text("ask")), ("notifications.needsYou", .bool(true)), ("notifications.turnFinished", .bool(true)),
@@ -29,8 +29,8 @@ import XCTest
             ("usage.dailySummary", .text("18:00")), ("usage.countdown", .bool(true)),
         ],
         .sessions: [
-            ("sessions.dormantFor", .text("24h")), ("sessions.keepHistory", .number(30)), ("sessions.artifacts", .text("documents")),
-            ("sessions.processes", .text("all")), ("sessions.connections", .bool(true)), ("sessions.pullRequestChecks", .bool(true)),
+            ("sessions.dormantFor", .text("never")), ("sessions.keepHistory", .number(30)), ("sessions.artifacts", .text("documents")),
+            ("sessions.processes", .text("listening")), ("sessions.connections", .bool(true)), ("sessions.pullRequestChecks", .bool(true)),
             ("sessions.folder", .text("")),
         ],
         .permissions: [
@@ -64,7 +64,7 @@ import XCTest
         XCTAssertEqual(buttons, Set(SettingButton.allCases), "Erase, Export, Check now, New token, Run setup, Remove hooks, Open folder")
         let listed = Set(Self.table.values.flatMap { $0.map(\.0) })
         let rest = SettingsTable.rows.filter { !listed.contains($0.id) && $0.pane != .shortcuts }.map(\.id)
-        XCTAssertEqual(rest, ["appearance.motion"], "only the board's Motion and transparency row is extra")
+        XCTAssertEqual(rest, ["appearance.reduceMotion"], "only the board's Motion and transparency row is extra")
     }
 
     func test_everyValueReachesTheCoreAsIntentSet() throws {

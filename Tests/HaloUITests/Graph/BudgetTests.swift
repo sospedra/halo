@@ -20,6 +20,7 @@ import XCTest
         let world = try Scenes.world("busy")
         let stream = try ReplayHub.load(Checkout.fixtures.appending(path: "1d/busy-patches.jsonl"))
         let scene = GraphScene(size: Scenes.board, looks: ChartLooks())
+        scene.options = .board
         let headless = try XCTUnwrap(Headless(scene: scene, scale: 2))
         let hub = ReplayHub(start: world, stream: stream, gap: .milliseconds(16))
         let feed = GraphFeed(scene: scene, hub: hub)
@@ -56,7 +57,7 @@ import XCTest
     /// With Reduce Motion nothing in the busy world turns, breathes or orbits. Once the layout rests,
     /// the scene closes its gate, the view pauses, and no frame draws until the next patch.
     func test_R14_stillGraphDrawsNoFrames() async throws {
-        var options = GraphOptions()
+        var options = GraphOptions.board
         options.reduceMotion = true
         let world = try Scenes.world("busy")
         let scene = Scenes.scene(world, options: options, background: true)
@@ -99,6 +100,7 @@ import XCTest
         let world = Synthetic.world(sessions: 50, perSession: 19)
         XCTAssertEqual(world.nodes.count, 1_000)
         let scene = GraphScene(size: Scenes.board, looks: ChartLooks(), layout: ForceLayout(runsInBackground: false))
+        scene.options = .board
         scene.show(world)
         scene.layout.settle()
         let headless = try XCTUnwrap(Headless(scene: scene, scale: 2))

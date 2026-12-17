@@ -2,9 +2,11 @@ import HaloKit
 import SpriteKit
 
 extension GraphScene {
-    /// One frame: the timeline, the layout buffer once, the motion of the nodes, then the gate.
+    /// One frame: what the patches since the last frame changed, the timeline, the layout buffer once,
+    /// the motion of the nodes, the camera's rest, then the gate.
     override public func update(_ currentTime: TimeInterval) {
         frameCount += 1
+        flush()
         timeline.step(to: currentTime)
         let frame = layout.current()
         if frame.version != layoutVersion {
@@ -13,39 +15,64 @@ extension GraphScene {
             read(frame)
         }
         holdFit(frame)
-        for sprite in animating { sprite.tick(currentTime) }
+        for sprite in animating.values { sprite.tick(currentTime) }
+        restCamera(at: currentTime)
+        sharpenSome()
         gate.set(open: wantsFrames(frame))
         if !gate.isOpen { scheduleRefresh() }
     }
 
-    /// Reads the positions of one layout frame and moves everything that hangs on them.
+    /// Reads the positions of one layout frame and moves what hangs on the nodes that moved.
     func read(_ frame: LayoutFrame) {
+        var moved: [NodeID] = []
         for (index, id) in frame.ids.enumerated() where index < frame.points.count {
-            positions[id] = CGPoint(x: CGFloat(frame.points[index].x), y: CGFloat(frame.points[index].y))
+            let point = CGPoint(x: CGFloat(frame.points[index].x), y: CGFloat(frame.points[index].y))
+            guard positions[id] != point, drawings[id] != nil else { continue }
+            positions[id] = point
+            moved.append(id)
         }
-        placeNodes()
+        place(moved)
     }
 
-    func placeNodes() {
-        for (id, sprite) in sprites {
-            if let point = positions[id] { sprite.position = point }
+    /// Moves the sprites of these nodes, their lines and their fields, and the labels when a session moved.
+    func place(_ moved: [NodeID]) {
+        guard !moved.isEmpty else { return }
+        var edges = Set<EdgeID>()
+        for id in moved {
+            if let sprite = sprites[id], let point = positions[id] {
+                sprite.position = point
+                sprite.isHidden = false
+            }
+            edges.formUnion(index.lines[id] ?? [])
         }
-        for (id, line) in lines where !line.isHidden {
-            guard let edge = world.edges[id], let start = positions[edge.from], let end = positions[edge.to] else { continue }
-            line.place(from: start, to: end)
-        }
+        for id in edges { placeLine(id) }
         fields.place(positions)
-        labels.place(boxes(), scale: captionScale)
+        if moved.contains(where: { index.agents.contains($0) }) { placeLabels() }
+        boundsChanged = true
         follow()
     }
 
-    /// The box of each node's shape in the scene, never smaller than its hit area.
+    func placeLine(_ id: EdgeID) {
+        guard let line = lines[id], !line.isHidden, let edge = world.edges[id] else { return }
+        guard let start = positions[edge.from], let end = positions[edge.to] else { return }
+        line.place(from: start, to: end)
+    }
+
+    /// Puts each label above the bodies of its project's sessions.
+    func placeLabels() {
+        labels.place({ [self] id in body(of: id) }, scale: captionScale)
+    }
+
+    /// The box of a node's shape in the scene, never smaller than its hit area. Nil while it is off the graph.
+    func body(of id: NodeID) -> CGRect? {
+        guard let drawing = drawings[id], !drawing.isGone, let point = positions[id] else { return nil }
+        return Footprint.body(of: drawing).offsetBy(dx: point.x, dy: point.y)
+    }
+
+    /// The box of each node's shape in the scene.
     func boxes() -> [NodeID: CGRect] {
         var boxes: [NodeID: CGRect] = [:]
-        for (id, drawing) in drawings where !drawing.isGone {
-            guard let point = positions[id] else { continue }
-            boxes[id] = Footprint.body(of: drawing).offsetBy(dx: point.x, dy: point.y)
-        }
+        for id in drawings.keys { boxes[id] = body(of: id) }
         return boxes
     }
 
@@ -53,8 +80,9 @@ extension GraphScene {
     /// latest positions, not the sprites, so a fit holds the graph even before a frame has drawn them.
     /// A thing that orbits also counts with the ring its link holds it on, so a fit holds as it turns.
     public func contentBounds() -> CGRect? {
+        flush()
         let points = latestPoints()
-        let rings = Dictionary(topology.links.map { ($0.to, $0.length) }, uniquingKeysWith: { first, _ in first })
+        let rings = orbits.isEmpty ? [:] : Dictionary(layoutLinks.values.map { ($0.to, $0.length) }, uniquingKeysWith: { first, _ in first })
         var bodies: [NodeID: CGRect] = [:]
         var frames: [CGRect] = []
         for (id, drawing) in drawings where !drawing.isGone {
@@ -65,7 +93,7 @@ extension GraphScene {
             if let ring = orbitRing(id, footprint, points, radius: rings[id]) { frames.append(ring) }
         }
         for label in projectLabels() {
-            let size = footprints.label(label.lines, scale: captionScale)
+            let size = footprints.label(label.drawn(options).lines, scale: captionScale)
             if let box = ClusterLabel.frame(size, over: label.members.compactMap { bodies[$0] }) { frames.append(box) }
         }
         guard let first = frames.first else { return nil }
@@ -93,6 +121,7 @@ extension GraphScene {
 
     /// Every shape and every piece of text on the graph, as it draws now, in the scene's space.
     public func marks() -> [GraphMark] {
+        flush()
         var marks: [GraphMark] = []
         for (id, sprite) in sprites {
             guard let drawing = drawings[id], !drawing.isGone else { continue }
@@ -130,20 +159,23 @@ extension GraphScene {
         return marks
     }
 
-    /// The scene needs frames while anything moves: a timed change, the layout, a turning dot or a breathing glow.
+    /// The scene needs frames while anything moves or waits: a timed change, the layout, a turning dot or a
+    /// breathing glow, patches not drawn yet, a camera that has not come to rest, textures still to sharpen.
     func wantsFrames(_ frame: LayoutFrame) -> Bool {
-        timeline.isActive || !frame.asleep || awaitingLayout || !animating.isEmpty
+        timeline.isActive || !frame.asleep || awaitingLayout || !animating.isEmpty || !debt.isEmpty || rest.isMoving || !blurred.isEmpty
     }
 
-    /// While the gate is closed, captions still count time. A timer reopens it only when a caption would change.
+    /// While the gate is closed, captions still count time. A timer draws the sessions again, and opens the gate
+    /// only when a caption changed. A scene no window shows keeps no timer: its first frame after catches up.
     func scheduleRefresh() {
-        guard refreshTimer == nil else { return }
+        guard refreshTimer == nil, isVisible else { return }
         let interval = drawings.values.contains { $0.wait != nil } ? 1.0 : 15.0
         refreshTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.refreshTimer = nil
-                self?.redraw(changed: false)
-                if self?.gate.isOpen == false { self?.scheduleRefresh() }
+                guard let self else { return }
+                self.refreshTimer = nil
+                if self.refresh() { self.open() }
+                if !self.gate.isOpen { self.scheduleRefresh() }
             }
         }
     }

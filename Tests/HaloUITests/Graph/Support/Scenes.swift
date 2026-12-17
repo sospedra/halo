@@ -50,6 +50,7 @@ import HaloUI
     /// and the scene holds that fit. The scene is read 10 s in.
     static func appSettled(_ stream: [World], events: [Event] = [], chrome: GraphChrome = GraphChrome()) throws -> (GraphScene, Headless) {
         let scene = GraphScene(size: Metrics.window, looks: ChartLooks(), layout: ForceLayout(runsInBackground: false))
+        scene.options = .board
         scene.textureScale = 1
         let frozen = Date(timeIntervalSinceReferenceDate: 0)
         scene.wallClock = { frozen }
@@ -88,7 +89,8 @@ import HaloUI
     }
 
     /// A scene on a World, with a wall clock that stands still, so captions read World.at.
-    static func scene(_ world: World, options: GraphOptions = GraphOptions(), background: Bool = false) -> GraphScene {
+    /// It draws as the boards do unless the test passes other options, such as the ones a new person has.
+    static func scene(_ world: World, options: GraphOptions = .board, background: Bool = false) -> GraphScene {
         let scene = GraphScene(size: board, looks: ChartLooks(), layout: ForceLayout(runsInBackground: background))
         scene.textureScale = 1
         let frozen = Date(timeIntervalSinceReferenceDate: 0)
@@ -96,5 +98,19 @@ import HaloUI
         scene.options = options
         scene.show(world)
         return scene
+    }
+}
+
+extension GraphOptions {
+    /// The graph as the design boards draw it: curved names, every caption line, every process, old sessions
+    /// for a day, and lively motion. The options a new person has show less and keep still.
+    static var board: GraphOptions {
+        var options = GraphOptions()
+        options.curvedNames = true
+        options.secondLine = .always
+        options.motion = .lively
+        options.shown.processes = .all
+        options.shown.dormantFor = 24 * 3600
+        return options
     }
 }

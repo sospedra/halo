@@ -46,6 +46,8 @@ import SpriteKit
 @MainActor final class LineSprite: SKSpriteNode {
     let id: EdgeID
     private(set) var drawing: LineDrawing?
+    /// The tone of the sender's glow, as the line last drew it.
+    private(set) var sender: Tone?
     private(set) var length: CGFloat = 0
     /// The swell: where the bulge is along the line, 0...1, and how much width it adds.
     private(set) var swell = (position: 0.0, gain: 0.0)
@@ -70,6 +72,7 @@ import SpriteKit
 
     func show(_ next: LineDrawing, sender: Tone, store: TextureStore) {
         drawing = next
+        self.sender = sender
         setValue(SKAttributeValue(vectorFloat4: Self.vector(next.start)), forAttribute: "a_start")
         setValue(SKAttributeValue(vectorFloat4: Self.vector(next.end)), forAttribute: "a_end")
         setValue(SKAttributeValue(vectorFloat4: Self.vector(sender)), forAttribute: "a_glow")

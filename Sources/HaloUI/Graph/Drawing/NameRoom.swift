@@ -17,6 +17,9 @@ enum NameRoom {
         scale <= 1 || attended || widths.width(of: line) <= 2 * CurvedName.maxHalfAngle * radius
     }
 
+    /// The width of a line of text as Core Text sets it, measured once.
+    static func width(of line: CaptionLine) -> Double { widths.width(of: line) }
+
     private static let widths = NameWidths()
 }
 

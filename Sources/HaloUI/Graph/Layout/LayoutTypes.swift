@@ -1,6 +1,9 @@
 import Foundation
 import HaloKit
 
+/// How the graph moves. Still: each node takes a free place once and keeps it. Lively: forces move the nodes.
+public enum LayoutMotion: String, Sendable, Hashable { case still, lively }
+
 /// One node as the layout sees it.
 public struct LayoutNode: Sendable, Hashable {
     public var id: NodeID
@@ -51,8 +54,28 @@ public struct LayoutTopology: Sendable, Hashable {
     public var projects: [ProjectID] = []
     /// The size of each project's label. It sits above the project's sessions, and the project's box holds it.
     public var labels: [ProjectID: CGSize] = [:]
+    public var motion = LayoutMotion.lively
 
     public init() {}
+}
+
+/// What changed in the graph since the layout last heard of it. The layout's cost follows this, not the graph.
+public struct LayoutChange: Sendable {
+    /// Nodes that are new or differ.
+    public var nodes: [LayoutNode] = []
+    public var removed: [NodeID] = []
+    /// Links that are new or differ, by their edge.
+    public var links: [EdgeID: LayoutLink] = [:]
+    public var removedLinks: [EdgeID] = []
+    /// Every label, when one changed.
+    public var labels: [ProjectID: CGSize]?
+    public var motion: LayoutMotion?
+
+    public init() {}
+
+    public var isEmpty: Bool {
+        nodes.isEmpty && removed.isEmpty && links.isEmpty && removedLinks.isEmpty && labels == nil && motion == nil
+    }
 }
 
 /// The positions of one tick, as one contiguous buffer of SIMD2<Float>, indexed like `ids`.

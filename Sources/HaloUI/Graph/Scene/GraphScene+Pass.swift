@@ -1,0 +1,147 @@
+import HaloKit
+import SpriteKit
+
+/// What one pass changed, for the parts that follow the node drawings.
+struct PassResult {
+    /// Nodes whose drawing differs.
+    var changed = Set<NodeID>()
+    /// Nodes whose lines or links may differ: they came, went, or changed their tones, their size or their work.
+    var relinked = Set<NodeID>()
+    /// A session's field may differ.
+    var fields = false
+}
+
+extension GraphScene {
+    /// One pass: draws again the nodes and lines that wait, and tells the layout what differs.
+    /// Every patch since the last pass counts in it, so patches within one frame cost one pass.
+    /// True when a drawing changed.
+    @discardableResult
+    func flush() -> Bool {
+        guard !debt.isEmpty else { return false }
+        let due = debt
+        debt = SceneDebt()
+        work.passes += 1
+        var context = context()
+        var ids = due.everything ? Set(world.nodes.keys).union(drawings.keys) : due.nodes
+        if due.everything || ids.isSuperset(of: index.agents) { clockDrawn = world.at }
+        let relabelled = relabel(&ids)
+        context.labelledBranches = book.branched
+        let result = draw(ids, &context)
+        var edges = due.everything ? Set(world.edges.keys).union(lines.keys) : due.edges
+        for id in result.relinked { edges.formUnion(index.lines[id] ?? []) }
+        for id in edges { syncLine(id, context, before: due.before[id]) }
+        if result.fields || due.everything { syncFields() }
+        if relabelled || due.everything { syncLabels() }
+        dim(due.everything ? Set(sprites.keys) : result.changed, everything: due.everything)
+        detail(due.everything ? Set(sprites.keys) : result.changed, lines: edges)
+        syncLayout(nodes: due.everything ? ids : result.changed, edges: edges, labels: relabelled || due.everything)
+        if !result.changed.isEmpty { boundsChanged = true }
+        return !result.changed.isEmpty
+    }
+
+    // MARK: - Labels
+
+    /// A session or teammate with no owner sits under its project's label while it is on the graph.
+    private func seat(of node: Node?, _ context: DrawingContext) -> ProjectID? {
+        guard let node, node.kind == .session || node.kind == .teammate, node.owner == nil else { return nil }
+        let look = looks.look(of: node)
+        return look == .gone || context.hides(node, look) ? nil : node.project
+    }
+
+    /// Seats the sessions among `ids` and builds the labels of their projects again. When a label gains or loses
+    /// its branch line, the sessions under it join `ids`, since they show or hide their own. True when a label changed.
+    private func relabel(_ ids: inout Set<NodeID>) -> Bool {
+        let context = context()
+        var touched = Set<ProjectID>()
+        for id in ids {
+            let next = seat(of: world.nodes[id], context)
+            let old = book.seat(of: id)
+            guard next != nil || old != nil else { continue }
+            touched.formUnion([old, next].compactMap { $0 })
+            book.seat(id, in: next)
+        }
+        let before = book.branched
+        var changed = false
+        for project in touched { changed = book.rebuild(project, world) || changed }
+        for project in before.symmetricDifference(book.branched) { ids.formUnion(book.labels[project]?.members ?? []) }
+        return changed
+    }
+
+    // MARK: - Nodes
+
+    /// Makes the drawing of each node again. A session that comes or goes takes all it owns with it.
+    private func draw(_ ids: Set<NodeID>, _ context: inout DrawingContext) -> PassResult {
+        var result = PassResult()
+        var seen = ids
+        var queue = Array(ids)
+        while let id = queue.popLast() {
+            guard draw(id, &context, &result) else { continue }
+            for owned in index.family(of: id) where seen.insert(owned).inserted { queue.append(owned) }
+        }
+        return result
+    }
+
+    /// Draws one node. True when it came to the graph or left it.
+    private func draw(_ id: NodeID, _ context: inout DrawingContext, _ result: inout PassResult) -> Bool {
+        let old = drawings[id]
+        guard let node = world.nodes[id] else {
+            forget(id, &result)
+            return old.map { !$0.isGone } ?? false
+        }
+        if index.agents.contains(id) { context.activity[id] = activity.bars(id, now: context.now) }
+        let next = NodeDrawing.make(node, looks.look(of: node), in: context)
+        work.drawings += 1
+        guard next != old else { return false }
+        drawings[id] = next
+        result.changed.insert(id)
+        if Self.linkKey(old) != Self.linkKey(next) { result.relinked.insert(id) }
+        if index.agents.contains(id), Self.fieldKey(old) != Self.fieldKey(next) { result.fields = true }
+        show(id, next, appearing: old == nil)
+        return (old?.isGone ?? true) != next.isGone
+    }
+
+    /// A node that left the World: its sprite fades, and the scene keeps nothing of it.
+    private func forget(_ id: NodeID, _ result: inout PassResult) {
+        guard drawings.removeValue(forKey: id) != nil else { return }
+        positions[id] = nil
+        result.changed.insert(id)
+        result.relinked.insert(id)
+        result.fields = result.fields || fields.ids.contains(id)
+        if let sprite = sprites[id] { leave(id, sprite) }
+    }
+
+    private func show(_ id: NodeID, _ drawing: NodeDrawing, appearing: Bool) {
+        guard !drawing.isGone else {
+            if let sprite = sprites[id] { leave(id, sprite) }
+            return
+        }
+        let sprite = sprites[id] ?? add(id, appearing: appearing)
+        sprite.show(drawing, store: store)
+        sprite.zPosition = hovered == id || focused == id ? Self.attendedDepth : 0
+        animating[id] = drawing.animates && !sprite.isTiny ? sprite : nil
+    }
+
+    /// A node with the pointer or the focus draws over its neighbours, so its whole text reads.
+    static let attendedDepth: CGFloat = 20
+
+    /// What the lines and links of a node read from its drawing.
+    private static func linkKey(_ drawing: NodeDrawing?) -> [AnyHashable?] {
+        guard let drawing, !drawing.isGone else { return [] }
+        return [drawing.tones, drawing.radius, drawing.shape, drawing.dot == .working]
+    }
+
+    /// What the color field of a session reads from its drawing.
+    private static func fieldKey(_ drawing: NodeDrawing?) -> [AnyHashable?] {
+        guard let drawing, !drawing.isGone else { return [] }
+        return [drawing.tones?.skyField, drawing.radius, drawing.shape]
+    }
+
+    // MARK: - Time
+
+    /// Draws again what reads the clock: the sessions, with their time in state and their bars.
+    /// True when a caption turned over.
+    func refresh() -> Bool {
+        debt.nodes.formUnion(index.agents)
+        return flush()
+    }
+}

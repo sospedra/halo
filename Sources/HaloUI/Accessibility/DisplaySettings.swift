@@ -24,10 +24,12 @@ public struct SystemDisplay: Sendable, Equatable {
 
 /// The keys of the Appearance pane that the graph draws with, and their values.
 public enum AppearanceSettings {
-    /// "curved" or "straight".
+    /// "straight" or "curved".
     public static let names = "appearance.names"
-    /// "always", "hover" or "never".
-    public static let secondLine = "appearance.secondLine"
+    /// Tasks, lines and cost under a name: "hover" or "always".
+    public static let details = "appearance.details"
+    /// "still" or "lively".
+    public static let motion = "appearance.motion"
     /// Show state with symbols, on or off.
     public static let symbols = "appearance.symbols"
     /// 1.0, 1.15 or 1.3.
@@ -57,7 +59,8 @@ extension GraphOptions {
     public func applying(_ settings: [String: SettingValue]) -> GraphOptions {
         var next = self
         if case .text(let value)? = settings[AppearanceSettings.names] { next.curvedNames = value != "straight" }
-        if case .text(let value)? = settings[AppearanceSettings.secondLine] { next.secondLine = AppearanceSettings.lines[value] ?? secondLine }
+        if case .text(let value)? = settings[AppearanceSettings.details] { next.secondLine = AppearanceSettings.lines[value] ?? secondLine }
+        if case .text(let value)? = settings[AppearanceSettings.motion] { next.motion = LayoutMotion(rawValue: value) ?? motion }
         if case .bool(let on)? = settings[AppearanceSettings.symbols] { next.stateSymbols = on }
         if case .number(let size)? = settings[AppearanceSettings.textSize] { next.textSize = Self.textSize(size) }
         return next.reading(settings)

@@ -99,7 +99,7 @@ import XCTest
     }
 
     func test_R8_reduceMotionBrightensTheLineInstead() throws {
-        var options = GraphOptions()
+        var options = GraphOptions.board
         options.reduceMotion = true
         let scene = Scenes.scene(world, options: options)
         let headless = try XCTUnwrap(Headless(scene: scene))

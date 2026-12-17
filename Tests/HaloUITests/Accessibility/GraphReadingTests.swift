@@ -45,7 +45,7 @@ import XCTest
 
     /// With Differentiate Without Color on and the symbols setting off, a gray picture still tells all six states apart.
     func test_A1_grayscaleScreenshotTellsAllSixStatesApart() throws {
-        var options = GraphOptions()
+        var options = GraphOptions.board
         options.stateSymbols = false
         options.differentiateWithoutColor = true
         let states: [(String, World)] = [
@@ -164,7 +164,7 @@ import XCTest
         let expected: [(String, GraphOptions.SecondLine, Bool)] = [("always", .always, true), ("hover", .hover, false), ("never", .never, false)]
         for (value, setting, shows) in expected {
             var configured = world
-            configured.settings = [AppearanceSettings.secondLine: .text(value)]
+            configured.settings = [AppearanceSettings.details: .text(value)]
             let scene = Scenes.scene(configured)
             XCTAssertEqual(scene.options.secondLine, setting)
             XCTAssertEqual(scene.drawing(of: id)?.captions.contains { $0.text == line2 }, shows, value)

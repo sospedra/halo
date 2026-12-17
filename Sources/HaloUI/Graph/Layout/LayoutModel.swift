@@ -2,46 +2,185 @@ import ForceSimulation
 import Foundation
 import HaloKit
 
-/// One Grape simulation with Halo's forces, the orbit and the pins. It is not thread safe:
-/// one owner at a time drives it, the background task or a test.
+/// The layout of the graph in one of two motions. Lively: one Grape simulation with Halo's forces, the orbit and
+/// the pins. Still: a placer that gives each new node a free place once. It is not thread safe: one owner at a
+/// time drives it, the background task or a test.
 final class LayoutModel {
     private(set) var ids: [NodeID] = []
     private var index: [NodeID: Int] = [:]
+    private var nodes: [NodeID: LayoutNode] = [:]
+    private var links: [HaloKit.EdgeID: LayoutLink] = [:]
+    private var labels: [ProjectID: CGSize] = [:]
+    private var motion = LayoutMotion.lively
+    private var still = StillPlacer()
     private var simulation: Simulation2D<HaloForces>?
     private var buffers: KineticBuffers?
     private var resolver: OverlapResolver?
+    private var bonds: [OverlapResolver.Bond: Double] = [:]
     private var orbits: [(owned: Int, owner: Int, radius: Double)] = []
     private var lengths: [OverlapResolver.Bond: Double] = [:]
     private var pins: [NodeID: Vector] = [:]
     private var version = 0
     private var dragging = false
+    /// Ticks left for footprints to part after a change of text alone. The forces stay at rest meanwhile.
+    private var parting = 0
 
-    var awake: Bool { cooling || !orbits.isEmpty || dragging }
+    var awake: Bool { motion == .lively && (cooling || !orbits.isEmpty || dragging || parting > 0) }
+
+    /// The forces still move things, or footprints still part after a change of text.
+    var settling: Bool { cooling || (motion == .lively && parting > 0) }
 
     /// The forces still move things: alpha is above its minimum.
     var cooling: Bool {
-        guard let simulation else { return false }
+        guard motion == .lively, let simulation else { return false }
         return simulation.kinetics.alpha >= LayoutMetrics.alphaMin
     }
 
-    /// Rebuilds the simulation for a new topology. Known nodes keep their place. New ones start by their owner or project.
+    // MARK: - The graph
+
+    /// Takes a whole graph. Known nodes keep their place.
     func load(_ topology: LayoutTopology) {
-        let previous = positions()
-        let first = simulation == nil
-        let alpha = simulation?.kinetics.alpha ?? 1
-        ids = topology.nodes.map(\.id)
+        var change = LayoutChange()
+        let present = Set(topology.nodes.map(\.id))
+        change.nodes = topology.nodes
+        change.removed = nodes.keys.filter { !present.contains($0) }
+        change.removedLinks = Array(links.keys)
+        for link in topology.links { change.links[HaloKit.EdgeID(raw: "\(link.from.raw) \(link.to.raw)")] = link }
+        change.labels = topology.labels
+        change.motion = topology.motion
+        apply(change)
+        if !topology.orbits.isEmpty { orbit(topology.orbits) }
+    }
+
+    /// Takes what changed. In still motion only new nodes get a place. In lively motion a change of nodes or
+    /// links rebuilds the simulation and warms it, and a change of text alone parts the footprints with the forces at rest.
+    func apply(_ change: LayoutChange) {
+        let turned = change.motion.map { $0 != motion } ?? false
+        if turned { keepPlaces() }
+        let structural = take(change)
+        motion = change.motion ?? motion
+        switch motion {
+        case .still: place(change, afresh: turned)
+        case .lively: structural || turned || simulation == nil ? rebuild() : reshape()
+        }
+        version += 1
+    }
+
+    /// Stores the change. True when the forces must hear of it: nodes or links came, went or changed beyond their text.
+    private func take(_ change: LayoutChange) -> Bool {
+        var structural = false
+        for id in change.removed where nodes.removeValue(forKey: id) != nil {
+            pins[id] = nil
+            structural = true
+        }
+        for node in change.nodes {
+            structural = structural || !Self.sameForces(nodes[node.id], node)
+            nodes[node.id] = node
+        }
+        for id in change.removedLinks where change.links[id] == nil && links.removeValue(forKey: id) != nil { structural = true }
+        for (id, link) in change.links where links[id] != link {
+            links[id] = link
+            structural = true
+        }
+        labels = change.labels ?? labels
+        return structural
+    }
+
+    /// Two nodes the forces cannot tell apart: all but their footprints agree.
+    private static func sameForces(_ old: LayoutNode?, _ new: LayoutNode) -> Bool {
+        guard var old else { return false }
+        old.footprint = new.footprint
+        return old == new
+    }
+
+    // MARK: - Still
+
+    /// The placer hears the change, then gives a place to what has none. Nothing else moves.
+    private func place(_ change: LayoutChange, afresh: Bool) {
+        if afresh { startStill() }
+        for id in change.removed { still.remove(id) }
+        for node in change.nodes { still.put(node) }
+        for link in change.links.values where nodes[link.to]?.owner == link.from { still.hold(link.to, at: link.length) }
+        if change.labels != nil || afresh { still.label(labels) }
+        still.settle()
+        if afresh || !change.removed.isEmpty || change.nodes.contains(where: { index[$0.id] == nil }) { order(sorted: false) }
+    }
+
+    /// Still motion starts from where the forces left every node.
+    private func startStill() {
+        let known = positions()
+        simulation = nil
+        buffers = nil
+        resolver = nil
+        orbits = []
+        parting = 0
+        still = StillPlacer()
+        for node in nodes.values { still.put(node) }
+        for (id, point) in known where nodes[id] != nil { still.set(id, at: pins[id] ?? point) }
+        for link in links.values where nodes[link.to]?.owner == link.from { still.hold(link.to, at: link.length) }
+    }
+
+    /// Before the motion turns, the places of the motion that ends.
+    private func keepPlaces() {
+        kept = positions()
+    }
+
+    private var kept: [NodeID: Vector] = [:]
+
+    /// The order of the frame. The forces need a stable one: sessions first, then by ID. The placer needs none,
+    /// so a still graph keeps its order and adds new nodes at the end.
+    private func order(sorted: Bool) {
+        if sorted {
+            ids = nodes.values.sorted { Self.before($0, $1) }.map(\.id)
+        } else {
+            ids = ids.filter { nodes[$0] != nil } + nodes.keys.filter { index[$0] == nil }.sorted { $0.raw < $1.raw }
+        }
         index = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    static func before(_ a: LayoutNode, _ b: LayoutNode) -> Bool {
+        let ranks = (a.owner == nil ? 0 : 1, b.owner == nil ? 0 : 1)
+        return ranks.0 != ranks.1 ? ranks.0 < ranks.1 : a.id.raw < b.id.raw
+    }
+
+    // MARK: - Lively
+
+    /// The graph as the forces take it: nodes in their order, links by edge, projects by name.
+    private func topology() -> LayoutTopology {
+        var topology = LayoutTopology()
+        topology.nodes = ids.compactMap { nodes[$0] }
+        topology.links = links.sorted { $0.key.raw < $1.key.raw }.map(\.value)
+        topology.projects = Array(Set(topology.nodes.compactMap(\.project))).sorted { $0.raw < $1.raw }
+        topology.labels = labels.filter { topology.projects.contains($0.key) }
+        return topology
+    }
+
+    /// Rebuilds the simulation. Known nodes keep their place. New ones start by their owner or project.
+    private func rebuild() {
+        let previous = simulation == nil ? kept.merging(still.places) { _, new in new } : positions()
+        let first = simulation == nil && previous.isEmpty
+        let alpha = simulation?.kinetics.alpha ?? LayoutMetrics.reheat
+        order(sorted: true)
+        let topology = topology()
         let start = Seeds(topology: topology, known: previous).positions()
         build(topology, start: ids.map { start[$0] ?? .zero }, alpha: first ? 1 : max(alpha, LayoutMetrics.reheat))
-        orbit(topology.orbits.isEmpty ? orbiting : topology.orbits)
-        version += 1
+        still = StillPlacer()
+        kept = [:]
+        orbit(orbiting)
+    }
+
+    /// New footprints and labels for the same nodes and links. The forces stay as they are.
+    private func reshape() {
+        resolver = Self.resolver(topology(), index: index, bonds: bonds)
+        parting = LayoutTuning.partingTicks
     }
 
     private var orbiting: [NodeID: NodeID] = [:]
 
-    /// Sets which owned things orbit which owner. It needs no rebuild and no reheat.
+    /// Sets which owned things orbit which owner. It needs no rebuild and no reheat. Nothing orbits in still motion.
     func orbit(_ next: [NodeID: NodeID]) {
         orbiting = next
+        guard motion == .lively else { return }
         orbits = next.compactMap { owned, owner in
             guard let a = index[owned], let b = index[owner] else { return nil }
             return (a, b, lengths[OverlapResolver.Bond(a, b)] ?? LayoutMetrics.ownedLink)
@@ -50,10 +189,10 @@ final class LayoutModel {
     }
 
     private func build(_ topology: LayoutTopology, start: [Vector], alpha: Double) {
-        let links = LinkTable(topology.links, index: index)
-        lengths = Dictionary(links.lengths.map { (OverlapResolver.Bond($0.key.source, $0.key.target), $0.value) }, uniquingKeysWith: { first, _ in first })
+        let table = LinkTable(topology.links, index: index)
+        lengths = Dictionary(table.lengths.map { (OverlapResolver.Bond($0.key.source, $0.key.target), $0.value) }, uniquingKeysWith: { first, _ in first })
         let forces = HaloForces(
-            link: Kinetics2D.LinkForce(stiffness: links.stiffness, originalLength: links.length),
+            link: Kinetics2D.LinkForce(stiffness: table.stiffness, originalLength: table.length),
             charge: Kinetics2D.ManyBodyForce(strength: LayoutMetrics.ownedCharge),
             collide: Kinetics2D.CollideForce(radius: .varied(Self.table(topology.nodes.map(\.radius)))),
             cluster: ClusterForce(
@@ -63,13 +202,14 @@ final class LayoutModel {
         )
         let fixation = ids.map { pins[$0] }
         let made = Simulation(
-            nodeCount: ids.count, links: links.edges, forceField: forces, initialAlpha: alpha,
+            nodeCount: ids.count, links: table.edges, forceField: forces, initialAlpha: alpha,
             alphaMin: LayoutMetrics.alphaMin, alphaDecay: LayoutMetrics.alphaDecay,
             position: start, fixation: fixation
         )
         simulation = made
         buffers = KineticBuffers(made.kinetics)
-        resolver = Self.resolver(topology, index: index, bonds: links.bonds)
+        bonds = table.bonds
+        resolver = Self.resolver(topology, index: index, bonds: bonds)
     }
 
     private static func table(_ values: [Double]) -> (Int) -> Double {
@@ -103,19 +243,20 @@ final class LayoutModel {
         return OverlapResolver(shapes: shapes, clusters: clusters, bonds: bonds)
     }
 
-    /// One tick: the forces while alpha is above its minimum, then the orbit.
+    /// One tick of lively motion: the forces while alpha is above its minimum, then the orbit.
     /// Footprints part after every tick, until they are clear or for a few passes, and for many more
     /// when the forces come to rest.
     func step() {
-        guard let simulation, let buffers else { return }
+        guard motion == .lively, let simulation, let buffers else { return }
         let wasCooling = cooling
         simulation.tick()
         let angle = Motion.orbitSpeed / LayoutMetrics.ticksPerSecond
         for orbit in orbits where buffers.fixation[orbit.owned] == nil {
             buffers.position[orbit.owned] = Self.turn(buffers.position[orbit.owned], around: buffers.position[orbit.owner], by: angle, toward: orbit.radius)
         }
-        resolver?.resolve(buffers, passes: LayoutTuning.passes)
+        let clear = resolver?.resolve(buffers, passes: LayoutTuning.passes) ?? true
         if wasCooling, !cooling { resolver?.resolve(buffers, passes: LayoutTuning.finalPasses) }
+        parting = clear ? 0 : max(0, parting - 1)
         version += 1
     }
 
@@ -133,9 +274,13 @@ final class LayoutModel {
         Vector(vector.x * cos(angle) - vector.y * sin(angle), vector.x * sin(angle) + vector.y * cos(angle))
     }
 
-    /// Pins a node where it is dropped, and wakes the graph around it.
+    // MARK: - Pins
+
+    /// Pins a node where it is dropped. In lively motion the graph wakes around it. In still motion nothing else moves.
     func pin(_ id: NodeID, at point: Vector, dragging: Bool) {
         pins[id] = point
+        version += 1
+        guard motion == .lively else { return still.set(id, at: point) }
         self.dragging = dragging
         guard let at = index[id], let buffers else { return }
         buffers.fixation[at] = point
@@ -145,7 +290,8 @@ final class LayoutModel {
 
     func free(_ id: NodeID) {
         pins[id] = nil
-        guard let at = index[id], let buffers else { return }
+        version += 1
+        guard motion == .lively, let at = index[id], let buffers else { return }
         buffers.fixation[at] = nil
         reheat()
     }
@@ -153,13 +299,12 @@ final class LayoutModel {
     func isPinned(_ id: NodeID) -> Bool { pins[id] != nil }
 
     private func reheat() {
-        version += 1
         guard let simulation else { return }
         simulation.kinetics.alpha = max(simulation.kinetics.alpha, LayoutMetrics.reheat)
     }
 
     func positions() -> [NodeID: Vector] {
-        guard let buffers else { return [:] }
+        guard let buffers else { return still.places }
         return Dictionary(ids.enumerated().map { ($1, buffers.position[$0]) }, uniquingKeysWith: { first, _ in first })
     }
 
@@ -169,8 +314,11 @@ final class LayoutModel {
         frame.ids = ids
         frame.asleep = !awake
         frame.cooling = cooling
-        guard let buffers else { return frame }
-        frame.points = ids.indices.map { SIMD2<Float>(buffers.position[$0]) }
+        if let buffers {
+            frame.points = ids.indices.map { SIMD2<Float>(buffers.position[$0]) }
+        } else {
+            frame.points = ids.map { SIMD2<Float>(still.places[$0] ?? .zero) }
+        }
         return frame
     }
 }

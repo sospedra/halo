@@ -1,50 +1,36 @@
 import Foundation
 import HaloKit
 
-/// What the layout needs to know of the text: the caption scale it reserves, the sizes of the text, and the project labels.
+/// What the layout needs to know of the text: the caption scale it reserves, the sizes of the text, and the options.
 struct LayoutText {
     let scale: CGFloat
     let footprints: FootprintMaker
-    let labels: [ProjectID: CGSize]
+    let options: GraphOptions
 }
 
-/// Builds what the layout needs from the World and the node drawings.
+/// Builds what the layout needs from one node or one edge and the node drawings.
 enum Topology {
-    static func make(_ world: World, _ drawings: [NodeID: NodeDrawing], _ text: LayoutText) -> LayoutTopology {
-        var topology = LayoutTopology()
-        let ids = drawings.keys.sorted { order(world.nodes[$0], world.nodes[$1]) }
-        topology.nodes = ids.compactMap { id in world.nodes[id].flatMap { node(for: $0, drawings[id], text) } }
-        topology.links = world.edges.values.sorted { $0.id.raw < $1.id.raw }.compactMap { link(for: $0, drawings) }
-        topology.projects = Array(Set(topology.nodes.compactMap(\.project))).sorted { $0.raw < $1.raw }
-        topology.labels = text.labels.filter { topology.projects.contains($0.key) }
-        return topology
-    }
-
-    /// Sessions first, so owners get their place before what they own. Then by ID, so the order is stable.
-    static func order(_ a: Node?, _ b: Node?) -> Bool {
-        let rankA = a?.owner == nil ? 0 : 1
-        let rankB = b?.owner == nil ? 0 : 1
-        if rankA != rankB { return rankA < rankB }
-        return (a?.id.raw ?? "") < (b?.id.raw ?? "")
-    }
-
+    /// The node as the layout takes it, or nil while it is off the graph.
     static func node(for node: Node, _ drawing: NodeDrawing?, _ text: LayoutText) -> LayoutNode? {
         guard let drawing, !drawing.isGone else { return nil }
-        var layout = base(node, drawing)
+        let still = text.options.motion == .still
+        var layout = base(node, drawing, still: still)
         layout.owner = node.owner
         layout.cluster = node.project
         layout.resting = drawing.shape == .dormant
-        layout.footprint = text.footprints.footprint(drawing, captionScale: text.scale).rounded(to: LayoutTuning.widthStep)
+        layout.footprint = still
+            ? StillSlot.footprint(node, drawing, text.options)
+            : text.footprints.footprint(drawing, captionScale: text.scale).rounded(to: LayoutTuning.widthStep)
         return layout
     }
 
     /// Sessions collide at R + 28 and pull toward their project. Owned things barely collide: a wider radius would
     /// hold them past the R + 30 their link asks for, and the pair would drift. Their footprints keep them apart.
-    private static func base(_ node: Node, _ drawing: NodeDrawing) -> LayoutNode {
+    private static func base(_ node: Node, _ drawing: NodeDrawing, still: Bool) -> LayoutNode {
         guard isAgent(node), node.owner == nil else {
             return LayoutNode(id: node.id, radius: LayoutTuning.ownedCollide, charge: LayoutMetrics.ownedChargeShare)
         }
-        var layout = LayoutNode(id: node.id, radius: drawing.radius + LayoutMetrics.sessionClearance, charge: 1)
+        var layout = LayoutNode(id: node.id, radius: reach(drawing, still: still) + LayoutMetrics.sessionClearance, charge: 1)
         layout.project = node.project
         return layout
     }
@@ -53,8 +39,16 @@ enum Topology {
         node.kind == .session || node.kind == .teammate || node.kind == .subagent
     }
 
+    /// The radius the layout counts from. In still motion a session's radius rounds up to a step, so the things
+    /// it owns keep their place as it grows.
+    static func reach(_ drawing: NodeDrawing, still: Bool) -> Double {
+        let isSession = drawing.shape == .session || drawing.shape == .sleeping || drawing.shape == .dormant
+        guard still, isSession else { return drawing.radius }
+        return (drawing.radius / StillSlot.radiusStep).rounded(.up) * StillSlot.radiusStep
+    }
+
     /// Owned things hold near their owner: R + 44 for subagents, R + 30 for the rest. Sessions that talk link at 220, weakly.
-    static func link(for edge: Edge, _ drawings: [NodeID: NodeDrawing]) -> LayoutLink? {
+    static func link(for edge: Edge, _ drawings: [NodeID: NodeDrawing], still: Bool) -> LayoutLink? {
         guard let from = drawings[edge.from], let to = drawings[edge.to], !from.isGone, !to.isGone else { return nil }
         switch edge.kind {
         case .talks, .becomes:
@@ -63,18 +57,13 @@ enum Topology {
             return link
         case .owns, .uses:
             let extra = to.shape == .subagent ? LayoutMetrics.subagentLink : LayoutMetrics.ownedLink
-            return LayoutLink(from: edge.from, to: edge.to, length: from.radius + extra)
+            return LayoutLink(from: edge.from, to: edge.to, length: reach(from, still: still) + extra)
         }
     }
 
-    /// Things a working session owns orbit it. With Reduce Motion nothing orbits.
-    static func orbits(_ world: World, _ drawings: [NodeID: NodeDrawing], reduceMotion: Bool) -> [NodeID: NodeID] {
-        guard !reduceMotion else { return [:] }
-        var orbits: [NodeID: NodeID] = [:]
-        for edge in world.edges.values where edge.kind == .owns && drawings[edge.from]?.dot == .working {
-            guard let owned = drawings[edge.to], !owned.isGone else { continue }
-            orbits[edge.to] = edge.from
-        }
-        return orbits
+    /// A thing a working session owns orbits it.
+    static func orbits(_ edge: Edge, _ drawings: [NodeID: NodeDrawing]) -> Bool {
+        guard edge.kind == .owns, drawings[edge.from]?.dot == .working, let owned = drawings[edge.to] else { return false }
+        return !owned.isGone
     }
 }

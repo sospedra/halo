@@ -6,9 +6,15 @@ struct ActivityMeter {
     private var times: [NodeID: [Date]] = [:]
     static let window = SessionGeometry.barSeconds * Double(SessionGeometry.barCount)
 
+    /// Counts one event. A long list drops what is older than the seven bars, so a scene no window shows stays small.
     mutating func record(_ id: NodeID, at time: Date) {
         times[id, default: []].append(time)
+        guard let count = times[id]?.count, count > Self.kept else { return }
+        let cutoff = time.addingTimeInterval(-Self.window)
+        times[id]?.removeAll { $0 <= cutoff }
     }
+
+    static let kept = 128
 
     mutating func record(_ events: [Event]) {
         for event in events { record(event.subject, at: event.at) }

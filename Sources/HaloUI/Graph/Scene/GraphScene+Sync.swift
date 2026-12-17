@@ -2,27 +2,18 @@ import HaloKit
 import SpriteKit
 
 extension GraphScene {
-    /// Adds, updates and removes node sprites. New nodes scale in from 0.6 and fade in. Gone nodes fade out.
-    func syncNodes(_ next: [NodeID: NodeDrawing]) {
-        let previous = drawings
-        drawings = next
-        for (id, drawing) in next where !drawing.isGone {
-            let sprite = sprites[id] ?? add(id, appearing: previous[id] == nil)
-            sprite.show(drawing, store: store)
-        }
-        for (id, sprite) in sprites where next[id]?.isGone ?? true {
-            leave(id, sprite)
-        }
-        animating = next.compactMap { id, drawing in drawing.animates ? sprites[id] : nil }
-    }
+    // MARK: - Node sprites
 
-    private func add(_ id: NodeID, appearing: Bool) -> NodeSprite {
+    /// A new node's sprite. It scales in from 0.6 and fades in, and waits out of sight until the layout places it.
+    func add(_ id: NodeID, appearing: Bool) -> NodeSprite {
         let sprite = NodeSprite(id: id)
         sprite.position = startPosition(of: id)
+        sprite.isHidden = positions[id] == nil
         sprite.captionScale = captionScale
+        sprite.sharpen(to: sharpness(at: sprite.position), store: store)
         sprites[id] = sprite
         nodeLayer.addChild(sprite)
-        if appearing { appear(sprite) }
+        if appearing, isVisible { appear(sprite) }
         return sprite
     }
 
@@ -43,32 +34,42 @@ extension GraphScene {
         })
     }
 
-    private func leave(_ id: NodeID, _ sprite: NodeSprite) {
+    /// A node that left the graph fades out, then its sprite goes.
+    func leave(_ id: NodeID, _ sprite: NodeSprite) {
         sprites[id] = nil
+        animating[id] = nil
         let timing = options.reduceMotion ? Motion.nodeAppearsReduced : Motion.nodeAppears
         let start = sprite.presence
         let fade = Tween(timing) { [weak sprite] progress in sprite?.presence = start * CGFloat(1 - progress) }
+        guard isVisible else { return sprite.removeFromParent() }
         timeline.run(AnimationKey.leave(id), fade.then { [weak sprite] in sprite?.removeFromParent() })
     }
 
-    /// Adds, updates and removes lines, and starts a swell when a message leaves or a tool call runs.
-    func syncLines(_ context: DrawingContext, previous: World?) {
-        var seen = Set<EdgeID>()
-        for edge in world.edges.values {
-            guard let from = drawings[edge.from], let to = drawings[edge.to], !from.isGone, !to.isGone else { continue }
-            seen.insert(edge.id)
-            let look = looks.look(of: edge)
-            let sprite = lines[edge.id] ?? addLine(edge.id)
-            let sender = from.tones?.light ?? Tokens.Text.secondary
-            sprite.show(LineDrawing.make(edge, look, in: context), sender: sender, store: store)
-            react(edge, look: look, previous: previous)
-            lineLooks[edge.id] = look
+    // MARK: - Lines
+
+    /// Brings one line in line with its edge: adds it, draws it again or takes it away.
+    /// A swell starts when a message leaves or a tool call runs.
+    func syncLine(_ id: EdgeID, _ context: DrawingContext, before: Date?) {
+        work.lines += 1
+        guard let edge = world.edges[id], let from = drawings[edge.from], let to = drawings[edge.to], !from.isGone, !to.isGone else {
+            return removeLine(id)
         }
-        for (id, sprite) in lines where !seen.contains(id) {
-            sprite.removeFromParent()
-            lines[id] = nil
-            lineLooks[id] = nil
-        }
+        let look = looks.look(of: edge)
+        let isNew = lines[id] == nil
+        let sprite = lines[id] ?? addLine(id)
+        let drawing = LineDrawing.make(edge, look, in: context)
+        let sender = from.tones?.light ?? Tokens.Text.secondary
+        if isNew || drawing != sprite.drawing || sender != sprite.sender { sprite.show(drawing, sender: sender, store: store) }
+        if isNew { placeLine(id) }
+        react(edge, look: look, before: before)
+        lineLooks[id] = look
+    }
+
+    private func removeLine(_ id: EdgeID) {
+        lines[id]?.removeFromParent()
+        lines[id] = nil
+        lineLooks[id] = nil
+        if world.edges[id] == nil { index.drop(edge: id) }
     }
 
     private func addLine(_ id: EdgeID) -> LineSprite {
@@ -79,22 +80,23 @@ extension GraphScene {
     }
 
     /// A message entering travelling swells its line. Delivered lights the receiver once. A new tool call on an owns or uses line swells it too.
-    private func react(_ edge: Edge, look: LineLook, previous: World?) {
-        let before = lineLooks[edge.id]
-        if look == .travelling, before != .travelling {
+    private func react(_ edge: Edge, look: LineLook, before: Date?) {
+        let old = lineLooks[edge.id]
+        if look == .travelling, old != .travelling {
             swell(edge.id, gain: LineMetrics.swellGain)
         }
-        if look == .delivered, before == .travelling {
+        if look == .delivered, old == .travelling {
             arrive(edge.to)
         }
         let isTool = edge.kind == .owns || edge.kind == .uses
-        if isTool, let old = previous?.edges[edge.id], edge.last > old.last {
+        if isTool, let before, edge.last > before {
             swell(edge.id, gain: LineMetrics.toolSwellGain)
         }
     }
 
     /// The bulge runs from sender to receiver in 600 ms. With Reduce Motion the whole line brightens instead.
     func swell(_ id: EdgeID, gain: Double) {
+        guard isVisible else { return }
         let reduced = options.reduceMotion
         let bulge = Tween(Motion.swell) { [weak self] progress in
             guard let line = self?.lines[id] else { return }
@@ -109,101 +111,175 @@ extension GraphScene {
 
     /// The receiver's glow rises once for 300 ms.
     func arrive(_ id: NodeID) {
+        guard isVisible else { return }
         timeline.run(AnimationKey.arrive(id), Tween(Motion.deliveredGlow) { [weak self] progress in
             self?.sprites[id]?.arrival = sin(.pi * progress)
         })
     }
 
-    /// The project filter: every node, field and label of another project draws at 25%.
-    func syncDimming(_ context: DrawingContext) {
-        var dimmed = Set<NodeID>()
-        for node in world.nodes.values where context.dims(node) { dimmed.insert(node.id) }
-        for (id, sprite) in sprites { sprite.dimming = dimmed.contains(id) ? Metrics.filteredOpacity : 1 }
-        fields.dim(dimmed)
-        labels.dim(except: context.filter)
-    }
+    // MARK: - Fields, labels, dimming and detail
 
-    /// The color fields and the project labels.
-    func syncLayers(_ context: DrawingContext) {
-        let sessions: [(id: NodeID, radius: Double, tone: Tone)] = drawings.compactMap { id, drawing in
-            guard !drawing.isGone, drawing.shape == .session || drawing.shape == .sleeping || drawing.shape == .dormant,
-                  let tones = drawing.tones else { return nil }
+    /// The color fields: a soft disc under each session, the largest 24.
+    func syncFields() {
+        let sessions: [(id: NodeID, radius: Double, tone: Tone)] = index.agents.compactMap { id in
+            guard let drawing = drawings[id], !drawing.isGone, let tones = drawing.tones else { return nil }
             return (id, drawing.radius, tones.skyField)
         }
         fields.show(sessions, store: store)
         fields.isHidden = options.flatSky
-        labels.show(projectLabels().map { $0.drawn(options) }, store: store)
+        fields.place(positions)
+        fields.dim { [self] in dims($0) }
     }
 
-    /// Sends the layout what changed: the nodes, links and footprints, or only the orbits.
-    func syncLayout() {
-        let next = Topology.make(world, layoutDrawings(), layoutText())
-        if next != topology {
-            topology = next
-            layout.load(next)
-            awaitingLayout = true
+    /// The project labels, in the tones and at the size the options ask.
+    func syncLabels() {
+        labels.show(projectLabels().map { $0.drawn(options) }, store: store, sharpness: TextureStore.sharpness(for: rest.zoom))
+        labels.dim(except: projectFilter)
+        placeLabels()
+    }
+
+    /// The project filter: every node of another project draws at 25%, with its field and its label.
+    func dim(_ ids: Set<NodeID>, everything: Bool) {
+        for id in ids { sprites[id]?.dimming = dims(id) ? Metrics.filteredOpacity : 1 }
+        guard everything else { return }
+        fields.dim { [self] in dims($0) }
+        labels.dim(except: projectFilter)
+    }
+
+    private func dims(_ id: NodeID) -> Bool {
+        guard let projectFilter, let node = world.nodes[id] else { return false }
+        return node.project != projectFilter
+    }
+
+    /// Far out, lines inside a project hide and tiny nodes draw their shape alone, so a graph of thousands of
+    /// nodes stays in its frame budget. At zoom 0.4 and closer everything draws as the spec shows it.
+    func detail(_ ids: Set<NodeID>, lines edges: Set<EdgeID>) {
+        let zoom = rest.zoom
+        let far = zoom < Metrics.farZoom
+        for id in ids {
+            guard let sprite = sprites[id], let drawing = drawings[id] else { continue }
+            sprite.setTiny(far && CGFloat(drawing.radius) * zoom < Metrics.tinyRadius, store: store)
+            animating[id] = drawing.animates && !sprite.isTiny ? sprite : nil
         }
-        let nextOrbits = Topology.orbits(world, drawings, reduceMotion: options.reduceMotion)
-        if nextOrbits != orbits {
-            orbits = nextOrbits
-            layout.orbit(nextOrbits)
-            awaitingLayout = true
+        for id in edges {
+            guard let line = lines[id] else { continue }
+            let hidden = far && isInternal(id)
+            guard hidden != line.isHidden else { continue }
+            line.isHidden = hidden
+            if !hidden { placeLine(id) }
         }
     }
 
-    /// The drawings the layout keeps room for. A hover shows more text for a moment, and the graph does not move for it.
-    /// While the camera heads for a zoom that draws nodes differently, past a caption mark or at another name size,
-    /// the layout makes room for the text that zoom shows.
-    func layoutDrawings() -> [NodeID: NodeDrawing] {
-        let zoom = layoutZoom ?? rig.pose.zoom
-        let crossing = Self.drawsDifferently(zoom, rig.pose.zoom)
-        guard hovered != nil || crossing else { return drawings }
+    func applyDetail() { detail(Set(sprites.keys), lines: Set(lines.keys)) }
+
+    /// A line between two nodes of one project.
+    private func isInternal(_ id: EdgeID) -> Bool {
+        guard let edge = world.edges[id], let from = world.nodes[edge.from], let to = world.nodes[edge.to] else { return false }
+        return from.project == to.project
+    }
+
+    // MARK: - Layout
+
+    /// Tells the layout what differs for these nodes and lines: nothing when their footprints and links stand.
+    func syncLayout(nodes ids: Set<NodeID>, edges: Set<EdgeID>, labels: Bool) {
+        let text = layoutText()
+        var change = LayoutChange()
+        if layoutMotion != options.motion {
+            layoutMotion = options.motion
+            change.motion = options.motion
+        }
+        for id in ids {
+            let next = world.nodes[id].flatMap { Topology.node(for: $0, layoutDrawing(of: id), text) }
+            guard next != layoutNodes[id] else { continue }
+            layoutNodes[id] = next
+            if let next { change.nodes.append(next) } else { change.removed.append(id) }
+        }
+        for id in edges {
+            let next = world.edges[id].flatMap { Topology.link(for: $0, drawings, still: options.motion == .still) }
+            guard next != layoutLinks[id] else { continue }
+            layoutLinks[id] = next
+            if let next { change.links[id] = next } else { change.removedLinks.append(id) }
+        }
+        if labels || text.scale != layoutScale { change.labels = labelSizes(text) }
+        layoutScale = text.scale
+        syncOrbits(edges)
+        guard !change.isEmpty else { return }
+        layout.change(change)
+        awaitingLayout = true
+        work.layouts += 1
+    }
+
+    /// The size of each project label, or nil when none differs from what the layout holds.
+    private func labelSizes(_ text: LayoutText) -> [ProjectID: CGSize]? {
+        var sizes: [ProjectID: CGSize] = [:]
+        let scale = options.motion == .still ? StillSlot.nameScale : text.scale
+        for label in projectLabels() { sizes[label.project] = footprints.label(label.drawn(options).lines, scale: scale) }
+        guard sizes != layoutLabels else { return nil }
+        layoutLabels = sizes
+        return sizes
+    }
+
+    /// Things a working session owns orbit it, in lively motion and without Reduce Motion.
+    private func syncOrbits(_ edges: Set<EdgeID>) {
+        let turns = options.motion == .lively && !options.reduceMotion
+        var changed = false
+        for id in edges {
+            let owned = world.edges[id].flatMap { turns && Topology.orbits($0, drawings) ? $0 : nil }
+            guard owned?.to != orbitLines[id] else { continue }
+            if let old = orbitLines[id] { orbits[old] = nil }
+            orbitLines[id] = owned?.to
+            if let owned { orbits[owned.to] = owned.from }
+            changed = true
+        }
+        guard changed else { return }
+        layout.orbit(orbits)
+        awaitingLayout = true
+    }
+
+    /// The drawing the layout keeps room for. A hover shows more text for a moment, and the graph does not move
+    /// for it. While the camera heads for a zoom that draws nodes differently, past a caption mark or at another
+    /// name size, the lively layout makes room for the text that zoom shows. The still layout keeps one slot per
+    /// node at every zoom, so it reads the drawing as it is.
+    func layoutDrawing(of id: NodeID) -> NodeDrawing? {
+        guard options.motion == .lively, let node = world.nodes[id] else { return drawings[id] }
+        let zoom = layoutZoom ?? rest.zoom
+        let crossing = Self.drawsDifferently(zoom, rest.zoom)
+        guard hovered == id || crossing else { return drawings[id] }
         var context = context()
         context.hovered = nil
         context.zoom = zoom
-        guard crossing else { return calm(context) }
-        var next: [NodeID: NodeDrawing] = [:]
-        for node in world.nodes.values { next[node.id] = NodeDrawing.make(node, looks.look(of: node), in: context) }
-        return next
+        if index.agents.contains(id) { context.activity[id] = activity.bars(id, now: context.now) }
+        return NodeDrawing.make(node, looks.look(of: node), in: context)
     }
 
-    private func calm(_ context: DrawingContext) -> [NodeID: NodeDrawing] {
-        guard let hovered, let node = world.nodes[hovered] else { return drawings }
-        var calm = drawings
-        calm[hovered] = NodeDrawing.make(node, looks.look(of: node), in: context)
-        return calm
-    }
-
-    /// The caption scale the layout reserves, at the zoom the camera heads for, rounded up,
-    /// and the size of each project label at it.
+    /// The caption scale the layout reserves, at the zoom the camera heads for, rounded up.
     func layoutText() -> LayoutText {
         let step = LayoutTuning.scaleStep
-        let target = max(Metrics.captionMinimumScale, 1 / (layoutZoom ?? rig.pose.zoom))
-        let scale = ceil(target / step) * step
-        var labels: [ProjectID: CGSize] = [:]
-        for label in projectLabels() { labels[label.project] = footprints.label(label.lines, scale: scale) }
-        return LayoutText(scale: scale, footprints: footprints, labels: labels)
+        let target = max(Metrics.captionMinimumScale, 1 / (layoutZoom ?? rest.zoom))
+        let scale = options.motion == .still ? StillSlot.lineScale : ceil(target / step) * step
+        return LayoutText(scale: scale, footprints: footprints, options: options)
+    }
+
+    /// Sends the lively layout every footprint again, at the text scale of the zoom the camera heads for.
+    func reserveText() {
+        guard options.motion == .lively else { return }
+        syncLayout(nodes: Set(drawings.keys), edges: [], labels: true)
     }
 
     /// New textures for every sprite, after the texture scale changes.
     func rebuildSprites() {
-        let current = drawings
-        drawings = [:]
         for sprite in sprites.values { sprite.removeFromParent() }
         sprites = [:]
+        animating = [:]
         for sprite in lines.values { sprite.removeFromParent() }
         lines = [:]
-        syncNodes(current)
-        let context = context()
-        syncLines(context, previous: nil)
-        syncLayers(context)
-        syncDimming(context)
-        applyDetail()
-        open()
+        drawings = [:]
+        labels.show([], store: store)
+        redrawEverything()
     }
 
     /// Captions keep at least their size on screen when the camera zooms out.
-    var captionScale: CGFloat { max(Metrics.captionMinimumScale, 1 / rig.pose.zoom) }
+    var captionScale: CGFloat { max(Metrics.captionMinimumScale, 1 / rest.zoom) }
 }
 
 /// The keys of the scene's timed changes.
