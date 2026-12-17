@@ -34,7 +34,7 @@ struct RowHeights {
 
     /// A guess from the length of the text: its lines, each as wide as the table.
     static func estimate(_ item: TranscriptItem, width: CGFloat) -> CGFloat {
-        guard ChatRowKind(item) != .tool else { return InspectorMetrics.rowLine }
+        guard !ChatRowKind(item).isOneLine else { return InspectorMetrics.rowLine }
         let perLine = max(Int((width - 2 * InspectorMetrics.padding) / InspectorMetrics.rowCharacter), 1)
         let lines = item.text.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
             .reduce(0) { $0 + 1 + $1.count / perLine }

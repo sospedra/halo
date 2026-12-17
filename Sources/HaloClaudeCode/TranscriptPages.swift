@@ -165,9 +165,11 @@ enum TranscriptPages {
     /// The top-level keys a row needs. A tool result's second copy, outside the message, is never decoded.
     static let lineKeys: Set<String> = [
         "type", "uuid", "timestamp", "isSidechain", "agentId", "origin", "message", "thinkingDurationMs",
+        "isMeta", "isCompactSummary",
     ]
 
-    /// The rows of one line: user text, assistant text, thinking, tool calls, and messages from other sessions.
+    /// The rows of one line: user text, assistant text, thinking, tool calls, messages from other sessions,
+    /// and the lines Claude Code writes for itself.
     static func items(from line: Data, filter: LineFilter) -> [TranscriptItem] {
         let keys = KeyScanner.scan(line, keys: lineKeys)
         guard let type = keys.string("type"), TranscriptLine.messageTypes.contains(type),
@@ -179,12 +181,17 @@ enum TranscriptPages {
             let text = TranscriptLine.peerText(origin: origin, content: content)
             return [TranscriptItem(id: uuid, at: at, role: .peer, text: text)]
         }
-        let role: TranscriptItem.Role = type == "user" ? .user : .assistant
-        if let text = content?.string { return [TranscriptItem(id: uuid, at: at, role: role, text: text)] }
-        let thought = keys.value("thinkingDurationMs")?.number
-        return (content?.array ?? []).enumerated().compactMap { index, block in
-            item(block, Stamp(id: index == 0 ? uuid : "\(uuid).\(index)", at: at, role: role, thought: thought))
-        }
+        let stamp = Stamp(id: uuid, at: at, role: role(type, keys), thought: keys.value("thinkingDurationMs")?.number)
+        if let text = content?.string { return [words(text, stamp)].compactMap { $0 } }
+        return (content?.array ?? []).enumerated().compactMap { index, block in item(block, stamp.numbered(index)) }
+    }
+
+    /// Who wrote the words of a line. A user line that Claude Code wrote for itself is not the person's:
+    /// a meta line, or the summary of a compaction. It is a step, a tool row with no tool call.
+    private static func role(_ type: String, _ keys: ScannedKeys) -> TranscriptItem.Role {
+        guard type == "user" else { return .assistant }
+        let written = ["isMeta", "isCompactSummary"].contains { keys.value($0)?.bool == true }
+        return written ? .tool : .user
     }
 
     /// Where a row comes from: its id, its time, who wrote it, and how long the thinking of its line took.
@@ -193,6 +200,20 @@ enum TranscriptPages {
         let at: Date
         let role: TranscriptItem.Role
         let thought: Double?
+
+        /// The stamp of the block at `index` of the line. The first block keeps the id of the line.
+        func numbered(_ index: Int) -> Stamp {
+            Stamp(id: index == 0 ? id : "\(id).\(index)", at: at, role: role, thought: thought)
+        }
+    }
+
+    /// A row of words. A slash command or its output in the place of a person's message is a step, with its
+    /// tags taken off. A command row with no words makes no row.
+    private static func words(_ text: String, _ stamp: Stamp) -> TranscriptItem? {
+        guard stamp.role != .assistant, let command = LocalCommand.words(text) else {
+            return TranscriptItem(id: stamp.id, at: stamp.at, role: stamp.role, text: text)
+        }
+        return command.isEmpty ? nil : TranscriptItem(id: stamp.id, at: stamp.at, role: .tool, text: command)
     }
 
     private static func belongs(_ keys: ScannedKeys, _ filter: LineFilter) -> Bool {
@@ -206,9 +227,9 @@ enum TranscriptPages {
     private static func item(_ block: JSONValue, _ stamp: Stamp) -> TranscriptItem? {
         switch block.text("type") {
         case "text":
-            return TranscriptItem(id: stamp.id, at: stamp.at, role: stamp.role, text: block.text("text") ?? "")
+            return words(block.text("text") ?? "", stamp)
         case "thinking", "redacted_thinking":
-            return TranscriptItem(id: stamp.id, at: stamp.at, role: .tool, text: thinking(block, took: stamp.thought))
+            return TranscriptItem(id: stamp.id, at: stamp.at, role: .thinking, text: thinking(block, took: stamp.thought))
         case "tool_use":
             let tool = block.text("name") ?? "tool"
             let call = ToolTable.call(id: block.text("id") ?? stamp.id, tool: tool, input: block["input"] ?? .object([:]))
@@ -218,13 +239,34 @@ enum TranscriptPages {
         }
     }
 
-    /// The text of a thinking row: a step row with no tool call. Claude Code often stores the thinking
-    /// without its words, so the row then says how long it took.
+    /// The text of a thinking row. Claude Code often stores the thinking without its words, so the row then
+    /// says how long it took.
     static func thinking(_ block: JSONValue, took milliseconds: Double?) -> String {
         let words = (block.text("thinking") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard words.isEmpty else { return words }
         guard let milliseconds, milliseconds.isFinite, milliseconds >= 0 else { return "Thinking" }
         let seconds = milliseconds / 1_000
         return String(format: seconds < 10 ? "Thought for %.1f s" : "Thought for %.0f s", seconds)
+    }
+}
+
+/// The rows Claude Code writes in the place of a person's message when the person runs a slash command:
+/// the caveat before it, the command, and what it printed. Each wraps its words in a tag.
+enum LocalCommand {
+    static let command = "command-name"
+    static let arguments = "command-args"
+    static let tags = [command, "local-command-stdout", "local-command-stderr", "local-command-caveat"]
+
+    /// The words of a command row with its tags taken off, such as "/model opus". Nil for any other text.
+    static func words(_ text: String) -> String? {
+        let row = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let tag = tags.first(where: { row.hasPrefix("<\($0)>") }) else { return nil }
+        let inner = inside(tag, of: row)
+        guard tag == command else { return inner }
+        return [inner, inside(arguments, of: row)].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    private static func inside(_ tag: String, of row: String) -> String {
+        (Line.tagged(tag, in: row) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

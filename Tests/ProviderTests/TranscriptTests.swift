@@ -308,14 +308,61 @@ final class TranscriptTests: XCTestCase {
         XCTAssertEqual(rows.count, 22)
         XCTAssertEqual(rows.filter { $0.role == .user }.map(\.text), ["prompt 0"])
         XCTAssertEqual(rows.filter { $0.role == .assistant }.map(\.text), ["reply 0"])
-        let steps = rows.filter { $0.role == .tool }
-        XCTAssertEqual(steps.filter { $0.tool != nil }.count, 10)
-        XCTAssertEqual(steps.filter { $0.tool == nil }.map(\.text), Array(repeating: "Thinking", count: 10))
+        XCTAssertEqual(rows.filter { $0.role == .tool }.filter { $0.tool != nil }.count, 10)
+        XCTAssertEqual(rows.filter { $0.role == .thinking }.map(\.text), Array(repeating: "Thinking", count: 10))
+        XCTAssertEqual(rows.filter { $0.role == .tool && $0.tool == nil }.count, 0, "thinking has its own role")
 
         let timed = "31805965-0000-4000-8000-000000000002"
         try ProviderHarness.write(Fixture.transcript("peer-message.jsonl"), to: harness.transcript(timed, project: "-Users-dev-code-meridian"))
         let recorded = try await harness.provider.transcript(NodeID("claude-code/session/\(timed)"), Page(limit: 500))
-        XCTAssertTrue(recorded.contains { $0.role == .tool && $0.tool == nil && $0.text == "Thought for 0.5 s" })
+        XCTAssertTrue(recorded.contains { $0.role == .thinking && $0.tool == nil && $0.text == "Thought for 0.5 s" })
+    }
+
+    /// The rows Claude Code writes for itself in a session that ran /compact: the caveat of a local command,
+    /// the slash command, its output and the summary of the compaction. None is a message of the person.
+    func test_metaRowsAreSteps() async throws {
+        let lantern = "34ad9b6b-5874-4e57-9661-f3773dbdfe8e"
+        let harness = try ProviderHarness { paths in
+            let folder = paths.projectsFolders[0].appending(path: "-Users-dev-code-lantern")
+            try ProviderHarness.write(Fixture.transcript("subagents.jsonl"), to: folder.appending(path: "\(lantern).jsonl"))
+        }
+        let rows = try await harness.provider.transcript(NodeID("claude-code/session/\(lantern)"), Page(limit: 1_000))
+        let person = rows.filter { $0.role == .user }
+        XCTAssertEqual(person.count, 1, "the one prompt the person sent: \(person.map { $0.text.prefix(40) })")
+        XCTAssertTrue(person[0].text.hasPrefix("Do these steps exactly"))
+
+        let notes = rows.filter { $0.role == .tool && $0.tool == nil }.sorted { $0.at < $1.at }.map(\.text)
+        XCTAssertEqual(notes.count, 4, "\(notes)")
+        XCTAssertTrue(notes.contains("/compact"), "the slash command reads as the person typed it: \(notes)")
+        XCTAssertTrue(notes.contains { $0.hasPrefix("Compacted") }, "the output of the command, without its tags: \(notes)")
+        XCTAssertTrue(notes.contains { $0.hasPrefix("The command below was run directly in Claude Code") }, "\(notes)")
+        XCTAssertTrue(notes.contains { $0.hasPrefix("This session is being continued") }, "the summary of the compaction: \(notes)")
+        XCTAssertFalse(rows.contains { $0.text.contains("<command-name>") || $0.text.contains("<local-command") }, "no tag shows")
+    }
+
+    /// A slash command with arguments, a failed local command, and a meta row with text blocks.
+    func test_commandRowsReadAsThePersonTypedThem() async throws {
+        func line(_ id: Int, _ content: Any, meta: Bool = false) throws -> Data {
+            var row: [String: Any] = [
+                "type": "user", "uuid": "00000000-0000-4000-8000-00000000000\(id)", "isSidechain": false,
+                "timestamp": "2026-12-16T18:00:0\(id).000Z", "message": ["role": "user", "content": content],
+            ]
+            if meta { row["isMeta"] = true }
+            return try JSONSerialization.data(withJSONObject: row) + Data("\n".utf8)
+        }
+        let command = "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>"
+        let content = try line(1, "fix the ring")
+            + line(2, command)
+            + line(3, "<local-command-stderr>Unknown model</local-command-stderr>")
+            + line(4, [["type": "text", "text": "Caveat for the agent"]], meta: true)
+            + line(5, [["type": "text", "text": "and the tests"]])
+        let harness = try ProviderHarness { paths in
+            try ProviderHarness.write(content, to: paths.projectsFolders[0].appending(path: "-Users-dev-code-lantern/\(Self.session).jsonl"))
+        }
+        let rows = try await harness.provider.transcript(Self.node, Page(limit: 100))
+        XCTAssertEqual(rows.reversed().map(\.text), ["fix the ring", "/model opus", "Unknown model", "Caveat for the agent", "and the tests"])
+        XCTAssertEqual(rows.reversed().map(\.role), [.user, .tool, .tool, .tool, .user])
+        XCTAssertTrue(rows.allSatisfy { $0.tool == nil })
     }
 
     /// A FIFO stands in for a slow disk: the read waits in `open` until a writer comes. The test goes on

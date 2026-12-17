@@ -9,7 +9,7 @@ struct RowLook: Equatable {
 }
 
 /// One transcript row at the width of the table: a person's turn, the agent's Markdown, thinking, a folded
-/// tool call, or a message from another session. It takes the height its words need at that width, also in
+/// tool call, a note, or a message from another session. It takes the height its words need at that width, also in
 /// a slot that is shorter, and reports that height, so the table never gives it less.
 struct TranscriptRow: View {
     let item: TranscriptItem
@@ -36,10 +36,11 @@ struct TranscriptRow: View {
         case .peer: peer
         case .tool: step(symbol: ActivityLog.symbol(item.tool?.verb ?? .other)) { call }
         case .thinking: step(symbol: InspectorStyle.thinkingSymbol) { thought }
+        case .note: step(symbol: InspectorStyle.noteSymbol) { call }
         }
     }
 
-    /// A tool call on one line. A long path or command is cut in the middle, where it says the least.
+    /// A tool call or a note on one line. A long path or command is cut in the middle, where it says the least.
     private var call: some View {
         Text(item.text).haloFont(InspectorStyle.mono).lineLimit(1).truncationMode(.middle)
     }

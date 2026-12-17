@@ -1,21 +1,28 @@
 import Foundation
 import HaloKit
 
-/// What a transcript row is to the chat. A step is what the agent did between two messages: thinking, or a
-/// tool call. The provider sends thinking as a tool row with no tool call.
+/// What a transcript row is to the chat. A step is what happened between two messages: thinking, a tool
+/// call, or a note. A note is a line the agent's program wrote for itself, such as a slash command: the
+/// provider sends it as a tool row with no tool call.
 public enum ChatRowKind: Sendable, Hashable {
-    case person, reply, peer, tool, thinking
+    case person, reply, peer, tool, thinking, note
 
     public init(_ item: TranscriptItem) {
         switch item.role {
         case .user: self = .person
         case .assistant: self = .reply
         case .peer: self = .peer
-        case .tool: self = item.tool == nil ? .thinking : .tool
+        case .thinking: self = .thinking
+        case .tool: self = item.tool == nil ? .note : .tool
         }
     }
 
-    public var isStep: Bool { self == .tool || self == .thinking }
+    public var isStep: Bool { Self.steps.contains(self) }
+
+    /// A tool call and a note draw on one line.
+    var isOneLine: Bool { self == .tool || self == .note }
+
+    static let steps: Set<ChatRowKind> = [.tool, .thinking, .note]
 }
 
 /// Which rows the Chat and Transcript tabs draw.

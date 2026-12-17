@@ -128,10 +128,10 @@ final class ChatTests: XCTestCase {
         let build = ToolCall(id: ToolCallID("t\(index)-build"), tool: "Bash", verb: .run, summary: "swift build")
         return [
             row("t\(index)-prompt", .user, "prompt \(index)", minute: minute),
-            row("t\(index)-thinking", .tool, "Thought for 1.3 s", minute: minute + 1),
+            row("t\(index)-thinking", .thinking, "Thought for 1.3 s", minute: minute + 1),
             step("t\(index)-read", read, minute: minute + 2),
             row("t\(index)-words", .assistant, "The ring reads its width.", minute: minute + 3),
-            row("t\(index)-thinking-2", .tool, "Thinking", minute: minute + 4),
+            row("t\(index)-thinking-2", .thinking, "Thinking", minute: minute + 4),
             step("t\(index)-build", build, minute: minute + 5),
             row("t\(index)-reply", .assistant, "reply \(index)", minute: minute + 6),
         ]
@@ -144,7 +144,33 @@ final class ChatTests: XCTestCase {
     }
 
     static func messages(_ rows: [TranscriptItem]) -> [String] {
-        rows.filter { $0.role != .tool }.map(\.id)
+        rows.filter { $0.role != .tool && $0.role != .thinking }.map(\.id)
+    }
+
+    /// A slash command and a line Claude Code wrote for itself are steps: Chat hides them until Show steps is
+    /// on, and then draws each as one step line, never as a bubble of the person.
+    func test_metaRowsAreSteps() async throws {
+        let hub = try RecordingHub.busy()
+        let halo = try hub.fixed.id("halo-core")
+        let command = row("command", .tool, "/compact", minute: 7)
+        let caveat = row("caveat", .tool, "The command below was run directly in Claude Code.", minute: 8)
+        let rows = Self.turn(0) + [command, caveat] + Self.turn(1)
+        XCTAssertEqual([command, caveat].map(ChatRowKind.init), [.note, .note])
+        XCTAssertTrue(ChatRowKind(command).isStep)
+        XCTAssertEqual(ChatRowKind(Self.turn(0)[1]), .thinking, "thinking has its own role")
+        XCTAssertEqual(ChatRowKind(Self.turn(0)[2]), .tool)
+
+        hub.transcript(halo, rows: rows)
+        let controller = InspectorController(hub: hub, world: hub.fixed)
+        controller.open(halo)
+        await controller.settle()
+        let shown = controller.rows(of: halo).map(\.id)
+        XCTAssertFalse(shown.contains("command") || shown.contains("caveat"), "hidden with the steps: \(shown)")
+        XCTAssertEqual(shown, ["t0-prompt", "t0-words", "t0-reply", "t1-prompt", "t1-words", "t1-reply"])
+
+        controller.setShowsSteps(true)
+        await controller.settle()
+        XCTAssertEqual(controller.rows(of: halo).map(\.id), rows.map(\.id), "Show steps shows them in their place")
     }
 
     func test_chatShowsOnlyMessagesByDefault() async throws {
@@ -198,7 +224,7 @@ final class ChatTests: XCTestCase {
         await controller.settle()
         window.settle()
         XCTAssertEqual(controller.rows(of: halo).map(\.id), rows.map(\.id), "every row, in the order of the transcript")
-        XCTAssertEqual(controller.rows(of: halo).filter { $0.role == .tool && $0.tool == nil }.count, 6, "thinking rows")
+        XCTAssertEqual(controller.rows(of: halo).filter { $0.role == .thinking }.count, 6, "thinking rows")
         XCTAssertEqual(controller.rows(of: halo).filter { $0.tool != nil }.count, 6, "tool rows")
         XCTAssertEqual(window.table?.numberOfRows, rows.count)
 
