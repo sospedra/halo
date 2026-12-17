@@ -18,13 +18,16 @@ public final class SystemScheduler: Scheduler, @unchecked Sendable {
 
     public func now() -> Date { Date() }
 
+    /// The task starts inside the lock, so a timer due at once fires only after its token is recorded.
     public func start(_ id: TimerID, after delay: Duration) {
-        let token = UUID()
-        let task = Task { [weak self] in
-            try? await Task.sleep(for: delay)
-            self?.fire(id, token)
+        let replaced = lock.withLock {
+            let token = UUID()
+            let task = Task { [weak self] in
+                try? await Task.sleep(for: delay)
+                self?.fire(id, token)
+            }
+            return running.updateValue(Running(token: token, task: task), forKey: id)
         }
-        let replaced = lock.withLock { running.updateValue(Running(token: token, task: task), forKey: id) }
         replaced?.task.cancel()
     }
 
