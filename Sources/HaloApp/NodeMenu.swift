@@ -32,9 +32,11 @@ import HaloUI
     }
 
     /// Hide from Halo, End session… and Hide project. An item with a question asks before it sends.
+    /// An item that is off shows its reason under its title.
     static func item(for action: SessionAction, shell: Shell) -> NSMenuItem {
         let item = MenuAction.item(action.title) { shell.run(action) }
         item.isEnabled = action.isEnabled
+        if let reason = action.reason { item.subtitle = reason }
         return item
     }
 
@@ -45,17 +47,17 @@ import HaloUI
 }
 
 extension Shell {
-    /// Sends the intent of a menu item, after its question when it has one.
+    /// Sends the intent of a menu item, after its question when it has one. An item that is off asks nothing:
+    /// the window says why it is off. So does an end that the hub refuses.
     func run(_ action: SessionAction) {
-        guard action.confirm.map(QuitDialog.confirms) ?? true else { return }
-        send(action.intent)
+        guard !action.isEnabled || action.confirm.map(QuitDialog.confirms) ?? true else { return }
+        let world = model.world
+        Task { await ends.run(action, in: world) }
     }
 
-    /// The app menu's Stop all sessions. With no session to stop, it says so.
+    /// The app menu's Stop all sessions. With no session it can stop, the window says so.
     func stopAllSessions() {
-        let action = SessionMenu.stopAll(model.world)
-        guard action.isEnabled else { return QuitDialog.say("No session is running.") }
-        run(action)
+        run(SessionMenu.stopAll(model.world))
     }
 }
 

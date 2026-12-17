@@ -76,6 +76,7 @@ struct ShellChrome: View {
                     )
                 }
                 HiddenBanners(rows: HiddenBanner.rows(shell.model.world), above: shell.setupBanners) { shell.send($0) }
+                SessionNotices(ends: shell.ends, above: shell.setupBanners + HiddenBanner.rows(shell.model.world).count)
                 Toolbar(model: shell.model) { name in shell.perform(named: name) }
                 ShortcutOverlays(model: shell.model, actions: shell.overlayActions)
                 NewSessionOverlay(model: shell.model, controller: shell.newSession) { shell.perform(.close) }

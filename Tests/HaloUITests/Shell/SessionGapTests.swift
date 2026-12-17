@@ -72,4 +72,102 @@ import XCTest
         XCTAssertEqual([facts.waiting, facts.needsYou, facts.working, facts.idle], [1, 1, 1, 1], "Unhide brings each count back")
         XCTAssertEqual(Set(found("", core)), [a, b, c])
     }
+
+    // MARK: - An end that Halo refuses
+
+    func endAction(of id: NodeID, in world: World) throws -> SessionAction {
+        let node = try XCTUnwrap(world.nodes[id])
+        return try XCTUnwrap(SessionMenu.actions(for: node, in: world).first { $0.intent == .end(id) })
+    }
+
+    func ends(on hub: RecordingHub) -> SessionEnds { SessionEnds(hub: hub, surface: SurfaceID("window")) }
+
+    func test_refusedEndTellsThePersonWhy() async throws {
+        let core = started()
+        core.session(a, "web-perf", pid: 100)
+        core.session(b, "auth")
+        let world = core.model.world
+        let hub = RecordingHub(world)
+        let ends = ends(on: hub)
+
+        await ends.run(try endAction(of: a, in: world), in: world)
+        XCTAssertEqual(hub.intents, [.end(a)])
+        XCTAssertEqual(ends.notices, [], "an end that Halo takes says nothing")
+
+        ends.stillRuns([ProcessMark(pid: 100, seen: world.at, isAgent: true), ProcessMark(pid: 222, seen: world.at)], in: world)
+        XCTAssertEqual(ends.notices.map(\.text), ["Halo could not end web-perf. One of its processes still runs."])
+
+        hub.answer = .refused("Halo is not running")
+        await ends.run(try endAction(of: a, in: world), in: world)
+        XCTAssertEqual(ends.notices.last?.text, "Halo could not end web-perf. Halo is not running.")
+        await ends.run(SessionMenu.stopAll(world), in: world)
+        XCTAssertEqual(ends.notices.last?.text, "Halo could not stop the sessions. Halo is not running.")
+        XCTAssertEqual(ends.notices.count, 3, "one notice per refusal")
+
+        let size = CGSize(width: 900, height: 300)
+        let sky = try XCTUnwrap(DisplayTests.render(Tokens.Sky.base.color, size: size))
+        let screen = ScreenAudit("end-notices", backdrop: Backdrop(size: size, sky: sky), content: SessionNotices(ends: ends))
+        let lines = screen.elements.filter { $0.role == "AXStaticText" }.map(\.name)
+        XCTAssertEqual(lines, ends.notices.map(\.text), "the window shows each reason")
+        let dismiss = try XCTUnwrap(screen.elements.first { $0.role == "AXButton" && $0.name == "Dismiss" })
+        XCTAssertTrue(dismiss.press())
+        XCTAssertEqual(ends.notices.count, 2, "Dismiss takes the notice away")
+    }
+
+    func test_stopAllSaysWhichSessionsItLeft() async throws {
+        let core = started()
+        core.session(a, "web-perf", pid: 100)
+        core.session(b, "auth")
+        core.session(c, "docs")
+        let world = core.model.world
+        let hub = RecordingHub(world)
+        let ends = ends(on: hub)
+
+        await ends.run(SessionMenu.stopAll(world), in: world)
+        XCTAssertEqual(hub.intents, [.park], "the session with a known process still stops")
+        XCTAssertEqual(ends.notices.map(\.text), ["Halo left 2 sessions running. It does not know their processes."])
+
+        ends.stillRuns([ProcessMark(pid: 999, seen: world.at, isAgent: true)], in: world)
+        XCTAssertEqual(ends.notices.last?.text, "Halo could not end a session. One of its processes still runs.")
+    }
+
+    // MARK: - A session with no known process
+
+    func test_sessionWithNoProcessCannotBeEnded() async throws {
+        let core = started()
+        core.session(a, "web-perf", pid: 100)
+        core.session(b, "auth")
+        core.session(c, "docs", pid: 500)
+        core.feed(.vanished, about: c)
+        var world = core.model.world
+
+        let known = try endAction(of: a, in: world)
+        XCTAssertTrue(known.isEnabled)
+        XCTAssertNil(known.reason)
+        let unknown = try endAction(of: b, in: world)
+        XCTAssertFalse(unknown.isEnabled, "End session shows, and is off")
+        XCTAssertEqual(unknown.reason, "Halo does not know the process of this session")
+        let resting = try endAction(of: c, in: world)
+        XCTAssertFalse(resting.isEnabled)
+        XCTAssertEqual(resting.reason, "This session is not running")
+
+        let hub = RecordingHub(world)
+        let ends = ends(on: hub)
+        await ends.run(unknown, in: world)
+        XCTAssertEqual(hub.intents, [], "an item that is off sends nothing")
+        XCTAssertEqual(ends.notices.map(\.text), ["Halo does not know the process of this session."])
+
+        core.send(.end(b))
+        XCTAssertEqual(core.commands, [], "the core ends no session whose process it does not know")
+        XCTAssertTrue(core.model.world.liveSessions.contains(b), "so the session runs on")
+
+        core.send(.end(a))
+        XCTAssertEqual(core.commands.count, 1, "a session with a known process ends")
+        core.feed(.vanished, about: a)
+        world = core.model.world
+        let stop = SessionMenu.stopAll(world)
+        XCTAssertFalse(stop.isEnabled, "Stop all sessions has no session it can stop")
+        XCTAssertEqual(stop.reason, "Halo does not know the process of any running session")
+        XCTAssertEqual(SessionMenu.stopAll(World(at: .distantPast)).reason, "No session is running")
+    }
 }

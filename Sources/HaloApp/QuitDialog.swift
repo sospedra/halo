@@ -47,10 +47,4 @@ import HaloUI
         alert.addButton(withTitle: QuitChoice.cancel.title)
         return alert.runModal() == .alertFirstButtonReturn
     }
-
-    static func say(_ line: String) {
-        let alert = NSAlert()
-        alert.messageText = line
-        alert.runModal()
-    }
 }

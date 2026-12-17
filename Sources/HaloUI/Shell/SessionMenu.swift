@@ -13,7 +13,17 @@ public struct SessionAction: Identifiable, Sendable, Equatable {
     public let intent: Intent
     public var confirm: SessionConfirm?
     public var isEnabled = true
+    /// Why the item is off, as the menu shows it under the title.
+    public var reason: String?
     public var id: String { title }
+
+    /// The item, off, with the reason when there is one.
+    func off(for reason: String?) -> SessionAction {
+        var next = self
+        next.isEnabled = reason == nil
+        next.reason = reason
+        return next
+    }
 }
 
 /// Hide from Halo, Hide project, End session… and Stop all sessions (round 1, items 1, 4 and 6).
@@ -37,7 +47,18 @@ public enum SessionMenu {
             message: "Halo stops this session and the processes it started. The terminal tab stays open.",
             button: "End session"
         )
-        return SessionAction(title: "End session…", intent: .end(node.id), confirm: confirm, isEnabled: world.canEnd(node.id))
+        return SessionAction(title: "End session…", intent: .end(node.id), confirm: confirm).off(for: blocked(node.id, in: world))
+    }
+
+    public static let notRunning = "This session is not running"
+    public static let noProcess = "Halo does not know the process of this session"
+    public static let noSession = "No session is running"
+    public static let noKnownProcess = "Halo does not know the process of any running session"
+
+    /// Nil when Halo can end the session. Else the reason End session… shows.
+    public static func blocked(_ session: NodeID, in world: World) -> String? {
+        if world.canEnd(session) { return nil }
+        return world.liveSessions.contains(session) ? noProcess : notRunning
     }
 
     /// The app menu's Stop all sessions. It ends every session Halo can end, and parks them.
@@ -48,6 +69,7 @@ public enum SessionMenu {
             message: "Halo ends each running session and the processes it started. You can resume them at the next launch.",
             button: "Stop all sessions"
         )
-        return SessionAction(title: "Stop all sessions", intent: .park, confirm: confirm, isEnabled: count > 0)
+        let nothing = world.liveSessions.isEmpty ? noSession : noKnownProcess
+        return SessionAction(title: "Stop all sessions", intent: .park, confirm: confirm).off(for: count > 0 ? nil : nothing)
     }
 }

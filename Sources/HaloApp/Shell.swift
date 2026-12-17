@@ -33,6 +33,7 @@ import Observation
     let costDay: CostDay
     let newSession: NewSessionController
     let resumeOffer = ResumeOffer()
+    let ends: SessionEnds
     /// Opens the window from outside a view, such as a notification or the menu bar. The views set it.
     var openWindow: () -> Void = {}
     /// Opens the Settings window. The views set it.
@@ -57,9 +58,11 @@ import Observation
         board = AskBoard(looks: looks)
         menuBoard = AskBoard(looks: looks)
         quickLook = QuickLook(hub: core.hub, panel: quickLookPanel)
+        let ends = SessionEnds(hub: core.hub, surface: Self.window)
+        self.ends = ends
         camera = CameraDirector(scene: scene) { [model] in
             GraphChrome.banners(link: model.facts.link, removed: SetupRows.removed(model).count)
-                + HiddenBanner.rows(model.world).count
+                + HiddenBanner.rows(model.world).count + ends.notices.count
         }
         services = AppServices(options: options, config: core.place.config)
         settings.commandLink = HelperCommand.offer(options)
@@ -108,6 +111,7 @@ import Observation
             Task { await AskFeed(board: menuBoard, hub: hub, surface: Self.menuBar).run() },
             Task { await self.answerNotices() },
             Task { await self.hearStarts() },
+            Task { await self.hearEnds() },
             Task { await self.runScript() },
         ]
         followInspector()
@@ -265,6 +269,11 @@ import Observation
     /// The new session sheet hears each provider's answer to a start.
     private func hearStarts() async {
         for await answer in core.startAnswers { newSession.answer(answer) }
+    }
+
+    /// An end command whose processes did not all stop shows as a notice in the window.
+    private func hearEnds() async {
+        for await marks in core.endFailures { ends.stillRuns(marks, in: model.world) }
     }
 
     /// A ⌘ drag out of the menu bar, or the Settings switch, writes `general.menuBarIcon`.
