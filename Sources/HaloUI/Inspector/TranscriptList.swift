@@ -203,7 +203,7 @@ final class TranscriptScroll: NSScrollView {
         case .replaced:
             let ids = Set(positions.keys)
             heights.keep(ids)
-            cells = cells.filter { ids.contains($0.key) }
+            keepCells { id, _ in ids.contains(id) }
             table.reloadData()
         }
     }
@@ -243,11 +243,20 @@ final class TranscriptScroll: NSScrollView {
         return screen.insetBy(dx: 0, dy: -screen.height / 2)
     }
 
+    /// Past its limit the table keeps the views of the rows in reach and of the rows on screen.
     private func dropFarCells() {
         guard cells.count > InspectorMetrics.transcriptCells else { return }
         let range = table.rows(in: reach)
         let near = Set(rows[range.location..<(range.location + range.length)].map(\.id))
-        cells = cells.filter { near.contains($0.key) || $0.value.superview != nil }
+        keepCells { id, cell in near.contains(id) || cell.superview !== stage }
+    }
+
+    /// Drops the row views that fail the test. One that still waits on the stage leaves it.
+    private func keepCells(_ keeps: (String, Cell) -> Bool) {
+        for (id, cell) in cells where !keeps(id, cell) {
+            if cell.superview === stage { cell.removeFromSuperview() }
+            cells[id] = nil
+        }
     }
 
     // MARK: - Rows
