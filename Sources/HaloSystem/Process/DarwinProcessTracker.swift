@@ -11,17 +11,24 @@ import HaloKit
 ///    and it shares the process group of a tracked process (decision 9.18). Parents are read before their children.
 /// 4. kqueue reports exit with its status, fork and exec for each tracked PID. A fork rescans at once.
 /// 5. Every 1 s, libproc lists the listening TCP and UDP ports of each tracked PID. A new PID is checked at once.
+/// 6. The stream shows a tracked process once it has lived 2 s, or at once when it listens on a port. Its tracked
+///    ancestors show first. A process that exits before that is never shown: hooks, status line runs and build
+///    tools start several a second, and none of them reaches the core.
 ///
 /// `.new` repeats after an exec, with the new command. The PID stays the key.
+/// A process whose parent exited before the stream showed it comes with that parent, followed by the parent's exit.
 public final class DarwinProcessTracker: ProcessTracker {
     /// True for a process that a provider owns. The runtime wires it to each provider's `owner(of:)`.
     /// The sighting it receives has no working folder yet: the tracker reads the folder only for tracked processes.
     public typealias Claim = @Sendable (ProcessSighting) -> Bool
 
+    /// How long a process lives before the stream shows it.
+    public static let showsAfter: Duration = .seconds(2)
+
     private let engine: TrackerEngine
 
-    public init(claims: @escaping Claim) {
-        engine = TrackerEngine(claims: claims)
+    public init(showsAfter delay: Duration = DarwinProcessTracker.showsAfter, claims: @escaping Claim) {
+        engine = TrackerEngine(claims: claims, delay: delay)
     }
 
     deinit { engine.stop() }
@@ -43,6 +50,11 @@ private final class TrackerEngine: @unchecked Sendable {
         var sighting: ProcessSighting
         var ports: [UInt16] = []
         var since: Int
+        var started: Date
+        /// The stream knows this process.
+        var shown = false
+        /// The parent that exited before the stream knew either of them, with its status.
+        var lost: (parent: Int32, status: Int32)?
     }
 
     private static let listEvery = DispatchTimeInterval.milliseconds(500)
@@ -52,6 +64,7 @@ private final class TrackerEngine: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "halo.process-tracker")
     private let claims: DarwinProcessTracker.Claim
+    private let delay: TimeInterval
     private let broadcast = Broadcast<ProcessSighting>()
     private let watch = ProcessWatch()
     private var buffer: [UInt8] = []
@@ -64,8 +77,9 @@ private final class TrackerEngine: @unchecked Sendable {
     private var sources: [any DispatchSourceProtocol] = []
     private var stopped = false
 
-    init(claims: @escaping DarwinProcessTracker.Claim) {
+    init(claims: @escaping DarwinProcessTracker.Claim, delay: Duration) {
         self.claims = claims
+        self.delay = Double(delay.components.seconds) + Double(delay.components.attoseconds) / 1e18
     }
 
     func subscribe() -> AsyncStream<ProcessSighting> {
@@ -98,9 +112,10 @@ private final class TrackerEngine: @unchecked Sendable {
         timer.resume()
     }
 
-    /// Parents first, so a late stream finds each parent before its children.
+    /// Parents first, so a late stream finds each parent before its children. Only what the stream has shown.
     private func replay() -> [ProcessSighting] {
-        let entries = Lineage.parentsFirst(tracked.values.map(\.sighting)).compactMap { tracked[$0.pid] }
+        let shown = tracked.values.filter(\.shown).map(\.sighting)
+        let entries = Lineage.parentsFirst(shown).compactMap { tracked[$0.pid] }
         return entries.flatMap { entry -> [ProcessSighting] in
             var ports = entry.sighting
             ports.change = .ports(entry.ports)
@@ -113,6 +128,48 @@ private final class TrackerEngine: @unchecked Sendable {
         drainWatch()
         rescan()
         checkPorts()
+        showDue()
+    }
+
+    // MARK: - What the stream shows
+
+    /// Shows every tracked process that has lived long enough, parents first.
+    private func showDue() {
+        let now = Date()
+        let due = tracked.values.filter { !$0.shown && now.timeIntervalSince($0.started) >= delay }.map(\.sighting)
+        for sighting in Lineage.parentsFirst(due) { show(sighting.pid) }
+    }
+
+    /// Shows a process, after its tracked ancestors.
+    private func show(_ pid: Int32) {
+        guard let entry = tracked[pid], !entry.shown else { return }
+        if entry.lost == nil, let parent = entry.sighting.parent, parent != pid { show(parent) }
+        tracked[pid]?.shown = true
+        for sighting in introduction(of: entry) { broadcast.yield(sighting) }
+        guard entry.lost != nil else { return }
+        tracked[pid]?.lost = nil
+        tracked[pid]?.sighting.parent = 1
+    }
+
+    /// What the stream gets about a process it did not know: the process, then its ports.
+    private func introduction(of entry: Tracked) -> [ProcessSighting] {
+        let first = entry.lost.map { orphan(entry.sighting, $0) } ?? [entry.sighting]
+        guard !entry.ports.isEmpty else { return first }
+        var ports = entry.sighting
+        ports.change = .ports(entry.ports)
+        return first + [ports]
+    }
+
+    /// An orphan comes under the parent the tracker first saw, so its owner reads as it did then. That parent's
+    /// exit follows, and the stream moves the orphan to launchd. When another tracked process has taken the
+    /// parent's PID, the orphan comes under launchd directly.
+    private func orphan(_ sighting: ProcessSighting, _ lost: (parent: Int32, status: Int32)) -> [ProcessSighting] {
+        guard tracked[lost.parent] == nil else {
+            var adopted = sighting
+            adopted.parent = 1
+            return [adopted]
+        }
+        return [sighting, ProcessSighting(pid: lost.parent, command: "", change: .exited(status: lost.status))]
     }
 
     // MARK: - The PID list
@@ -135,6 +192,7 @@ private final class TrackerEngine: @unchecked Sendable {
         }
         let rest = adoptChildren(unclaimed)
         adoptGroupMates(rest)
+        showDue()
         if !unread.isEmpty { scheduleFollowUp() }
     }
 
@@ -189,12 +247,13 @@ private final class TrackerEngine: @unchecked Sendable {
     }
 
     /// Reads the process again after kqueue watches it, so an exec between the first read and the watch is not lost.
+    /// The stream shows it later (rule 6).
     private func track(_ sighting: ProcessSighting) {
         guard tracked[sighting.pid] == nil, watch.add(sighting.pid) else { return }
         let current = trackedSighting(of: sighting.pid) ?? sighting
-        tracked[sighting.pid] = Tracked(sighting: current, since: tick)
+        let started = ProcessTable.started(sighting.pid) ?? Date()
+        tracked[sighting.pid] = Tracked(sighting: current, since: tick, started: started)
         if let group = ProcessTable.group(of: sighting.pid) { groups.insert(group) }
-        broadcast.yield(current)
     }
 
     /// A tracked process gets its working folder too.
@@ -218,27 +277,49 @@ private final class TrackerEngine: @unchecked Sendable {
         if rescanNow { rescan() }
     }
 
+    /// A process the stream never showed leaves no trace.
     private func exited(_ pid: Int32, status: Int32) {
         guard var entry = tracked.removeValue(forKey: pid) else { return }
         known.remove(pid)
+        orphanChildren(of: pid, status: status)
+        guard entry.shown else { return }
         entry.sighting.change = .exited(status: status)
         broadcast.yield(entry.sighting)
     }
 
+    /// launchd adopts the children. A child the stream knows moves there with the exit of its parent.
+    /// A child it does not know yet remembers the parent it lost, for when it shows.
+    private func orphanChildren(of parent: Int32, status: Int32) {
+        for (pid, child) in tracked where child.sighting.parent == parent {
+            if child.shown {
+                tracked[pid]?.sighting.parent = 1
+            } else {
+                tracked[pid]?.lost = (parent, status)
+            }
+        }
+    }
+
+    /// An exec keeps the parent the tracker first saw, so the owner of the process reads the same.
     private func execed(_ pid: Int32) {
-        guard tracked[pid] != nil, let sighting = trackedSighting(of: pid) else { return }
+        guard let entry = tracked[pid], var sighting = trackedSighting(of: pid) else { return }
+        if entry.lost != nil { sighting.parent = entry.sighting.parent }
         tracked[pid]?.sighting = sighting
-        broadcast.yield(sighting)
+        if entry.shown { broadcast.yield(sighting) }
     }
 
     // MARK: - Ports
 
+    /// A process that starts to listen shows at once, with its ports.
     private func checkPorts() {
         let everyone = tick % Self.portTicks == 0
         for (pid, entry) in tracked where everyone || tick - entry.since < Self.freshTicks {
             let ports = ProcessTable.listeningPorts(of: pid)
             guard ports != entry.ports else { continue }
             tracked[pid]?.ports = ports
+            guard entry.shown else {
+                if !ports.isEmpty { show(pid) }
+                continue
+            }
             var sighting = entry.sighting
             sighting.change = .ports(ports)
             broadcast.yield(sighting)

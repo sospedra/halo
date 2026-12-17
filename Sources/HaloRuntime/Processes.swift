@@ -173,12 +173,13 @@ struct ProcessBook {
 
     /// A node exits with its status. A folded process takes its ports off its node.
     /// launchd adopts the children of the process, so its folded children become nodes of their own.
+    /// The tracker also reports the exit of a parent it never showed, for a child that outlived it:
+    /// the book holds no entry for that parent, and the child moves to launchd all the same.
     private mutating func exited(_ pid: Int32, status: Int32, in world: World) -> [ProcessNote] {
-        guard let entry = entries[pid] else { return [] }
         let holder = target(of: pid)
         let children = entries.filter { $0.value.sighting.parent == pid }.keys.sorted()
         for child in children { entries[child]?.sighting.parent = 1 }
-        entries[pid] = nil
+        guard let entry = entries.removeValue(forKey: pid) else { return settle(in: world) }
         var notes = children.filter { entries[$0]?.role == .folded }.flatMap { makeNode($0, in: world) }
         if case .node(let id) = entry.role {
             published[id] = nil

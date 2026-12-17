@@ -53,6 +53,14 @@ enum ProcessTable {
         return (Int32(bitPattern: info.pbsi_ppid), cString(info.pbsi_comm), info.pbsi_uid)
     }
 
+    /// When the process started, by the kernel's clock. Nil when the process is gone.
+    static func started(_ pid: Int32) -> Date? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1e6)
+    }
+
     static func folder(of pid: Int32) -> String? {
         var info = proc_vnodepathinfo()
         let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)

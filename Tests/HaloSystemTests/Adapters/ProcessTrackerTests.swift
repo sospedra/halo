@@ -85,7 +85,7 @@ final class ProcessTrackerTests: XCTestCase {
     func test_R7_childOfTrackedProcessIsTrackedWithItsExitCode() async throws {
         let token = UUID().uuidString
         let me = getpid()
-        let tracker = DarwinProcessTracker { $0.parent == me && $0.arguments.contains(token) }
+        let tracker = DarwinProcessTracker(showsAfter: .zero) { $0.parent == me && $0.arguments.contains(token) }
         defer { tracker.stop() }
         let seen = Collected(tracker.sightings())
         try await settle()
@@ -104,6 +104,34 @@ final class ProcessTrackerTests: XCTestCase {
         XCTAssertEqual(child?.folder, folder.path)
         let parentExit = await seen.first(within: .seconds(2)) { $0.pid == pid && $0.change == .exited(status: 0) }
         XCTAssertNotNil(parentExit)
+    }
+
+    /// Rule 6: the stream shows a process once it has lived 2 s. One that exits before that is never shown,
+    /// and neither is its exit. The parent that outlives it shows, with its own exit.
+    func test_R7_processShowsAfterTwoSecondsAndAShortOneNever() async throws {
+        let token = UUID().uuidString
+        let me = getpid()
+        let tracker = DarwinProcessTracker { $0.parent == me && $0.arguments.contains(token) }
+        defer { tracker.stop() }
+        let seen = Collected(tracker.sightings())
+        try await settle()
+
+        let parent = Process()
+        parent.executableURL = URL(filePath: "/bin/sh")
+        parent.arguments = ["-c", "/bin/sleep 0.3; /bin/sleep 0.3; /bin/sleep 3.4; exit 0", token]
+        let started = ContinuousClock.now
+        try parent.run()
+        let pid = parent.processIdentifier
+        defer { parent.terminate() }
+
+        let shown = await seen.first(within: .seconds(4)) { $0.pid == pid && $0.change == .new }
+        let waited = ContinuousClock.now - started
+        XCTAssertNotNil(shown, "a process that lived 2 s was not shown")
+        XCTAssertGreaterThanOrEqual(waited, .milliseconds(1_900), "the process showed before it had lived 2 s")
+        let ended = await seen.first(within: .seconds(4)) { $0.pid == pid && $0.change == .exited(status: 0) }
+        XCTAssertNotNil(ended)
+        let children = await seen.values.filter { $0.parent == pid }
+        XCTAssertEqual(children.map(\.change), [.new, .exited(status: 0)], "only the child that lived 3.4 s shows")
     }
 
     func test_R7_unclaimedProcessesStayOutOfTheStream() async throws {

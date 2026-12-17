@@ -56,7 +56,7 @@ final class ProcessGroupTests: XCTestCase {
     func test_R7_lateStreamGetsParentsBeforeChildren() async throws {
         let token = UUID().uuidString
         let me = getpid()
-        let tracker = DarwinProcessTracker { $0.parent == me && $0.arguments.contains(token) }
+        let tracker = DarwinProcessTracker(showsAfter: .zero) { $0.parent == me && $0.arguments.contains(token) }
         defer { tracker.stop() }
         let first = Collected(tracker.sightings())
         try await settle()

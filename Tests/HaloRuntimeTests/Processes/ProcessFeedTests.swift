@@ -49,8 +49,8 @@ final class ProcessFeedTests: ProcessFeedTestCase {
         let kept = await Processes.world(of: runtime) { _ in asked.contains(200) }
         XCTAssertEqual(Processes.look(Processes.node(200), in: kept), .listening)
         relaunch(alive: { $0 != 200 })
-        let swept = await Processes.world(of: runtime) { Processes.look(Processes.node(200), in: $0) == .gone }
-        XCTAssertEqual(Processes.look(Processes.node(200), in: swept), .gone)
+        let swept = await Processes.world(of: runtime) { $0.nodes[Processes.node(200)] == nil }
+        XCTAssertNil(swept.nodes[Processes.node(200)])
     }
 
     /// A new feed with no sightings, as after a relaunch of the app, with the liveness check the test gives.
@@ -60,13 +60,13 @@ final class ProcessFeedTests: ProcessFeedTestCase {
         feed = Task { await feeding.run() }
     }
 
-    /// A daemonized job outlives its shell. It becomes a node of its own and keeps its port.
+    /// A daemonized job outlives its shell. It becomes a node of its own and keeps its port. The shell ended well, so it leaves.
     func test_R7_foldedJobBecomesItsOwnNodeWhenItsShellExits() async throws {
         try await startBashJob()
         tracker.send(Processes.change(200, .exited(status: 0)))
         let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(300)]?.facts.ports == [3000] }
 
-        XCTAssertEqual(Processes.look(Processes.node(200), in: world), .exitedOK)
+        XCTAssertNil(world.nodes[Processes.node(200)])
         let job = try XCTUnwrap(world.nodes[Processes.node(300)])
         XCTAssertEqual(job.name, "npm run dev")
         XCTAssertEqual(job.owner, session)
@@ -137,14 +137,36 @@ final class ProcessFeedTests: ProcessFeedTestCase {
         XCTAssertEqual(world.nodes[Processes.node(200)]?.facts.ports, [])
     }
 
-    /// A PID comes back for another process while the node of the first one still shows its exit.
+    /// A PID comes back for another process while the node of the first one still shows its failure.
     func test_R7_reusedPIDTakesANewNode() async throws {
         try await startBashJob()
-        tracker.send(Processes.change(200, .exited(status: 0)), Processes.new(200, parent: 100, ["/bin/zsh", "-c", "eval 'git status'"]))
+        tracker.send(Processes.change(200, .exited(status: 1)), Processes.new(200, parent: 100, ["/bin/zsh", "-c", "eval 'git status'"]))
         let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(200, suffix: "-2")] != nil }
 
         XCTAssertEqual(world.nodes[Processes.node(200, suffix: "-2")]?.name, "git status")
-        XCTAssertEqual(Processes.look(Processes.node(200), in: world), .exitedOK)
+        XCTAssertEqual(Processes.look(Processes.node(200), in: world), .exitedFailed)
+    }
+
+    /// The tracker shows a process only once it has lived 2 s. A shell that daemonized a server and exited before
+    /// that is never shown: the server comes under the shell's PID, then the shell's exit follows.
+    /// The server is a node of its session, and the shell leaves no node and no event.
+    func test_R7_orphanOfAParentTheTrackerNeverShowedBecomesANode() async throws {
+        try await start(owner: SessionOwner(pids: [100: session, 300: session]), tracker: tracker)
+        await feed(Processes.agent(session, pid: 100))
+        tracker.send(
+            Processes.new(100, parent: 50, ["claude"]),
+            Processes.new(300, parent: 200, ["node", "/Users/dev/code/lantern/server.js"]),
+            Processes.change(200, .exited(status: 0)),
+            Processes.change(300, .ports([8080]))
+        )
+        let world = await Processes.world(of: runtime) { $0.nodes[Processes.node(300)]?.facts.ports == [8080] }
+
+        XCTAssertEqual(world.nodes[Processes.node(300)]?.owner, session)
+        XCTAssertEqual(Processes.look(Processes.node(300), in: world), .listening)
+        XCTAssertNil(world.nodes[Processes.node(200)])
+        await runtime.flush()
+        let stored = try await runtime.parts.journal.events(after: nil, limit: .max)
+        XCTAssertEqual(stored.filter { $0.subject == Processes.node(200) }, [])
     }
 
     /// After a relaunch the tracker reports every process again. A running node stays the same node.
