@@ -15,7 +15,8 @@ public struct ParkedRow: Identifiable, Sendable, Equatable {
 @MainActor @Observable public final class ResumeOffer {
     public private(set) var rows: [ParkedRow] = []
     public private(set) var ticked: Set<NodeID> = []
-    @ObservationIgnored private var decided = false
+    /// True once this launch decided whether to ask. Later Worlds change nothing.
+    @ObservationIgnored public private(set) var decided = false
     @ObservationIgnored public var send: @MainActor (Intent) -> Void
 
     public init(send: @escaping @MainActor (Intent) -> Void = { _ in }) {

@@ -28,17 +28,16 @@ final class FakeProcesses: @unchecked Sendable {
     var running: Set<Int32> { lock.withLock { Set(table.keys) } }
 
     var probe: ProcessProbe {
-        ProcessProbe(
-            parents: { self.lock.withLock { self.table.mapValues(\.parent) } },
-            started: { pid in self.lock.withLock { self.table[pid]?.started } },
-            signal: { pid, signal in
-                self.lock.withLock {
-                    self.log.append((pid, signal))
-                    if self.table[pid]?.ignores.contains(signal) == false { self.table[pid] = nil }
-                }
-            },
-            pause: { _ in }
-        )
+        var probe = ProcessProbe()
+        probe.parents = { self.lock.withLock { self.table.mapValues(\.parent) } }
+        probe.started = { pid in self.lock.withLock { self.table[pid]?.started } }
+        probe.signal = { pid, signal in
+            self.lock.withLock {
+                self.log.append((pid, signal))
+                if self.table[pid]?.ignores.contains(signal) == false { self.table[pid] = nil }
+            }
+        }
+        return probe
     }
 }
 

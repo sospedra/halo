@@ -7,6 +7,7 @@ import HaloUI
     static func show(for id: NodeID, event: NSEvent, shell: Shell) {
         guard let node = shell.model.world.nodes[id], let view = shell.scene.view else { return }
         let menu = NSMenu()
+        menu.autoenablesItems = false
         for item in items(for: node, shell: shell) { menu.addItem(item) }
         NSMenu.popUpContextMenu(menu, with: event, for: view)
     }
@@ -26,12 +27,35 @@ import HaloUI
         let projectMuted = muted.contains(.project(node.project))
         items.append(MenuAction.item(nodeMuted ? "Unmute" : "Mute") { send(.mute(.node(node.id), !nodeMuted)) })
         items.append(MenuAction.item(projectMuted ? "Unmute project" : "Mute project") { send(.mute(.project(node.project), !projectMuted)) })
-        return items
+        items.append(.separator())
+        return items + SessionMenu.actions(for: node, in: shell.model.world).map { item(for: $0, shell: shell) }
+    }
+
+    /// Hide from Halo, End session… and Hide project. An item with a question asks before it sends.
+    static func item(for action: SessionAction, shell: Shell) -> NSMenuItem {
+        let item = MenuAction.item(action.title) { shell.run(action) }
+        item.isEnabled = action.isEnabled
+        return item
     }
 
     static func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+extension Shell {
+    /// Sends the intent of a menu item, after its question when it has one.
+    func run(_ action: SessionAction) {
+        guard action.confirm.map(QuitDialog.confirms) ?? true else { return }
+        send(action.intent)
+    }
+
+    /// The app menu's Stop all sessions. With no session to stop, it says so.
+    func stopAllSessions() {
+        let action = SessionMenu.stopAll(model.world)
+        guard action.isEnabled else { return QuitDialog.say("No session is running.") }
+        run(action)
     }
 }
 

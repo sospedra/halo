@@ -24,17 +24,16 @@ final class FakeProcessTable: @unchecked Sendable {
     var running: Set<Int32> { lock.withLock { Set(parents.keys) } }
 
     var ender: ProcessEnder {
-        ProcessEnder(probe: ProcessProbe(
-            parents: { self.lock.withLock { self.parents } },
-            started: { pid in self.lock.withLock { self.parents[pid] == nil ? nil : self.started } },
-            signal: { pid, signal in
-                self.lock.withLock {
-                    self.log.append((pid, signal))
-                    self.parents[pid] = nil
-                }
-            },
-            pause: { _ in }
-        ))
+        var probe = ProcessProbe()
+        probe.parents = { self.lock.withLock { self.parents } }
+        probe.started = { pid in self.lock.withLock { self.parents[pid] == nil ? nil : self.started } }
+        probe.signal = { pid, signal in
+            self.lock.withLock {
+                self.log.append((pid, signal))
+                self.parents[pid] = nil
+            }
+        }
+        return ProcessEnder(probe: probe)
     }
 }
 

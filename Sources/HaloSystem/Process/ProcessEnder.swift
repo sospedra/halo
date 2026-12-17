@@ -2,36 +2,31 @@ import Darwin
 import Foundation
 import HaloKit
 
-/// What the ender reads from the process table and does to it. Tests pass a fake, so they signal no real process.
+/// What the ender reads from the process table and does to it. A new probe sees no process and sends no signal,
+/// so a test sets only what it needs and never signals a real process. `system` is the real one.
 public struct ProcessProbe: Sendable {
     /// Every process this user can read: its PID and the PID of its parent.
-    public var parents: @Sendable () -> [Int32: Int32]
+    public var parents: @Sendable () -> [Int32: Int32] = { [:] }
     /// When the process started. Nil when no running process has the PID.
-    public var started: @Sendable (Int32) -> Date?
+    public var started: @Sendable (Int32) -> Date? = { _ in nil }
     /// Sends one signal to one process.
-    public var signal: @Sendable (_ pid: Int32, _ signal: Int32) -> Void
-    public var pause: @Sendable (Duration) async -> Void
+    public var signal: @Sendable (_ pid: Int32, _ signal: Int32) -> Void = { _, _ in }
+    public var pause: @Sendable (Duration) async -> Void = { _ in }
 
-    public init(
-        parents: @escaping @Sendable () -> [Int32: Int32], started: @escaping @Sendable (Int32) -> Date?,
-        signal: @escaping @Sendable (Int32, Int32) -> Void, pause: @escaping @Sendable (Duration) async -> Void
-    ) {
-        self.parents = parents
-        self.started = started
-        self.signal = signal
-        self.pause = pause
-    }
+    public init() {}
 
     /// libproc and kill(2).
-    public static let system = ProcessProbe(
-        parents: {
+    public static var system: ProcessProbe {
+        var probe = ProcessProbe()
+        probe.parents = {
             let births = ProcessTable.allPIDs().compactMap { pid in ProcessTable.birth(of: pid).map { (pid, $0.parent) } }
             return Dictionary(births, uniquingKeysWith: { first, _ in first })
-        },
-        started: { ProcessTable.birth(of: $0)?.started },
-        signal: { pid, signal in _ = kill(pid, signal) },
-        pause: { try? await Task.sleep(for: $0) }
-    )
+        }
+        probe.started = { ProcessTable.birth(of: $0)?.started }
+        probe.signal = { pid, signal in _ = kill(pid, signal) }
+        probe.pause = { try? await Task.sleep(for: $0) }
+        return probe
+    }
 }
 
 /// Stops the processes of an end command (round 1, item 4): the session's own process and the ones it started,

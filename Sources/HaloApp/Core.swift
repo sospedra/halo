@@ -45,6 +45,7 @@ extension SQLiteStore: Journal {}
         parts.providers = registry
         parts.terminals = options.replay == nil ? Terminals.bridges(probe: TerminalProbe(apps: WorkspaceApps())) : []
         if let router { parts.notifier = router }
+        if options.replay == nil { Self.wireProcesses(&parts) }
         runtime = Runtime(parts)
         hub = LocalHub(runtime)
         setup = SetupWork(runtime: runtime)
@@ -57,6 +58,13 @@ extension SQLiteStore: Journal {}
         self.registry = registry
         hookPort = claude?.port
         tracker = options.replay == nil ? DarwinProcessTracker { registry.owner(of: $0) != nil } : nil
+    }
+
+    /// Only a live run stops processes and checks them at launch. The PIDs of a replay belong to other programs.
+    private static func wireProcesses(_ parts: inout Runtime.Parts) {
+        let ender = ProcessEnder()
+        parts.endProcesses = { await ender.end($0) }
+        parts.isRunning = { ender.isRunning($0) }
     }
 
     /// A replay runs on FixtureProvider alone. Every other run reads Claude Code, hookless until a setup step is approved.

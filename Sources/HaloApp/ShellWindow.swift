@@ -75,10 +75,12 @@ struct ShellChrome: View {
                         choose: { row, on in shell.send(.set(Setting(key: row.setting, value: .bool(on)))) }
                     )
                 }
+                HiddenBanners(rows: HiddenBanner.rows(shell.model.world), above: shell.setupBanners) { shell.send($0) }
                 Toolbar(model: shell.model) { name in shell.perform(named: name) }
                 ShortcutOverlays(model: shell.model, actions: shell.overlayActions)
                 NewSessionOverlay(model: shell.model, controller: shell.newSession) { shell.perform(.close) }
                 ScanCapsule(guide: shell.onboarding)
+                ResumeOverlay(offer: shell.resumeOffer)
             }
             OnboardingLayer(guide: shell.onboarding)
         }
@@ -129,6 +131,11 @@ struct WindowReader: NSViewRepresentable {
 }
 
 extension Shell {
+    /// The banners of the empty states. The banners of hidden sessions start under them.
+    var setupBanners: Int {
+        GraphChrome.banners(link: model.facts.link, removed: SetupRows.removed(model.world).count)
+    }
+
     var cardActions: AskActions {
         AskActions(board: board) { [weak self] node in self?.handle(.click(node)) }
     }

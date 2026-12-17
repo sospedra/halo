@@ -11,7 +11,11 @@ struct HaloCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appSettings) { MenuSections(delegate: delegate, sections: AppMenus.app) }
         CommandGroup(replacing: .appVisibility) { VisibilityItems() }
-        CommandGroup(replacing: .newItem) { MenuSections(delegate: delegate, sections: AppMenus.file) }
+        CommandGroup(replacing: .newItem) {
+            MenuSections(delegate: delegate, sections: AppMenus.file)
+            Divider()
+            Button("Stop all sessions") { delegate.shell?.stopAllSessions() }
+        }
         CommandGroup(before: .toolbar) {
             MenuSections(delegate: delegate, sections: AppMenus.view)
             Divider()

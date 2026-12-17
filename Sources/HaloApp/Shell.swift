@@ -32,6 +32,7 @@ import Observation
     let screens: ScreenSwitch
     let costDay: CostDay
     let newSession: NewSessionController
+    let resumeOffer = ResumeOffer()
     /// Opens the window from outside a view, such as a notification or the menu bar. The views set it.
     var openWindow: () -> Void = {}
     /// Opens the Settings window. The views set it.
@@ -57,6 +58,7 @@ import Observation
         quickLook = QuickLook(hub: core.hub, panel: quickLookPanel)
         camera = CameraDirector(scene: scene) { [model] in
             GraphChrome.banners(link: model.facts.link, removed: SetupRows.removed(model.world).count)
+                + HiddenBanner.rows(model.world).count
         }
         services = AppServices(options: options, config: core.place.config)
         settings.commandLink = HelperCommand.offer(options)
@@ -72,6 +74,7 @@ import Observation
         scene.onReference = { [weak self] node in self?.inspector.reference(node) }
         scene.onMenu = { [weak self] node, event in self.map { NodeMenu.show(for: node, event: event, shell: $0) } }
         scene.accessibility.decide = { [weak board] id, decision in board?.decide(id, decision) }
+        resumeOffer.send = { [weak self] intent in self?.send(intent) }
         wireKeys()
     }
 
@@ -91,6 +94,7 @@ import Observation
         openOnboarding()
         applySettingsAtLaunch()
         openHistoryIfAsked()
+        offerResume()
         services.start(model: model, hub: core.hub)
         let hub = core.hub
         let board = board
@@ -237,6 +241,13 @@ import Observation
         onboarding.observe(patch)
         camera.react(to: patch, ui: model.ui, inset: inspectorInset, newest: newestActive())
         costDay.follow(scene)
+        if patch.core != nil { offerResume() }
+    }
+
+    /// The launch sheet decides once, when the first scan ended.
+    private func offerResume() {
+        guard !resumeOffer.decided else { return }
+        resumeOffer.observe(model.world, isLive: model.facts.isLive)
     }
 
     /// A button pressed on a notification: Allow and Deny answer, a click shows the node.
@@ -285,10 +296,26 @@ import Observation
         if options.quitAfter != nil { Self.quit() }
     }
 
-    /// Asks AppKit to quit from the run loop. Inside a main-actor job, the drain that follows
-    /// `terminateLater` could never run, because the main queue does not reenter.
+    /// True for a quit nobody can answer, so the quit dialog stays closed.
+    static var quitsUnasked = false
+
+    /// A quit with nobody to ask: launchd's SIGTERM, a script, a start that failed.
+    /// AppKit quits from the run loop. Inside a main-actor job, the drain that follows `terminateLater`
+    /// could never run, because the main queue does not reenter.
     static func quit() {
+        quitsUnasked = true
+        quitFromPerson()
+    }
+
+    /// A quit the person asked for outside the app menu. It asks as ⌘Q does.
+    static func quitFromPerson() {
         NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+    }
+
+    /// Tells the core what the quit dialog answered, then stops.
+    func quit(with answer: QuitAnswer) async {
+        for intent in answer.intents { _ = await core.hub.send(intent, from: Self.window) }
+        await stop()
     }
 
     private func writeSnapshot(to file: URL) {

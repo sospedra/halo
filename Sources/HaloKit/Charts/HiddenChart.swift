@@ -47,12 +47,8 @@ enum Hide {
         return instance(target) == scope.instance
     }
 
-    /// Unhide removes the instance. Hide starts it, and a hide of an announced session keeps it hidden for good.
-    static func set(_ target: MuteTarget, _ on: Bool, _ event: Event, _ scope: inout Scope) -> [Effect] {
-        guard on else {
-            scope.world.hidden[target] = nil
-            return []
-        }
+    /// A hide starts the instance. A hide of an announced session keeps it hidden for good.
+    static func start(_ target: MuteTarget, _ event: Event, _ scope: inout Scope) -> [Effect] {
         if scope.world.hidden[target] == nil { scope.world.hidden[target] = "" }
         return Router.run(Hide.target(target), event, &scope)
     }
