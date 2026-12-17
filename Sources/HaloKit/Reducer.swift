@@ -96,62 +96,23 @@ struct Touched: Sendable {
     }
 }
 
-/// The records an event changes before a chart steps, or beside one: Charts/Derive.swift writes them directly,
-/// and the Connection and Artifact charts count the line from the calling agent. Each is named here from the
-/// event, the way Derive addresses it. Every chart instance saves itself as it steps (Router.run).
+/// Which events change only the records they name, and what those records are.
 enum Reach {
+    /// The records the event changes before a chart steps, or beside one, each saved as it is now.
     /// Nil for an event that may change anything, such as an intent, an answer or a lifecycle step.
     /// Those are rare, and their patch compares the whole World.
     static func of(_ event: Event, in world: World) -> Touched? {
+        guard isLocal(event) else { return nil }
         var touched = Touched()
-        switch event.kind {
-        case .intent, .commandEnded, .lifecycle, .providerChanged, .agentNotifies: return nil
-        case .timer(let id) where id.chart == Charts.core.id: return nil
-        case .appeared(let seed): appeared(seed, event, world, &touched)
-        case .toolStarted(let call): started(call, event, world, &touched)
-        case .toolEnded(let id, _): ended(id, event, world, &touched)
-        case .turnEnded: released(event, world, &touched)
-        case .blocked(.permission(let request)): touched.save(permission: request.id, from: world)
-        case .measured: touched.save(node: event.subject, from: world)
-        case .linked(let to, let kind, _): touched.save(edge: EdgeID(from: event.subject, to: to, kind: kind), from: world)
-        case .messageSent(let end): sent(end, event, world, &touched)
-        default: break
-        }
+        touched.name(event, in: world)
         return touched
     }
 
-    static func appeared(_ seed: NodeSeed, _ event: Event, _ world: World, _ touched: inout Touched) {
-        touched.save(node: event.subject, from: world)
-        guard let owner = seed.owner else { return }
-        touched.save(edge: EdgeID(from: owner, to: event.subject, kind: .owns), from: world)
-    }
-
-    /// The agent takes the call. Its tool server takes it too, with the line from the caller.
-    static func started(_ call: ToolCall, _ event: Event, _ world: World, _ touched: inout Touched) {
-        let agent = call.by.flatMap { world.nodes[$0] == nil ? nil : $0 } ?? event.subject
-        touched.save(node: agent, from: world)
-        guard let server = call.server, let project = world.nodes[agent]?.project else { return }
-        let node = connection(server, in: project, event)
-        touched.save(node: node, from: world)
-        touched.save(edge: EdgeID(from: call.by ?? event.subject, to: node, kind: .uses), from: world)
-    }
-
-    /// The agent that holds the call lets it go. So does its tool server. Each file of the call takes the event,
-    /// or becomes an artifact, with a line from the agent.
-    static func ended(_ id: ToolCallID, _ event: Event, _ world: World, _ touched: inout Touched) {
-        let agent = holder(of: id, from: event.subject, in: world) ?? event.subject
-        touched.save(node: agent, from: world)
-        guard let holder = world.nodes[agent], let call = holder.inFlight.first(where: { $0.id == id }) else { return }
-        if let server = call.server {
-            let node = connection(server, in: holder.project, event)
-            touched.save(node: node, from: world)
-            touched.save(edge: EdgeID(from: agent, to: node, kind: .uses), from: world)
-        }
-        for path in call.paths {
-            let artifact = NodeID("\(event.provider.raw)/artifact/\(path)")
-            touched.save(node: artifact, from: world)
-            touched.save(edge: EdgeID(from: agent, to: artifact, kind: .owns), from: world)
-            touched.save(edge: EdgeID(from: agent, to: artifact, kind: .uses), from: world)
+    static func isLocal(_ event: Event) -> Bool {
+        switch event.kind {
+        case .intent, .commandEnded, .lifecycle, .providerChanged, .agentNotifies: false
+        case .timer(let id): id.chart != Charts.core.id
+        default: true
         }
     }
 
@@ -166,24 +127,78 @@ enum Reach {
         return nil
     }
 
+    static func connection(_ server: String, in project: ProjectID, _ event: Event) -> NodeID {
+        NodeID("\(event.provider.raw)/connection/\(server)@\(project.raw)")
+    }
+}
+
+/// The records an event changes before a chart steps, or beside one: Charts/Derive.swift writes them directly,
+/// and the Connection and Artifact charts count the line from the calling agent. Each is named here from the
+/// event, the way Derive addresses it. Every chart instance saves itself as it steps (Router.run).
+extension Touched {
+    mutating func name(_ event: Event, in world: World) {
+        switch event.kind {
+        case .appeared(let seed): appeared(seed, event, world)
+        case .toolStarted(let call): started(call, event, world)
+        case .toolEnded(let id, _): ended(id, event, world)
+        case .turnEnded: released(event, world)
+        case .blocked(.permission(let request)): save(permission: request.id, from: world)
+        case .measured: save(node: event.subject, from: world)
+        case .linked(let to, let kind, _): save(edge: EdgeID(from: event.subject, to: to, kind: kind), from: world)
+        case .messageSent(let end): sent(end, event, world)
+        default: break
+        }
+    }
+
+    mutating func appeared(_ seed: NodeSeed, _ event: Event, _ world: World) {
+        save(node: event.subject, from: world)
+        guard let owner = seed.owner else { return }
+        save(edge: EdgeID(from: owner, to: event.subject, kind: .owns), from: world)
+    }
+
+    /// The agent takes the call. Its tool server takes it too, with the line from the caller.
+    mutating func started(_ call: ToolCall, _ event: Event, _ world: World) {
+        let agent = call.by.flatMap { world.nodes[$0] == nil ? nil : $0 } ?? event.subject
+        save(node: agent, from: world)
+        guard let server = call.server, let project = world.nodes[agent]?.project else { return }
+        let node = Reach.connection(server, in: project, event)
+        save(node: node, from: world)
+        save(edge: EdgeID(from: call.by ?? event.subject, to: node, kind: .uses), from: world)
+    }
+
+    /// The agent that holds the call lets it go. So does its tool server. Each file of the call takes the event,
+    /// or becomes an artifact, with a line from the agent.
+    mutating func ended(_ id: ToolCallID, _ event: Event, _ world: World) {
+        let agent = Reach.holder(of: id, from: event.subject, in: world) ?? event.subject
+        save(node: agent, from: world)
+        guard let holder = world.nodes[agent], let call = holder.inFlight.first(where: { $0.id == id }) else { return }
+        if let server = call.server {
+            let node = Reach.connection(server, in: holder.project, event)
+            save(node: node, from: world)
+            save(edge: EdgeID(from: agent, to: node, kind: .uses), from: world)
+        }
+        for path in call.paths {
+            let artifact = NodeID("\(event.provider.raw)/artifact/\(path)")
+            save(node: artifact, from: world)
+            save(edge: EdgeID(from: agent, to: artifact, kind: .owns), from: world)
+            save(edge: EdgeID(from: agent, to: artifact, kind: .uses), from: world)
+        }
+    }
+
     /// A turn that ends with calls still open takes them off each tool server that holds one.
-    static func released(_ event: Event, _ world: World, _ touched: inout Touched) {
+    mutating func released(_ event: Event, _ world: World) {
         let open = Set(world.nodes[event.subject]?.inFlight.map(\.id) ?? [])
         guard !open.isEmpty else { return }
         let nodes = world.nodes
         for index in nodes.indices where nodes.values[index].kind == .connection {
             guard nodes.values[index].inFlight.contains(where: { open.contains($0.id) }) else { continue }
-            touched.save(node: nodes.keys[index], from: world)
+            save(node: nodes.keys[index], from: world)
         }
     }
 
-    static func sent(_ end: MessageEnd, _ event: Event, _ world: World, _ touched: inout Touched) {
+    mutating func sent(_ end: MessageEnd, _ event: Event, _ world: World) {
         guard let peer = end.peer else { return }
-        touched.save(edge: EdgeID(from: event.subject, to: peer, kind: .talks), from: world)
-    }
-
-    static func connection(_ server: String, in project: ProjectID, _ event: Event) -> NodeID {
-        NodeID("\(event.provider.raw)/connection/\(server)@\(project.raw)")
+        save(edge: EdgeID(from: event.subject, to: peer, kind: .talks), from: world)
     }
 }
 
