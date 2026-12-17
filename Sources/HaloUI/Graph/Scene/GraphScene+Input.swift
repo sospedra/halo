@@ -17,6 +17,49 @@ extension GraphScene {
         move(to: CameraPose.fit(bounds, in: size), animated: animated)
     }
 
+    /// Fits the whole graph in the space the chrome leaves, and holds that fit: when the layout comes to rest,
+    /// or the graph slides under the chrome, the camera fits again. Any other camera move lets the fit go.
+    public func fit(clearOf chrome: GraphChrome, animated: Bool = true) {
+        heldFit = chrome
+        refit(animated: animated)
+    }
+
+    /// Fits again in the held space, when that moves the camera.
+    func refit(animated: Bool) {
+        guard let chrome = heldFit, let bounds = contentBounds() else { return }
+        let target = CameraPose.fit(bounds, into: chrome.free(in: size), of: size)
+        guard !Self.near(target, rig.pose) else { return }
+        ease(to: target, animated: animated)
+    }
+
+    static func near(_ a: CameraPose, _ b: CameraPose) -> Bool {
+        abs(a.zoom - b.zoom) < 0.001 && hypot(a.center.x - b.center.x, a.center.y - b.center.y) < 0.5
+    }
+
+    /// While a fit holds: once the layout comes to rest it fits again, and a graph that slid under the chrome
+    /// fits again at once, a quarter second apart at most, never while the camera eases.
+    func holdFit(_ frame: LayoutFrame) {
+        let settled = layoutCooling && !frame.cooling
+        layoutCooling = frame.cooling
+        guard let chrome = heldFit, !timeline.isRunning(AnimationKey.camera) else { return }
+        if settled { return refit(animated: true) }
+        guard frameCount - fitLooked >= Self.fitLookFrames else { return }
+        fitLooked = frameCount
+        if let bounds = contentBounds(), !chrome.free(in: size).insetBy(dx: -1, dy: -1).contains(viewRect(of: bounds)) {
+            refit(animated: true)
+        }
+    }
+
+    static let fitLookFrames = 15
+
+    /// A rectangle of the scene in view points from the top left.
+    func viewRect(of rect: CGRect) -> CGRect {
+        let pose = rig.pose
+        let minX = (rect.minX - pose.center.x) * pose.zoom + size.width / 2
+        let minY = size.height / 2 - (rect.maxY - pose.center.y) * pose.zoom
+        return CGRect(x: minX, y: minY, width: rect.width * pose.zoom, height: rect.height * pose.zoom)
+    }
+
     /// Zooms to a node and what it owns.
     public func zoom(to id: NodeID, animated: Bool = true) {
         let owned = world.edges.values.filter { $0.from == id && $0.kind == .owns }.map(\.to)
@@ -32,11 +75,17 @@ extension GraphScene {
     /// Keeps a node in the middle of the window as it moves. nil stops following.
     public func follow(_ id: NodeID?) {
         followed = id
+        if id != nil { heldFit = nil }
         open()
     }
 
     /// Eases the camera to a pose in 350 ms, or jumps with Reduce Motion.
     public func move(to target: CameraPose, animated: Bool = true) {
+        heldFit = nil
+        ease(to: target, animated: animated)
+    }
+
+    func ease(to target: CameraPose, animated: Bool) {
         let before = rig.pose.zoom
         layoutZoom = target.zoom
         syncLayout()
@@ -114,6 +163,7 @@ extension GraphScene {
         switch gesture {
         case .pan(let last):
             let now = event.locationInWindow
+            heldFit = nil
             rig.set(rig.pose.panned(by: CGVector(dx: now.x - last.x, dy: now.y - last.y)))
             gesture = .pan(last: now)
             open()
@@ -163,6 +213,7 @@ extension GraphScene {
     /// A trackpad scroll pans. A mouse wheel zooms around the pointer.
     override public func scrollWheel(with event: NSEvent) {
         if event.hasPreciseScrollingDeltas {
+            heldFit = nil
             rig.set(rig.pose.panned(by: CGVector(dx: event.scrollingDeltaX, dy: -event.scrollingDeltaY)))
             open()
         } else {
@@ -177,6 +228,7 @@ extension GraphScene {
     /// Zooms around a point of the scene, between 0.25 and 4.
     public func zoom(by factor: CGFloat, at point: CGPoint) {
         let before = rig.pose.zoom
+        heldFit = nil
         rig.set(rig.pose.zoomed(by: factor, around: point))
         zoomChanged(from: before)
     }

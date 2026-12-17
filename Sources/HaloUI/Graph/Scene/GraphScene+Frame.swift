@@ -12,6 +12,7 @@ extension GraphScene {
             awaitingLayout = false
             read(frame)
         }
+        holdFit(frame)
         for sprite in animating { sprite.tick(currentTime) }
         gate.set(open: wantsFrames(frame))
         if !gate.isOpen { scheduleRefresh() }
@@ -50,12 +51,10 @@ extension GraphScene {
 
     /// The box of everything the graph draws: shapes, names, captions and project labels. It reads the layout's
     /// latest positions, not the sprites, so a fit holds the graph even before a frame has drawn them.
+    /// A thing that orbits also counts with the ring its link holds it on, so a fit holds as it turns.
     public func contentBounds() -> CGRect? {
-        let frame = layout.current()
-        var points = positions
-        for (index, id) in frame.ids.enumerated() where index < frame.points.count {
-            points[id] = CGPoint(x: CGFloat(frame.points[index].x), y: CGFloat(frame.points[index].y))
-        }
+        let points = latestPoints()
+        let rings = Dictionary(topology.links.map { ($0.to, $0.length) }, uniquingKeysWith: { first, _ in first })
         var bodies: [NodeID: CGRect] = [:]
         var frames: [CGRect] = []
         for (id, drawing) in drawings where !drawing.isGone {
@@ -63,6 +62,7 @@ extension GraphScene {
             let footprint = footprints.footprint(drawing, captionScale: captionScale)
             bodies[id] = footprint.body.offsetBy(dx: point.x, dy: point.y)
             frames.append(footprint.bounds.offsetBy(dx: point.x, dy: point.y))
+            if let ring = orbitRing(id, footprint, points, radius: rings[id]) { frames.append(ring) }
         }
         for label in projectLabels() {
             let size = footprints.label(label.lines, scale: captionScale)
@@ -70,6 +70,25 @@ extension GraphScene {
         }
         guard let first = frames.first else { return nil }
         return frames.dropFirst().reduce(first) { $0.union($1) }
+    }
+
+    /// The layout's latest positions, before a frame has read them.
+    private func latestPoints() -> [NodeID: CGPoint] {
+        let frame = layout.current()
+        var points = positions
+        for (index, id) in frame.ids.enumerated() where index < frame.points.count {
+            points[id] = CGPoint(x: CGFloat(frame.points[index].x), y: CGFloat(frame.points[index].y))
+        }
+        return points
+    }
+
+    /// The box of the ring an orbiting thing turns on around its owner, its footprint at the ring's edge. Nil when it rests.
+    /// A thing pushed past its ring counts where it is, and the held fit follows it if it slides under the chrome.
+    private func orbitRing(_ id: NodeID, _ footprint: Footprint, _ points: [NodeID: CGPoint], radius: Double?) -> CGRect? {
+        guard let owner = orbits[id], let center = points[owner], let radius else { return nil }
+        let box = footprint.bounds
+        let reach = CGFloat(radius) + max(abs(box.minX), abs(box.maxX), abs(box.minY), abs(box.maxY))
+        return CGRect(x: center.x - reach, y: center.y - reach, width: 2 * reach, height: 2 * reach)
     }
 
     /// Every shape and every piece of text on the graph, as it draws now, in the scene's space.

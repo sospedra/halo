@@ -21,6 +21,17 @@ public struct CameraPose: Sendable, Equatable {
         return CameraPose(center: CGPoint(x: bounds.midX + shift.x / clamped, y: bounds.midY + shift.y / clamped), zoom: clamped)
     }
 
+    /// The pose that shows `bounds` in the middle of `free`, a part of a view of `size` in points from the top left,
+    /// at zoom 1 at most.
+    public static func fit(_ bounds: CGRect, into free: CGRect, of size: CGSize) -> CameraPose {
+        let zoom = clamp(min(free.width / max(bounds.width, 1), free.height / max(bounds.height, 1), Metrics.fitZoomLimit))
+        let center = CGPoint(
+            x: bounds.midX - (free.midX - size.width / 2) / zoom,
+            y: bounds.midY + (free.midY - size.height / 2) / zoom
+        )
+        return CameraPose(center: center, zoom: zoom)
+    }
+
     public static func clamp(_ zoom: CGFloat) -> CGFloat {
         min(max(zoom, Metrics.zoomRange.lowerBound), Metrics.zoomRange.upperBound)
     }

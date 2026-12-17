@@ -62,6 +62,8 @@ public struct LayoutFrame: Sendable {
     public var points: [SIMD2<Float>] = []
     /// The simulation sleeps: nothing moves until the next change.
     public var asleep = true
+    /// The forces still move things. When they stop, only orbits turn.
+    public var cooling = false
 
     public init() {}
 

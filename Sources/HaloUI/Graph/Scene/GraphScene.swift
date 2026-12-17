@@ -64,6 +64,11 @@ import SpriteKit
     /// The zoom a camera move is heading for. The layout makes room for the captions at that zoom while the camera moves,
     /// so a fit and the room it leaves agree as soon as the move ends. Nil when the camera rests.
     var layoutZoom: CGFloat?
+    /// The chrome a held fit keeps the graph clear of, from `fit(clearOf:)` until the camera moves another way.
+    var heldFit: GraphChrome?
+    /// The layout's forces moved things on the last frame read, and the frame the held fit last looked.
+    var layoutCooling = false
+    var fitLooked = 0
     var gesture = Gesture.none
     var refreshTimer: Timer?
 

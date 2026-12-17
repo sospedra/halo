@@ -168,6 +168,7 @@ final class LayoutModel {
         frame.version = version
         frame.ids = ids
         frame.asleep = !awake
+        frame.cooling = cooling
         guard let buffers else { return frame }
         frame.points = ids.indices.map { SIMD2<Float>(buffers.position[$0]) }
         return frame
