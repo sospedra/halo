@@ -71,6 +71,21 @@ final class DoctorTests: XCTestCase {
         ])
     }
 
+    /// An older build wrote Halo's entries for its port. Doctor knows them by the token, names both ports,
+    /// and says how they move.
+    func test_doctorKnowsHalosEntriesOnAFormerPort() throws {
+        let rig = try healthy()
+        let file = rig.sandbox.paths.claudeSettings
+        let applied = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        try Data(applied.replacingOccurrences(of: "127.0.0.1:4256/", with: "127.0.0.1:47600/").utf8).write(to: file)
+
+        XCTAssertEqual(rig.run("doctor"), 1)
+        XCTAssertEqual(failures(rig), [
+            "fail  hooks: Halo's entries in ~/.claude/settings.json name port 47600, and Halo listens on port 4256. "
+                + "Fix: quit Halo, then run: halo",
+        ])
+    }
+
     func test_doctorChangesNothing() throws {
         let rig = try healthy()
         let paths = rig.sandbox.paths

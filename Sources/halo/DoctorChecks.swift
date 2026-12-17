@@ -69,6 +69,10 @@ enum DoctorChecks {
         guard let address = facts.config.address else {
             return .fail("hooks", "config.json has no port and token", fix: "halo setup hooks")
         }
+        if let former = ClaudeSetup.formerPorts(in: settings, address).first {
+            let detail = "Halo's entries in \(file) name port \(former), and Halo listens on port \(address.port)"
+            return .fail("hooks", detail, fix: "quit Halo, then run: halo")
+        }
         let missing = ClaudeSetup.missingEvents(in: settings, address)
         let total = ClaudeSetup.entries(address).count
         guard missing.isEmpty else {
