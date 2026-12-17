@@ -100,9 +100,15 @@ public enum AppIcon {
         public let pixels: Int
     }
 
-    /// The ten files `iconutil` takes: five sizes in points, each at one and two pixels per point.
-    public static let files: [File] = [16, 32, 128, 256, 512].flatMap { points in
-        [File(name: "icon_\(points)x\(points).png", pixels: points), File(name: "icon_\(points)x\(points)@2x.png", pixels: 2 * points)]
+    /// The files `iconutil` takes: five sizes in points, and the three small ones at two pixels per point too.
+    /// A picture of 512 pixels takes about 200 KB and one of 1024 pixels about 760 KB, so the icon holds one
+    /// picture of 512 pixels and none of 1024. That keeps Halo.icns under 400 KB. A display with two pixels
+    /// per point draws 256 points from the 512 pixels, and scales them up for 512 points.
+    public static let files: [File] = [16, 32, 128].flatMap { [file($0), file($0, pixelsPerPoint: 2)] } + [file(256), file(512)]
+
+    static func file(_ points: Int, pixelsPerPoint: Int = 1) -> File {
+        let scale = pixelsPerPoint == 1 ? "" : "@\(pixelsPerPoint)x"
+        return File(name: "icon_\(points)x\(points)\(scale).png", pixels: points * pixelsPerPoint)
     }
 
     static let master: CGFloat = 1024

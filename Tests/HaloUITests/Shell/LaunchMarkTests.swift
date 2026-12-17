@@ -97,10 +97,24 @@ import XCTest
         }
         let icon = try XCTUnwrap(HaloMark.icon(pixels: 1024))
         XCTAssertEqual(try alpha(icon, x: 512, y: 150), 1, accuracy: 0.02, "the plate is solid sky inside its edge")
-        XCTAssertEqual(AppIcon.files.map(\.name), [
+    }
+
+    /// The icon file stays under 400 KB: it holds each size in points, and one picture of 512 pixels, for the
+    /// 512 point size. The files are the pictures `iconutil` packs, so their bytes are the bytes of the icon.
+    func test_iconFilesFitTheBudgetAndKeepThe512PointSize() throws {
+        let files = AppIcon.files
+        XCTAssertEqual(files.map(\.name), [
             "icon_16x16.png", "icon_16x16@2x.png", "icon_32x32.png", "icon_32x32@2x.png", "icon_128x128.png",
-            "icon_128x128@2x.png", "icon_256x256.png", "icon_256x256@2x.png", "icon_512x512.png", "icon_512x512@2x.png",
+            "icon_128x128@2x.png", "icon_256x256.png", "icon_512x512.png",
         ])
-        XCTAssertEqual(AppIcon.files.map(\.pixels), [16, 32, 32, 64, 128, 256, 256, 512, 512, 1024])
+        XCTAssertEqual(files.map(\.pixels), [16, 32, 32, 64, 128, 256, 256, 512])
+        let large = try XCTUnwrap(HaloMark.icon(pixels: 512))
+        XCTAssertEqual([large.width, large.height], [512, 512], "512 points draw from 512 pixels of their own")
+
+        let bytes = try files.map { file in
+            let image = try XCTUnwrap(HaloMark.icon(pixels: file.pixels), file.name)
+            return try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]), file.name).count
+        }
+        XCTAssertLessThan(bytes.reduce(0, +), 400 * 1024, "the pictures of the icon: \(bytes)")
     }
 }
