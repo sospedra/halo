@@ -95,20 +95,57 @@ enum HookEntries {
 /// Reads and writes ~/.claude/settings.json and Halo's config.json.
 ///
 /// 1. `read` is for readers only. A missing or broken file reads as an empty object.
-/// 2. Every write goes through `save`. It writes only over a file it read back as plain JSON, with every key and
-///    value, and only when the file still holds the bytes it read. A read-only file is refused.
+/// 2. Every write is one `edit`. It reads the file as plain JSON, with every key and value, applies the change,
+///    and renames the new file over the old one only while the old one keeps the size, modification time and
+///    content hash of the read. A file that changed meanwhile is read and changed again, `attempts` times at most.
+///    A read-only file is refused.
 /// 3. The write goes to the file a link points to, so the link stays. The file keeps its mode and its byte order mark.
 /// 4. The new text goes to a temporary file in the same folder, which then replaces the file in one rename.
 enum SettingsFile {
-    /// A settings file as Halo read it: the file itself, its bytes (nil when it does not exist) and its fields.
+    /// A settings file as Halo read it: the file itself, its bytes and stamp (nil when it does not exist) and its fields.
     struct Loaded {
         let url: URL
         let name: String
         let bytes: Data?
         let value: JSONValue
+        let stamp: Stamp?
+    }
+
+    /// What tells two reads of one file apart: its size, its modification time and a hash of its bytes.
+    struct Stamp: Equatable {
+        let size: Int64
+        let seconds: Int
+        let nanoseconds: Int
+        let hash: [UInt8]
+
+        /// The status comes before the read, so a write between the two shows as a change at the next look.
+        init?(_ status: stat?, _ bytes: Data?) {
+            guard let status, let bytes else { return nil }
+            size = Int64(status.st_size)
+            seconds = status.st_mtimespec.tv_sec
+            nanoseconds = status.st_mtimespec.tv_nsec
+            hash = SHA1.digest(Array(bytes))
+        }
+
+        static func status(of url: URL) -> stat? {
+            var info = stat()
+            return stat(url.path, &info) == 0 ? info : nil
+        }
+
+        /// The file as it is now. Nil when it does not exist or cannot be read.
+        static func now(_ url: URL) -> Stamp? {
+            let status = status(of: url)
+            return Stamp(status, try? Data(contentsOf: url))
+        }
+    }
+
+    /// What one try of an edit did: it is done, or it found the file changed since its read and wrote nothing.
+    enum Outcome {
+        case done, moved
     }
 
     static let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
+    static let attempts = 4
 
     static func read(_ url: URL) -> JSONValue {
         guard let data = try? Data(contentsOf: url), let value = JSONValue.parse(data), value.object != nil else {
@@ -130,24 +167,31 @@ enum SettingsFile {
     }
 
     /// The one safe change: reads the file, lets `change` edit its fields, and saves them when they changed.
+    /// `change` runs again on each new read, so it must give the same result for the same fields.
     static func edit(_ url: URL, mode: Int? = nil, _ change: (inout [String: JSONValue]) throws -> Void) throws {
+        for _ in 1...attempts {
+            if try attempt(url, mode: mode, change) == .done { return }
+        }
+        throw SettingsRefusal.changed(shown(url))
+    }
+
+    private static func attempt(_ url: URL, mode: Int?, _ change: (inout [String: JSONValue]) throws -> Void) throws -> Outcome {
         let file = try load(url)
+        SettingsEditWatch.afterRead?(url)
         try writable(file)
         var fields = file.value.object ?? [:]
         try change(&fields)
-        guard JSONValue.object(fields) != file.value else { return }
-        try save(.object(fields), over: file, mode: mode)
-    }
-
-    /// Writes a value built from `read`. The file must still be one Halo can write over.
-    static func write(_ value: JSONValue, to url: URL) throws {
-        try save(value, over: load(url), mode: nil)
+        guard JSONValue.object(fields) != file.value else { return .done }
+        return try save(.object(fields), over: file, mode: mode)
     }
 
     static func load(_ link: URL) throws -> Loaded {
         let url = try target(of: link)
         let name = shown(link)
-        guard let bytes = try contents(of: url, name) else { return Loaded(url: url, name: name, bytes: nil, value: .object([:])) }
+        let status = Stamp.status(of: url)
+        guard let bytes = try contents(of: url, name) else {
+            return Loaded(url: url, name: name, bytes: nil, value: .object([:]), stamp: nil)
+        }
         do {
             try PlainJSON.check(bytes)
         } catch {
@@ -155,7 +199,7 @@ enum SettingsFile {
         }
         guard let value = JSONValue.parse(bytes) else { throw SettingsRefusal.notPlainJSON(name, flaw: "it is not valid JSON text") }
         guard value.object != nil else { throw SettingsRefusal.notAnObject(name) }
-        return Loaded(url: url, name: name, bytes: bytes, value: value)
+        return Loaded(url: url, name: name, bytes: bytes, value: value, stamp: Stamp(status, bytes))
     }
 
     /// The file a link points to, through every link on the way. A path that is no link is its own file.
@@ -187,39 +231,59 @@ enum SettingsFile {
     }
 
     /// The one place that writes a settings or config file. `mode` replaces the file's own mode.
-    static func save(_ value: JSONValue, over file: Loaded, mode: Int?) throws {
-        try writable(file)
-        guard (try? contents(of: file.url, file.name)) == file.bytes else { throw SettingsRefusal.changed(file.name) }
+    /// The new file replaces the old one only while the old one still has the stamp of the read.
+    static func save(_ value: JSONValue, over file: Loaded, mode: Int?) throws -> Outcome {
         let mark = file.bytes?.starts(with: byteOrderMark) == true ? byteOrderMark : Data()
         let data = mark + Data((text(value) + "\n").utf8)
         let kept = (try? FileManager.default.attributesOfItem(atPath: file.url.path))?[.posixPermissions] as? Int
         do {
-            try replace(file.url, with: data, mode: mode ?? kept ?? 0o644)
+            let staged = try stage(data, beside: file.url, mode: mode ?? kept ?? 0o644)
+            defer { unlink(staged.path) }
+            guard Stamp.now(file.url) == file.stamp else { return .moved }
+            guard rename(staged.path, file.url.path) == 0 else { throw POSIXError.last }
+            return .done
         } catch {
             throw SettingsRefusal.unwritable(file.name, reason: error.localizedDescription)
         }
     }
 
-    /// Writes a temporary file beside `url`, open only to its owner until it takes `mode`, then renames it over `url`.
-    static func replace(_ url: URL, with data: Data, mode: Int) throws {
+    /// Writes a temporary file beside `url`, open only to its owner until it takes `mode`.
+    static func stage(_ data: Data, beside url: URL, mode: Int) throws -> URL {
         let folder = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let temporary = folder.appending(path: ".\(url.lastPathComponent).halo-\(UUID().uuidString)")
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
-        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        defer { unlink(temporary.path) }
+        guard descriptor >= 0 else { throw POSIXError.last }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        try handle.write(contentsOf: data)
-        guard fchmod(descriptor, mode_t(mode)) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        try handle.synchronize()
-        try handle.close()
-        guard rename(temporary.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        do {
+            try handle.write(contentsOf: data)
+            guard fchmod(descriptor, mode_t(mode)) == 0 else { throw POSIXError.last }
+            try handle.synchronize()
+            try handle.close()
+            return temporary
+        } catch {
+            unlink(temporary.path)
+            throw error
+        }
     }
 
     /// The path as the person reads it, with ~ for the home folder.
     static func shown(_ url: URL) -> String {
         (url.path as NSString).abbreviatingWithTildeInPath
     }
+}
+
+extension POSIXError {
+    /// The error of the last failed system call.
+    static var last: POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+}
+
+/// The moment between the read and the write of a settings edit. Nil in the app. A test changes the file here,
+/// as another program can at that moment.
+public enum SettingsEditWatch {
+    @TaskLocal public static var afterRead: (@Sendable (URL) -> Void)?
 }
 
 /// Why Halo wrote nothing to a settings file. The setup step shows the one line with Retry.
@@ -238,7 +302,7 @@ enum SettingsRefusal: Error, Equatable, LocalizedError {
         case let .notAnObject(file): "Halo changed nothing in \(file): it does not hold one JSON object. Correct the file, then Retry."
         case let .notAFile(file): "Halo changed nothing in \(file): it is not a file. Correct it, then Retry."
         case let .readOnly(file): "Halo changed nothing in \(file): the file is read-only. Make it writable, then Retry."
-        case let .changed(file): "Halo changed nothing in \(file): another program changed it at the same moment. Retry."
+        case let .changed(file): "Halo changed nothing in \(file): another program changed it each time Halo wrote. Retry."
         case let .unreadable(file, reason): "Halo could not read \(file): \(Self.line(reason))"
         case let .unwritable(file, reason): "Halo could not write \(file): \(Self.line(reason))"
         }

@@ -157,6 +157,73 @@ final class SettingsSafetyTests: XCTestCase {
         XCTAssertEqual(try mode(settingsFile), 0o444)
     }
 
+    // MARK: - One edit: a change another program makes between Halo's read and its write is kept
+
+    /// Another program's write of settings.json: it sets `key` to `value(fields)` and keeps every other key.
+    static func otherProgram(_ key: String, _ value: @escaping @Sendable ([String: Any]) -> Any?) -> @Sendable (URL) -> Void {
+        { url in
+            guard url.lastPathComponent == "settings.json", let data = try? Data(contentsOf: url),
+                  var fields = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let next = value(fields) else { return }
+            fields[key] = next
+            try? JSONSerialization.data(withJSONObject: fields).write(to: url)
+        }
+    }
+
+    func test_hooksStepMergesAChangeMadeDuringTheEdit() async throws {
+        try put(#"{"model": "opus"}"#, at: settingsFile)
+        let step = try await hooksStep()
+        let theme = Self.otherProgram("theme") { $0["theme"] == nil ? "dark" : nil }
+
+        try await SettingsEditWatch.$afterRead.withValue(theme) {
+            try await harness.provider.apply(step)
+        }
+
+        let written = try fields(Data(contentsOf: settingsFile))
+        XCTAssertEqual(written["theme"] as? String, "dark", "the other program's change stays")
+        XCTAssertEqual(written["model"] as? String, "opus")
+        let hooks = await harness.provider.setupSteps()
+        XCTAssertFalse(hooks.contains { $0.id == "hooks" }, "Halo's entries are in: \(written.keys.sorted())")
+    }
+
+    func test_hooksStepRefusesAFileThatKeepsChangingAndKeepsTheOtherWrites() async throws {
+        try put(#"{"model": "opus"}"#, at: settingsFile)
+        let step = try await hooksStep()
+        let counter = Self.otherProgram("count") { (($0["count"] as? Int) ?? 0) + 1 }
+
+        do {
+            try await SettingsEditWatch.$afterRead.withValue(counter) {
+                try await harness.provider.apply(step)
+            }
+            XCTFail("the hooks step wrote over a file that kept changing")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("settings.json"), error.localizedDescription)
+            XCTAssertTrue(error.localizedDescription.contains("Retry"), error.localizedDescription)
+            XCTAssertFalse(error.localizedDescription.contains("\n"))
+        }
+        let written = try fields(Data(contentsOf: settingsFile))
+        XCTAssertNil(written["hooks"])
+        XCTAssertGreaterThan(written["count"] as? Int ?? 0, 1, "Halo read again after the first change")
+        XCTAssertEqual(written["model"] as? String, "opus")
+    }
+
+    func test_statusLineStepMergesAChangeMadeDuringTheEdit() throws {
+        try put(#"{"statusLine": {"type": "command", "command": "~/bin/line.sh"}}"#, at: settingsFile)
+        var setup = StatusLineSetup(settingsFile: settingsFile, configFile: configFile)
+        setup.port = 47_811
+        setup.token = harness.token
+        let step = try XCTUnwrap(setup.step())
+        let theme = Self.otherProgram("theme") { $0["theme"] == nil ? "dark" : nil }
+
+        try SettingsEditWatch.$afterRead.withValue(theme) { try setup.apply(step) }
+
+        let written = try fields(Data(contentsOf: settingsFile))
+        XCTAssertEqual(written["theme"] as? String, "dark")
+        XCTAssertEqual((written["statusLine"] as? [String: Any])?["command"] as? String, setup.command)
+        let saved = try fields(Data(contentsOf: configFile))["statusLine"] as? [String: Any]
+        XCTAssertEqual(saved?["command"] as? String, "~/bin/line.sh")
+    }
+
     // MARK: - 07: the give-back never depends on the link
 
     func test_review07_aHooklessProviderStillGivesNotificationsBack() async throws {
