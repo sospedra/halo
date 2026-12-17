@@ -74,6 +74,36 @@ enum HookEntries {
         return .object(fields)
     }
 
+    /// The settings with each of Halo's own entries on this address's port: the entries an older build wrote for
+    /// its port. An entry of another tool, the order of the entries and every other key stay as they are.
+    static func moved(_ settings: JSONValue, to address: HookAddress) -> JSONValue {
+        guard var fields = settings.object, let hooks = fields["hooks"]?.object else { return settings }
+        fields["hooks"] = .object(hooks.mapValues { readdressed($0, to: address) })
+        return .object(fields)
+    }
+
+    /// The matcher groups of one event, with Halo's entries on the address.
+    private static func readdressed(_ groups: JSONValue, to address: HookAddress) -> JSONValue {
+        guard let list = groups.array else { return groups }
+        return .array(list.map { group in
+            guard var fields = group.object, let entries = fields["hooks"]?.array else { return group }
+            fields["hooks"] = .array(entries.map { entry($0, on: address) })
+            return .object(fields)
+        })
+    }
+
+    /// One entry. Halo's own takes the URL or the command of the address, and keeps its other fields.
+    private static func entry(_ entry: JSONValue, on address: HookAddress) -> JSONValue {
+        guard var fields = entry.object else { return entry }
+        if entry.text("url")?.contains("/h/\(address.token)") == true {
+            fields["url"] = .string(url(port: address.port, token: address.token))
+        }
+        if entry.text("command")?.contains("/s/\(address.token)") == true {
+            fields["command"] = .string(command(port: address.port, token: address.token))
+        }
+        return .object(fields)
+    }
+
     /// True when every entry of the block is in the settings, with this port.
     static func installed(in settings: JSONValue, port: UInt16, token: String) -> Bool {
         block(port: port, token: token).allSatisfy { event, groups in

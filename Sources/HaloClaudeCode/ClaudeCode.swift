@@ -19,7 +19,9 @@ public struct ClaudeCodeProvider: AgentProvider {
     public var hookPort: UInt16? { shared.port.read { $0 } }
 
     /// Starts every source. The stream ends, and every held request passes, when the consumer stops.
+    /// Halo's own hook entries move to this run's port first, so the first listing of the setup steps finds them.
     public func events() -> AsyncStream<Event> {
+        moveHooks()
         let engine = Engine(options: options, shared: shared)
         return AsyncStream { continuation in
             let task = Task { await engine.run(into: continuation) }
@@ -67,6 +69,18 @@ public struct ClaudeCodeProvider: AgentProvider {
         setup.port = entryPort
         setup.token = options.token
         return setup
+    }
+
+    /// At launch: the hook entries an older build wrote for its port take the port of this run, in one safe edit.
+    /// A settings file with no entry of Halo, such as one whose hooks step is off, is not written. A session that
+    /// runs keeps the old address until it restarts, and is read-only until then, as one that started before the hooks.
+    /// A file Halo may not write stays as it is, and the hooks step lists as missing with the reason on Retry.
+    func moveHooks() {
+        guard options.port != 0 else { return }
+        let address = HookAddress(port: options.port, token: options.token)
+        try? SettingsFile.edit(options.paths.settingsFile) { fields in
+            fields = HookEntries.moved(.object(fields), to: address).object ?? fields
+        }
     }
 
     public func apply(_ step: SetupStep) async throws {
