@@ -16,7 +16,7 @@ struct HookRouter: HTTPHandler {
     func handleRequest(_ request: HTTPRequest) async throws -> HTTPResponse {
         let at = now()
         let parts = request.path.split(separator: "/")
-        guard parts.count == 2, parts[1] == token else { return HTTPResponse(statusCode: .notFound) }
+        guard parts.count == 2, TokenCheck.matches(parts[1], token) else { return HTTPResponse(statusCode: .notFound) }
         switch (request.method, parts[0]) {
         case (.POST, "h"):
             return await hook(try await request.bodyData, at: at)
@@ -66,6 +66,19 @@ struct HookRouter: HTTPHandler {
         case .decision(let body):
             HTTPResponse(statusCode: .ok, headers: [.contentType: "application/json"], body: body)
         }
+    }
+}
+
+/// § Security: the token in a request path. Every byte is compared, so the time a check takes
+/// does not tell how much of a guess was right.
+public enum TokenCheck {
+    public static func matches(_ given: some StringProtocol, _ token: String) -> Bool {
+        let guess = Array(given.utf8)
+        let secret = Array(token.utf8)
+        guard guess.count == secret.count else { return false }
+        var difference: UInt8 = 0
+        for index in secret.indices { difference |= guess[index] ^ secret[index] }
+        return difference == 0
     }
 }
 
