@@ -5,36 +5,61 @@ import HaloKit
 enum HookEntries {
     static let stepID = "hooks"
 
-    /// Every event that gets the HTTP entry with a 2 s timeout. SessionStart gets only the command entry.
-    static let httpEvents = [
+    /// Every event that gets the post command. SessionStart gets only the launch command.
+    static let events = [
         "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionDenied",
         "Notification", "Stop", "StopFailure", "Interrupt", "SubagentStart", "SubagentStop", "TeammateIdle",
         "TaskCreated", "TaskCompleted", "PreCompact", "PostCompact", "CwdChanged",
     ]
 
+    /// The longest that curl waits for the answer to an event, and to a PermissionRequest (the hold limit), in seconds.
+    static let eventLimit = 2
+    static let permissionLimit = 600
+    /// What Claude Code gives the command on top of curl's own limit, so curl ends first and the hook never fails.
+    static let spare = 5
+
     static func url(port: UInt16, token: String) -> String {
         "http://127.0.0.1:\(port)/h/\(token)"
     }
 
+    /// The launch command of SessionStart: it also tells the process and the messaging socket of the session.
     static func command(port: UInt16, token: String) -> String {
         "curl -s -m 1 --data-binary @- \"http://127.0.0.1:\(port)/s/\(token)"
             + "?pid=$PPID&sock=$CLAUDE_CODE_MESSAGING_SOCKET&tok=$CLAUDE_CODE_MESSAGING_TOKEN\" || true"
     }
 
-    static func http(port: UInt16, token: String, timeout: Double) -> JSONValue {
-        .object(["type": .string("http"), "url": .string(url(port: port, token: token)), "timeout": .number(timeout)])
+    /// The command of an event: curl posts the hook's JSON from standard input. While Halo is closed curl is refused,
+    /// and `|| true` ends the command with success, so Claude Code reports no failed hook. Halo answers an event with
+    /// no body, so `-o /dev/null` keeps the answer of any other program on the port out of the session.
+    /// `-H 'Expect:'` sends a large body at once.
+    static func post(port: UInt16, token: String) -> String {
+        "curl -s -m \(eventLimit) -o /dev/null -H 'Expect:' --data-binary @- \"\(url(port: port, token: token))\" || true"
     }
 
-    /// The hooks block, one matcher group per event. No entry sets onFailure, so a failed hook lets Claude Code go on.
-    static func block(port: UInt16, token: String) -> [String: JSONValue] {
-        let group = { (entry: JSONValue) in JSONValue.array([.object(["hooks": .array([entry])])]) }
-        var block = Dictionary(uniqueKeysWithValues: httpEvents.map { ($0, group(http(port: port, token: token, timeout: 2))) })
-        block["PermissionRequest"] = group(http(port: port, token: token, timeout: 600))
-        let start = JSONValue.object([
+    /// The command of a PermissionRequest: the same post, held until Halo answers. Its output is Halo's decision,
+    /// and nothing when Halo passes, is closed or answers with an error (`-f`).
+    static func ask(port: UInt16, token: String) -> String {
+        "curl -sf -m \(permissionLimit) -H 'Expect:' --data-binary @- \"\(url(port: port, token: token))\" || true"
+    }
+
+    static func entry(_ command: String, limit: Int) -> JSONValue {
+        .object(["type": .string("command"), "command": .string(command), "timeout": .number(Double(limit + spare))])
+    }
+
+    /// The one entry of each event. No entry sets onFailure, so a failed hook lets Claude Code go on.
+    static func entries(port: UInt16, token: String) -> [String: JSONValue] {
+        let post = entry(post(port: port, token: token), limit: eventLimit)
+        var entries = Dictionary(uniqueKeysWithValues: events.map { ($0, post) })
+        entries["PermissionRequest"] = entry(ask(port: port, token: token), limit: permissionLimit)
+        entries["SessionStart"] = .object([
             "type": .string("command"), "async": .bool(true), "command": .string(command(port: port, token: token)),
         ])
-        block["SessionStart"] = group(start)
-        return block
+        return entries
+    }
+
+    /// The hooks block, one matcher group per event.
+    static func block(port: UInt16, token: String) -> [String: JSONValue] {
+        entries(port: port, token: token).mapValues { .array([.object(["hooks": .array([$0])])]) }
     }
 
     /// An entry is Halo's when its URL or command carries Halo's token.
@@ -74,42 +99,45 @@ enum HookEntries {
         return .object(fields)
     }
 
-    /// The settings with each of Halo's own entries on this address's port: the entries an older build wrote for
-    /// its port. An entry of another tool, the order of the entries and every other key stay as they are.
+    /// The settings with each of Halo's own entries as this build writes it for this address: the entries an older
+    /// build wrote for its port, or as HTTP hooks. An entry of another tool, the order of the entries and every
+    /// other key stay as they are.
     static func moved(_ settings: JSONValue, to address: HookAddress) -> JSONValue {
         guard var fields = settings.object, let hooks = fields["hooks"]?.object else { return settings }
-        fields["hooks"] = .object(hooks.mapValues { readdressed($0, to: address) })
+        let wanted = entries(port: address.port, token: address.token)
+        var placed = hooks
+        for (event, groups) in hooks { placed[event] = readdressed(groups, to: address, as: wanted[event]) }
+        fields["hooks"] = .object(placed)
         return .object(fields)
     }
 
     /// The matcher groups of one event, with Halo's entries on the address.
-    private static func readdressed(_ groups: JSONValue, to address: HookAddress) -> JSONValue {
+    private static func readdressed(_ groups: JSONValue, to address: HookAddress, as wanted: JSONValue?) -> JSONValue {
         guard let list = groups.array else { return groups }
         return .array(list.map { group in
             guard var fields = group.object, let entries = fields["hooks"]?.array else { return group }
-            fields["hooks"] = .array(entries.map { placed($0, on: address) })
+            fields["hooks"] = .array(entries.map { placed($0, on: address, as: wanted) })
             return .object(fields)
         })
     }
 
-    /// One entry. Halo's own takes the URL or the command of the address, and keeps its other fields.
-    private static func placed(_ entry: JSONValue, on address: HookAddress) -> JSONValue {
-        guard var fields = entry.object else { return entry }
-        if entry.text("url")?.contains("/h/\(address.token)") == true {
-            fields["url"] = .string(url(port: address.port, token: address.token))
-        }
+    /// One entry. Halo's own becomes the entry of its event. Under an event that this build does not hook,
+    /// it keeps its fields and takes the port.
+    private static func placed(_ entry: JSONValue, on address: HookAddress, as wanted: JSONValue?) -> JSONValue {
+        guard isHalo(entry, token: address.token), var fields = entry.object else { return entry }
+        if let wanted { return wanted }
+        if entry.text("url") != nil { fields["url"] = .string(url(port: address.port, token: address.token)) }
         if entry.text("command")?.contains("/s/\(address.token)") == true {
             fields["command"] = .string(command(port: address.port, token: address.token))
         }
         return .object(fields)
     }
 
-    /// True when every entry of the block is in the settings, with this port.
+    /// True when the entry of every event is in the settings, as this build writes it for this port.
     static func installed(in settings: JSONValue, port: UInt16, token: String) -> Bool {
-        block(port: port, token: token).allSatisfy { event, groups in
-            let wanted = groups.array?.first?["hooks"]?.array?.first
+        entries(port: port, token: token).allSatisfy { event, wanted in
             let present = settings["hooks"]?[event]?.array?.flatMap { $0["hooks"]?.array ?? [] } ?? []
-            return wanted.map(present.contains) ?? false
+            return present.contains(wanted)
         }
     }
 

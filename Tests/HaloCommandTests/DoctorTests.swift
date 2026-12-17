@@ -61,7 +61,7 @@ final class DoctorTests: XCTestCase {
         var settings = try rig.sandbox.settings()
         var hooks = try XCTUnwrap(settings["hooks"]?.object)
         let stop = try XCTUnwrap(hooks["Stop"]?.array)
-        hooks["Stop"] = .array(stop.filter { group in group["hooks"]?.array?.first?["url"] == nil })
+        hooks["Stop"] = .array(stop.filter { group in group["hooks"]?.array?.first?["command"]?.string?.contains("/h/") != true })
         settings["hooks"] = .object(hooks)
         try rig.sandbox.write(settings, to: rig.sandbox.paths.claudeSettings)
 
@@ -83,6 +83,23 @@ final class DoctorTests: XCTestCase {
         XCTAssertEqual(failures(rig), [
             "fail  hooks: Halo's entries in ~/.claude/settings.json name port 47600, and Halo listens on port 4256. "
                 + "Fix: quit Halo, then run: halo",
+        ])
+    }
+
+    /// An older build wrote Halo's entries as HTTP hooks. Doctor knows them by the token, and says how they change.
+    func test_doctorKnowsHalosEntriesOfAnOlderBuild() throws {
+        let rig = try healthy()
+        var settings = try rig.sandbox.settings()
+        var hooks = try XCTUnwrap(settings["hooks"]?.object)
+        let url = "http://127.0.0.1:4256/h/\(Fixture.token)"
+        let former = JSONValue.object(["type": .string("http"), "url": .string(url), "timeout": .number(2)])
+        hooks["Stop"] = .array([.object(["hooks": .array([former])])])
+        settings["hooks"] = .object(hooks)
+        try rig.sandbox.write(settings, to: rig.sandbox.paths.claudeSettings)
+
+        XCTAssertEqual(rig.run("doctor"), 1)
+        XCTAssertEqual(failures(rig), [
+            "fail  hooks: Halo's entries in ~/.claude/settings.json are those of an older build. Fix: quit Halo, then run: halo",
         ])
     }
 

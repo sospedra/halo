@@ -20,6 +20,7 @@ Halo's hook server listens on `127.0.0.1:4256`. A dev run, `scripts/run-dev --de
 1. Settings, Advanced, Port sets another port. Halo keeps a port that `config.json` names.
 2. A second user of the same Mac gets the next free port.
 3. When the port changes, Halo moves its own hook entries in `~/.claude/settings.json` to the new port at its next launch. A session that runs keeps the old port until it restarts.
+4. Each hook entry is a `curl` command that ends with success while Halo is closed. Claude Code reports no failed hook then.
 
 ## Release
 

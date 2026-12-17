@@ -73,6 +73,9 @@ enum DoctorChecks {
             let detail = "Halo's entries in \(file) name port \(former), and Halo listens on port \(address.port)"
             return .fail("hooks", detail, fix: "quit Halo, then run: halo")
         }
+        if ClaudeSetup.hasFormerEntries(in: settings, address) {
+            return .fail("hooks", "Halo's entries in \(file) are those of an older build", fix: "quit Halo, then run: halo")
+        }
         let missing = ClaudeSetup.missingEvents(in: settings, address)
         let total = ClaudeSetup.entries(address).count
         guard missing.isEmpty else {

@@ -1,10 +1,11 @@
 import Darwin
 import Foundation
 
-/// Halo's hook entries, as its hooks setup step writes them (decision 9.1): an HTTP entry per event with a 2 s
-/// timeout, 600 s for PermissionRequest, and only the command entry for SessionStart.
+/// Halo's hook entries, as its hooks setup step writes them (decision 9.1): a curl command per event, which ends
+/// with success while nothing listens, with a 2 s limit, 600 s for PermissionRequest, and the launch command
+/// for SessionStart.
 enum CanaryHooks {
-    static let httpEvents = [
+    static let events = [
         "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionDenied",
         "Notification", "Stop", "StopFailure", "Interrupt", "SubagentStart", "SubagentStop", "TeammateIdle",
         "TaskCreated", "TaskCompleted", "PreCompact", "PostCompact", "CwdChanged",
@@ -19,9 +20,11 @@ enum CanaryHooks {
     static func block(port: UInt16, token: String) -> [String: Any] {
         let url = "http://127.0.0.1:\(port)/h/\(token)"
         let group = { (entry: [String: Any]) -> [[String: Any]] in [["hooks": [entry]]] }
+        let post = "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"\(url)\" || true"
+        let ask = "curl -sf -m 600 -H 'Expect:' --data-binary @- \"\(url)\" || true"
         var block: [String: Any] = [:]
-        for event in httpEvents { block[event] = group(["type": "http", "url": url, "timeout": 2]) }
-        block["PermissionRequest"] = group(["type": "http", "url": url, "timeout": 600])
+        for event in events { block[event] = group(["type": "command", "command": post, "timeout": 7]) }
+        block["PermissionRequest"] = group(["type": "command", "command": ask, "timeout": 605])
         block["SessionStart"] = group(["type": "command", "async": true, "command": command(port: port, token: token)])
         return block
     }

@@ -88,8 +88,8 @@ final class CommandSafetyTests: XCTestCase {
     func test_review01_uninstallRefusesSettingsThatAreNotPlainJSON() throws {
         let applied = try text(Fixture.url("2f/settings-applied.json"))
         let flawed = [
-            applied.replacingOccurrences(of: "\"timeout\": 2,", with: "\"timeout\": 2, // two seconds"),
-            applied.replacingOccurrences(of: "\"timeout\": 600,", with: "\"timeout\": 600,,"),
+            applied.replacingOccurrences(of: "\"timeout\": 7,", with: "\"timeout\": 7, // seven seconds"),
+            applied.replacingOccurrences(of: "\"timeout\": 605,", with: "\"timeout\": 605,,"),
             String(applied.dropLast(2)) + ",\n}\n",
             "{\"model\": \"opus\", \"model\": \"haiku\", " + applied.dropFirst(),
         ]

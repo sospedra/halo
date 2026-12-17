@@ -7,7 +7,7 @@ import XCTest
 final class SetupTests: XCTestCase {
     let start = Date(timeIntervalSince1970: 1_797_445_000)
 
-    static let httpEvents = [
+    static let events = [
         "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionDenied",
         "Notification", "Stop", "StopFailure", "Interrupt", "SubagentStart", "SubagentStop", "TeammateIdle",
         "TaskCreated", "TaskCompleted", "PreCompact", "PostCompact", "CwdChanged",
@@ -37,19 +37,24 @@ final class SetupTests: XCTestCase {
         try await harness.provider.apply(try XCTUnwrap(steps.first))
         let written = try settings(harness)
         XCTAssertEqual(written["model"] as? String, "opus")
-        let url = "http://127.0.0.1:47811/h/\(harness.token)"
-        for event in Self.httpEvents {
-            let halo = entries(written, event).filter { $0["url"] as? String == url }
+        let url = "\"http://127.0.0.1:47811/h/\(harness.token)\""
+        for event in Self.events {
+            let halo = entries(written, event).filter { ($0["command"] as? String)?.contains(url) == true }
             XCTAssertEqual(halo.count, 1, event)
-            XCTAssertEqual(halo.first?["timeout"] as? Int, 2, event)
+            XCTAssertEqual(halo.first?["type"] as? String, "command", event)
+            XCTAssertEqual(halo.first?["timeout"] as? Int, 7, event)
+            XCTAssertNil(halo.first?["url"], event)
         }
-        XCTAssertEqual(entries(written, "PermissionRequest").first?["timeout"] as? Int, 600)
+        let ask = entries(written, "PermissionRequest")
+        XCTAssertEqual(ask.count, 1)
+        XCTAssertEqual(ask.first?["timeout"] as? Int, 605)
+        XCTAssertTrue((ask.first?["command"] as? String ?? "").contains(url))
         let start = entries(written, "SessionStart")
         XCTAssertEqual(start.count, 1)
         XCTAssertEqual(start.first?["type"] as? String, "command")
         XCTAssertEqual(start.first?["async"] as? Bool, true)
         XCTAssertTrue((start.first?["command"] as? String ?? "").contains("/s/\(harness.token)?pid=$PPID"))
-        let all = (Self.httpEvents + ["PermissionRequest", "SessionStart"]).flatMap { entries(written, $0) }
+        let all = (Self.events + ["PermissionRequest", "SessionStart"]).flatMap { entries(written, $0) }
         XCTAssertFalse(all.contains { $0["onFailure"] != nil })
         XCTAssertTrue(entries(written, "PreToolUse").contains { $0["command"] as? String == "guard.sh" })
         let after = await harness.provider.setupSteps()
@@ -132,11 +137,113 @@ final class SetupTests: XCTestCase {
                 .replacingOccurrences(of: ":\(former)/s/\(older.token)", with: ":\(port)/s/\(older.token)")
             XCTAssertEqual(moved, expected, "only the port of Halo's own entries changed")
             XCTAssertTrue(moved.contains("http://127.0.0.1:47600/h/another-tool"), "the other tool keeps its port")
-            XCTAssertEqual(entries(try settings(newer), "Stop").filter { ($0["url"] as? String)?.contains(":\(port)/h/") == true }.count, 1)
+            XCTAssertEqual(entries(try settings(newer), "Stop").filter { ($0["command"] as? String)?.contains(":\(port)/h/") == true }.count, 1)
             let steps = await newer.provider.setupSteps()
             XCTAssertFalse(steps.contains { $0.id == "hooks" }, "the hooks step stays applied")
             await newer.stop()
         }
+    }
+
+    /// The settings of a person who ran a build that wrote HTTP hooks, and who also runs another tool with one.
+    static func older(token: String) -> Data {
+        Data(#"""
+        {"model":"opus","hooks":{
+        "PermissionRequest":[{"hooks":[{"type":"http","url":"http://127.0.0.1:47601/h/TOKEN","timeout":600}]}],
+        "SessionStart":[{"hooks":[{"type":"command","async":true,"command":"curl -s -m 1 --data-binary @- \"http://127.0.0.1:47601/s/TOKEN?pid=$PPID\" || true"}]}],
+        "Stop":[{"hooks":[{"type":"http","url":"http://127.0.0.1:47600/h/another-tool","timeout":5},
+        {"type":"http","url":"http://127.0.0.1:47601/h/TOKEN","timeout":2}]}]}}
+        """#.replacingOccurrences(of: "TOKEN", with: token).utf8)
+    }
+
+    /// An older build wrote Halo's entries as HTTP hooks, and Claude Code reports each one as failed while Halo is
+    /// closed. At launch Halo writes its own entries again as commands. The HTTP hook of another tool stays.
+    func test_httpHooksOfAnOlderBuildBecomeCommands() async throws {
+        var setup = ProviderHarness.Setup()
+        setup.port = 48211
+        let harness = try ProviderHarness(setup) { paths in
+            try ProviderHarness.write(Self.older(token: "0123456789abcdef0123456789abcdef"), to: paths.settingsFile)
+        }
+        harness.begin()
+
+        let written = try settings(harness)
+        let text = String(decoding: try Data(contentsOf: harness.paths.settingsFile), as: UTF8.self)
+        XCTAssertFalse(text.contains(":47601/"), "no entry of Halo names the old port")
+        let stop = entries(written, "Stop")
+        XCTAssertEqual(stop.map { $0["type"] as? String }, ["http", "command"])
+        XCTAssertEqual(stop.first?["url"] as? String, "http://127.0.0.1:47600/h/another-tool")
+        XCTAssertEqual(stop.first?["timeout"] as? Int, 5)
+        for event in ["Stop", "PermissionRequest", "SessionStart"] {
+            let own = entries(written, event).filter { ($0["command"] as? String)?.contains(harness.token) == true }
+            XCTAssertEqual(own.count, 1, event)
+            XCTAssertTrue((own.first?["command"] as? String ?? "").contains("http://127.0.0.1:48211/"), event)
+            XCTAssertTrue((own.first?["command"] as? String ?? "").hasSuffix("|| true"), event)
+        }
+        XCTAssertEqual(written["model"] as? String, "opus")
+        await harness.stop()
+    }
+
+    /// What Claude Code does with a command hook: a shell runs the command with the hook's JSON on standard input.
+    private static func run(_ command: String, input: Data) throws -> (status: Int32, output: Data, errors: Data) {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", command]
+        let (stdin, stdout, stderr) = (Pipe(), Pipe(), Pipe())
+        (process.standardInput, process.standardOutput, process.standardError) = (stdin, stdout, stderr)
+        try process.run()
+        try stdin.fileHandleForWriting.write(contentsOf: input)
+        try stdin.fileHandleForWriting.close()
+        let output = try stdout.fileHandleForReading.readToEnd() ?? Data()
+        let errors = try stderr.fileHandleForReading.readToEnd() ?? Data()
+        process.waitUntilExit()
+        return (process.terminationStatus, output, errors)
+    }
+
+    private func command(_ harness: ProviderHarness, _ event: String) throws -> String {
+        let own = entries(try settings(harness), event).compactMap { $0["command"] as? String }
+        return try XCTUnwrap(own.first { $0.contains(harness.token) }, event)
+    }
+
+    /// Halo is closed: nothing listens on the port of its entries. Each hook command ends with success and prints
+    /// nothing, so Claude Code reports no failed hook and adds nothing to the session.
+    func test_hookCommandsSucceedWhileHaloIsClosed() async throws {
+        var setup = ProviderHarness.Setup()
+        setup.port = 1
+        let harness = try ProviderHarness(setup)
+        let listed = await harness.provider.setupSteps()
+        try await harness.provider.apply(try XCTUnwrap(listed.first { $0.id == "hooks" }))
+        for event in ["UserPromptSubmit", "Stop", "PermissionRequest", "SessionStart"] {
+            let result = try Self.run(try command(harness, event), input: try Fixture.hook(event))
+            XCTAssertEqual(result.status, 0, event)
+            XCTAssertEqual(result.output, Data(), event)
+            XCTAssertEqual(result.errors, Data(), event)
+        }
+    }
+
+    /// Halo runs: the command of an event delivers the hook and prints nothing. The command of a PermissionRequest
+    /// waits for the decision and prints it, as Claude Code reads it. A hook of 2 MB arrives within the limit.
+    func test_hookCommandsDeliverToHaloAndPrintItsDecision() async throws {
+        let harness = try ProviderHarness()
+        try await harness.start()
+        try await HeldRequest.hook(harness)
+        let large = try Fixture.hook("PreToolUse").edited(["padding": String(repeating: "x", count: 2_000_000)])
+        let start = ContinuousClock.now
+        let sent = try Self.run(try command(harness, "PreToolUse"), input: large)
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(900), "curl does not wait for a 100 Continue")
+        XCTAssertEqual(sent.status, 0)
+        XCTAssertEqual(sent.output, Data())
+        try await harness.waitFor("the tool call") { $0.contains { $0.kind.name == "toolStarted" } }
+
+        let ask = try command(harness, "PermissionRequest")
+        let request = try Fixture.hook("PermissionRequest").edited(["session_id": DecideTests.lanternSession])
+        let held = Task.detached { try Self.run(ask, input: request) }
+        try await harness.waitFor("blocked") { $0.contains { $0.kind.name == "blocked" } }
+        let id = try XCTUnwrap(harness.events.lazy.compactMap(\.permissionID).first)
+        let result = await harness.provider.perform(.decide(id, .allow(confirmed: true)))
+        XCTAssertEqual(result, .done)
+        let answered = try await held.value
+        XCTAssertEqual(answered.status, 0)
+        XCTAssertEqual(try Verdict(answered.output).behavior, "allow")
+        await harness.stop()
     }
 
     /// A person who turned the hooks step off has no entry of Halo. The launch on a new port writes nothing.

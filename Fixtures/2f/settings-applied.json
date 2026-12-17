@@ -5,9 +5,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -16,9 +16,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -27,9 +27,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -38,9 +38,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -49,9 +49,9 @@
       {
         "hooks": [
           {
-            "timeout": 600,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -sf -m 600 -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 605,
+            "type": "command"
           }
         ]
       }
@@ -60,9 +60,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -71,9 +71,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -82,9 +82,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -93,9 +93,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -113,9 +113,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -124,9 +124,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -154,9 +154,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -165,9 +165,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -176,9 +176,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -187,9 +187,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -198,9 +198,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -209,9 +209,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -220,9 +220,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }
@@ -231,9 +231,9 @@
       {
         "hooks": [
           {
-            "timeout": 2,
-            "type": "http",
-            "url": "http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+            "command": "curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"http://127.0.0.1:4256/h/a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\" || true",
+            "timeout": 7,
+            "type": "command"
           }
         ]
       }

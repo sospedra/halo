@@ -51,19 +51,23 @@ enum ClaudeSetup {
 
     // MARK: - Hooks
 
-    /// Every event that gets the HTTP entry with a 2 s timeout. SessionStart gets only the command entry.
-    static let httpEvents = [
+    /// Every event that gets the post command. SessionStart gets only the launch command.
+    static let events = [
         "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionDenied",
         "Notification", "Stop", "StopFailure", "Interrupt", "SubagentStart", "SubagentStop", "TeammateIdle",
         "TaskCreated", "TaskCompleted", "PreCompact", "PostCompact", "CwdChanged",
     ]
 
-    /// The one entry Halo puts under each event.
+    /// The one entry Halo puts under each event: a curl command that posts the hook to Halo, and that ends with
+    /// success while Halo is closed. Claude Code gives each command 5 s on top of curl's own limit.
     static func entries(_ address: HookAddress) -> Fields {
-        let url = JSONValue.string("http://127.0.0.1:\(address.port)/h/\(address.token)")
-        let http = { (timeout: Double) in JSONValue.object(["type": .string("http"), "url": url, "timeout": .number(timeout)]) }
-        var entries = Dictionary(uniqueKeysWithValues: httpEvents.map { ($0, http(2)) })
-        entries["PermissionRequest"] = http(600)
+        let url = "http://127.0.0.1:\(address.port)/h/\(address.token)"
+        let entry = { (command: String, limit: Double) in
+            JSONValue.object(["type": .string("command"), "command": .string(command), "timeout": .number(limit + 5)])
+        }
+        let post = entry("curl -s -m 2 -o /dev/null -H 'Expect:' --data-binary @- \"\(url)\" || true", 2)
+        var entries = Dictionary(uniqueKeysWithValues: events.map { ($0, post) })
+        entries["PermissionRequest"] = entry("curl -sf -m 600 -H 'Expect:' --data-binary @- \"\(url)\" || true", 600)
         entries["SessionStart"] = .object([
             "type": .string("command"), "async": .bool(true), "command": .string(startCommand(address)),
         ])
@@ -94,10 +98,18 @@ enum ClaudeSetup {
     /// The other ports that Halo's own entries name, sorted: an older build wrote them, and Halo moves them
     /// to its port at its next launch.
     static func formerPorts(in settings: Fields, _ address: HookAddress) -> [UInt16] {
-        let own = (httpEvents + ["PermissionRequest", "SessionStart"]).flatMap { hooks(settings, $0) }
+        let own = (events + ["PermissionRequest", "SessionStart"]).flatMap { hooks(settings, $0) }
             .filter { isHalo($0, token: address.token) }
         let ports = own.compactMap { port(of: $0["url"]?.string ?? $0["command"]?.string ?? "") }
         return Set(ports).subtracting([address.port]).sorted()
+    }
+
+    /// True when one of Halo's own entries is not as this build writes it: an older build wrote it, as an HTTP
+    /// hook, and Halo writes it again at its next launch.
+    static func hasFormerEntries(in settings: Fields, _ address: HookAddress) -> Bool {
+        entries(address).contains { event, wanted in
+            hooks(settings, event).contains { isHalo($0, token: address.token) && $0 != wanted }
+        }
     }
 
     /// The port of the first http://127.0.0.1:<port>/ address in a hook URL or command.
