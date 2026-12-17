@@ -22,12 +22,20 @@ extension ClaudeCodeProvider {
         shared.sources.read { $0 }?.add(projects: URL(filePath: config).appending(path: "projects"))
     }
 
-    /// The claude process itself: its PID names a socket file of a live session.
+    /// The claude process itself: its PID names a socket file of a live session. A socket file can outlive
+    /// a crashed session, and another program can take its PID again, so only a claude process counts.
     private func agentClaim(_ process: ProcessSighting) -> Claim? {
+        guard Self.isClaude(process) else { return nil }
         let socket = options.paths.socketFolders.map { $0.appending(path: "\(process.pid).sock").path }
             .first { FileManager.default.fileExists(atPath: $0) }
         guard let socket, let session = session(ofSocket: socket) else { return nil }
         return Claim(owner: Nodes.session(session), session: session, isAgent: true)
+    }
+
+    /// The claude binary, or a runtime such as node that runs the claude script.
+    static func isClaude(_ process: ProcessSighting) -> Bool {
+        let names = [process.command] + process.arguments.prefix(2).map { URL(filePath: $0).lastPathComponent }
+        return names.contains("claude")
     }
 
     /// Claude Code exports its socket to every Bash command, and a daemonized child keeps it.

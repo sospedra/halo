@@ -33,7 +33,7 @@ public struct InboxWire: Sendable {
 }
 
 extension ClaudeCodeProvider {
-    /// C5 with decision 9.2. A session with no inbox socket gets the resume route of § Chat and references.
+    /// C5 with decision 9.2. A session with no inbox socket, or a dead one, gets the resume route of § Chat and references.
     /// Without hooks the provider offers no chat, so deliver is unsupported.
     func performDeliver(_ node: NodeID, text: String) async -> CommandResult {
         guard capabilities.contains(.chat) else { return .unsupported }
@@ -45,7 +45,8 @@ extension ClaudeCodeProvider {
         do {
             try await wire.write(socket, message.lines(token: inboxToken(of: session)))
         } catch {
-            return .refused(String(describing: error))
+            guard UnixSocket.isDead(error) else { return .refused(String(describing: error)) }
+            return await performResume(node, prompt: text)
         }
         return await watch.result(for: message, wire: wire) { sessionFile(session) }
     }
@@ -254,6 +255,12 @@ public enum UnixSocket {
     }
 
     static let timeout = timeval(tv_sec: 2, tv_usec: 0)
+
+    /// No process listens on the socket file, such as one a crashed session left behind.
+    static func isDead(_ error: any Error) -> Bool {
+        guard case .connect(let code)? = error as? Failure else { return false }
+        return code == ECONNREFUSED || code == ENOENT
+    }
 
     public static func write(_ path: String, _ lines: [Data]) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
