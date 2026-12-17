@@ -4,8 +4,11 @@
 // 2. Runs each probe in its own process and reads its JSON lines.
 // 3. Launches the bundled app in replay mode for the cold launch and the memory of the open window.
 // 4. Prints one line per budget with its value and its limit, then BENCH_OK when every measured budget holds.
+//
+// `Bench --ci` is for a shared CI runner: a timing or CPU budget over its limit prints WARN instead of FAIL.
 import Foundation
 
+let ci = CommandLine.arguments.dropFirst().contains("--ci")
 let checkout = Checkout()
 var measured: [String: Measurement] = [:]
 var problems: [String: String] = [:]
@@ -33,6 +36,7 @@ do {
     exit(1)
 }
 checkout.clean()
-let passed = Report.table(Budget.all, measured: measured, problems: problems)
+if ci { Report.say("Bench: CI runner, so timing and CPU budgets warn. The quiet-Mac run enforces them.") }
+let passed = Report.table(Budget.all, measured: measured, problems: problems, ci: ci)
 Report.finish(passed: passed)
 exit(passed ? 0 : 1)

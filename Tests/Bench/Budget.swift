@@ -9,6 +9,16 @@ struct Budget {
     let unit: String
     var unmeasurable: String?
 
+    /// Timing and CPU budgets hold for the Mac of § Requirements, a 2021 or later MacBook Pro. A shared CI runner
+    /// is a slower virtual machine with other jobs on its host, so `Bench --ci` reports them and the run on a
+    /// quiet Mac enforces them. Sizes, memory, disk and frame counts hold on any machine, so CI enforces those.
+    var timed: Bool { Self.timedKeys.contains(key) }
+
+    static let timedKeys: Set<String> = [
+        "event-to-pixel", "hook-answer", "permission-notice", "core-cpu-idle", "core-cpu-working",
+        "frames-1000", "frames-5000", "still-cpu", "cold-launch", "catch-up", "seek-24h", "seek-older",
+    ]
+
     static let all = [
         Budget(key: "event-to-pixel", title: "Provider event to pixel, p95", limit: 50, unit: "ms"),
         Budget(key: "hook-answer", title: "Hook HTTP response, p99", limit: 1, unit: "ms"),
@@ -35,30 +45,37 @@ struct Budget {
 }
 
 /// The lines Bench prints. The last line is BENCH_OK only when every measured budget holds.
+/// With `ci`, a timed budget over its limit prints WARN and does not fail the run.
 enum Report {
     static func say(_ line: String) {
         FileHandle.standardOutput.write(Data((line + "\n").utf8))
     }
 
     /// Prints one line per budget. Returns true when every measured budget holds and no probe failed.
-    static func table(_ budgets: [Budget], measured: [String: Measurement], problems: [String: String]) -> Bool {
+    static func table(_ budgets: [Budget], measured: [String: Measurement], problems: [String: String], ci: Bool = false) -> Bool {
         var passed = true
         for budget in budgets {
-            let (line, holds) = row(budget, measured[budget.key], problems[budget.key])
+            let (line, holds) = row(budget, measured[budget.key], problems[budget.key], ci: ci)
             say(line)
+            // A GitHub Actions annotation, so the run's summary shows each budget the runner missed.
+            if ci, line.hasPrefix("WARN"), let value = measured[budget.key] {
+                say("::warning title=Bench::\(budget.title): \(number(value.value)) \(budget.unit), limit \(number(budget.limit)) \(budget.unit)")
+            }
             passed = passed && holds
         }
         return passed
     }
 
-    private static func row(_ budget: Budget, _ value: Measurement?, _ problem: String?) -> (String, Bool) {
+    private static func row(_ budget: Budget, _ value: Measurement?, _ problem: String?, ci: Bool) -> (String, Bool) {
         let title = budget.title.padding(toLength: 42, withPad: " ", startingAt: 0)
         if let reason = budget.unmeasurable { return ("SKIP  \(title) not measured here: \(reason)", true) }
         guard let value else { return ("FAIL  \(title) not measured: \(problem ?? "no probe reported it")", false) }
         let holds = value.value <= budget.limit
+        let warns = !holds && ci && budget.timed
         let figures = "\(number(value.value)) \(budget.unit)".padding(toLength: 14, withPad: " ", startingAt: 0)
         let limit = "limit \(number(budget.limit)) \(budget.unit)".padding(toLength: 20, withPad: " ", startingAt: 0)
-        return ("\(holds ? "PASS" : "FAIL")  \(title) \(figures) \(limit) \(value.detail)", holds)
+        let status = holds ? "PASS" : warns ? "WARN" : "FAIL"
+        return ("\(status)  \(title) \(figures) \(limit) \(value.detail)", holds || warns)
     }
 
     private static func number(_ value: Double) -> String {

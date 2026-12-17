@@ -59,7 +59,7 @@ import HaloUI
     }
 
     /// The busy day loaded through the core with Reduce Motion, so nothing turns, breathes or orbits.
-    /// Once the layout sleeps and the gate shuts, the probe counts frames and process CPU for 5 s.
+    /// Once the layout sleeps and the gate shuts, the probe counts frames and process CPU for 5 s, with the clock held.
     static func still(_ context: BenchProbe.Context) async throws -> [Result] {
         let file = context.fixtures.appending(path: "logs/busy-day.jsonl")
         let last = try FixtureProvider.load(file).last?.at
@@ -71,6 +71,9 @@ import HaloUI
         window.feed.onPatch = { patch in if patch.at == last { loaded = true } }
         window.follow()
         try await Measure.wait(for: "the busy day") { loaded }
+        // The clock holds, so no waiting caption turns over during the count. A caption that changes is a change.
+        let held = Date()
+        window.scene.wallClock = { held }
         try await Measure.wait(for: "a still graph", limit: .seconds(30)) { !window.scene.gate.isOpen && window.scene.layout.current().asleep }
         let frames = window.scene.frameCount
         let cpu = Measure.cpuSeconds()
@@ -81,7 +84,7 @@ import HaloUI
         let percent = (Measure.cpuSeconds() - cpu) / seconds * 100
         await window.stop()
         return [
-            Result(name: "still-frames", value: Double(drawn), detail: "frames in \(Int(seconds)) s once the gate shut"),
+            Result(name: "still-frames", value: Double(drawn), detail: "frames in \(Int(seconds)) s once the gate shut, clock held"),
             Result(name: "still-cpu", value: percent, detail: String(format: "process CPU over %.0f s, window, core and layout", seconds)),
         ]
     }
