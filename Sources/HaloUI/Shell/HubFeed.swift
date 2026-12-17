@@ -32,12 +32,32 @@ import HaloKit
     /// because the patch waits behind every patch before it. A setting the hub refuses shows its stored value again.
     public func send(_ intent: Intent, from surface: SurfaceID) {
         let chosen = Self.setting(of: intent)
-        if let chosen { model.choose(chosen) }
-        let (hub, model) = (hub, model)
-        Task {
+        if let chosen { show(chosen) }
+        let hub = hub
+        Task { [weak self] in
             guard case .refused = await hub.send(intent, from: surface), let chosen else { return }
-            model.refuse(chosen)
+            self?.retract(chosen)
         }
+    }
+
+    /// The model and the graph take a chosen setting now.
+    private func show(_ chosen: Setting) {
+        model.choose(chosen)
+        draw(chosen)
+    }
+
+    /// The model and the graph go back to the stored value. A patch cannot take a key away,
+    /// so the graph keeps a refused setting that Core never held.
+    private func retract(_ refused: Setting) {
+        model.refuse(refused)
+        guard let stored = model.world.settings[refused.key] else { return }
+        draw(Setting(key: refused.key, value: stored))
+    }
+
+    private func draw(_ setting: Setting) {
+        var patch = WorldPatch(at: scene.world.at)
+        patch.settings = [setting.key: setting.value]
+        scene.apply(patch)
     }
 
     static func setting(of intent: Intent) -> Setting? {
@@ -48,7 +68,7 @@ import HaloKit
     /// Applies every patch until the hub's stream ends.
     public func follow() async {
         for await patch in patches {
-            scene.apply(patch)
+            scene.apply(model.shown(patch))
             model.apply(patch)
             onPatch(patch)
         }

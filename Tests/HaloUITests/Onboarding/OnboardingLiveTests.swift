@@ -107,6 +107,10 @@ import XCTest
         let followed = "The name curves under the ring. Tasks, lines changed and cost always show. It drifts"
         await settle { specimen() == followed }
         XCTAssertEqual(specimen(), followed, "the session follows before any patch arrives")
+        XCTAssertTrue(try XCTUnwrap(session.segment("Names", "Straight")).press())
+        XCTAssertFalse(rig.scene.options.curvedNames, "the graph behind the sheet draws the choice before its patch arrives")
+        XCTAssertTrue(try XCTUnwrap(session.segment("Names", "Curved")).press())
+        XCTAssertTrue(rig.scene.options.curvedNames)
 
         let sky = try await screen(rig, step: OnboardingFlow.readSky)
         let card = { (title: String) in sky.elements.first { $0.name.hasPrefix(title + ",") }?.name }
@@ -168,12 +172,15 @@ import XCTest
             await settle { await rig.hub.world().settings[owner] == .text(value) }
         }
         XCTAssertEqual(rig.model.world.settings[owner], .text("agent"))
+        XCTAssertEqual(rig.scene.world.settings[owner], .text("agent"), "the graph takes the choice at once too")
         XCTAssertTrue(rig.hub.releaseNext())
         await settle { applied == 1 }
         XCTAssertEqual(rig.model.world.settings[owner], .text("agent"), "the patch of the first choice is older than the second")
+        XCTAssertEqual(rig.scene.world.settings[owner], .text("agent"))
         XCTAssertTrue(rig.hub.releaseNext())
         await settle { applied == 2 }
         XCTAssertEqual(rig.model.world.settings[owner], .text("agent"))
+        XCTAssertEqual(rig.scene.world.settings[owner], .text("agent"))
 
         var later = WorldPatch(at: rig.model.world.at)
         later.settings = [owner: .text("halo")]
@@ -192,6 +199,7 @@ import XCTest
         XCTAssertFalse(rig.model.flag(ShellSettings.menuBarIcon), "the choice shows at once")
         await settle { rig.model.flag(ShellSettings.menuBarIcon) }
         XCTAssertTrue(rig.model.flag(ShellSettings.menuBarIcon))
+        XCTAssertEqual(rig.scene.world.settings[ShellSettings.menuBarIcon], .bool(true), "the graph goes back too")
         rig.guide.set("notifications.owner", .text("halo"))
         await settle { rig.model.world.settings["notifications.owner"] == nil }
         XCTAssertNil(rig.model.world.settings["notifications.owner"], "a setting Core never held is gone again")

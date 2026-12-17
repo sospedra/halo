@@ -63,6 +63,14 @@ public enum ShellSettings {
         world.settings[setting.key] = setting.value
     }
 
+    /// The patch as the window shows it: a setting with a choice that waits for its patch keeps the chosen value.
+    public func shown(_ patch: WorldPatch) -> WorldPatch {
+        guard !choices.isEmpty, !patch.settings.isEmpty else { return patch }
+        var next = patch
+        next.settings = choices.shown(over: patch.settings).filter { patch.settings[$0.key] != nil }
+        return next
+    }
+
     /// True while the person's choice of this setting waits for its patch. Until then the rest of the World,
     /// such as chart 13's state of a setup step, is older than the choice.
     public func awaitsPatch(_ key: String) -> Bool { choices.holds(key) }
