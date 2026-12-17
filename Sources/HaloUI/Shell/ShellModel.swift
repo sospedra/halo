@@ -29,6 +29,9 @@ public enum ShellSettings {
     public private(set) var world = World(at: .distantPast)
     public private(set) var ui = UIMachine()
     @ObservationIgnored public let looks: any LookSource
+    /// Core's settings as the patches gave them, and the person's choices that no patch confirmed yet.
+    @ObservationIgnored private var stored: [String: SettingValue] = [:]
+    @ObservationIgnored private var choices = SettingChoices()
 
     public init(looks: any LookSource) {
         self.looks = looks
@@ -39,13 +42,42 @@ public enum ShellSettings {
     public func flag(_ key: String) -> Bool { ShellSettings.flag(key, in: world.settings) }
 
     public func show(_ next: World) {
-        world = next
+        var shown = next
+        shown.settings = settle(next.settings, over: next.settings)
+        world = shown
     }
 
     /// The whole copy: the graph's fields, plus Core, setup, settings, sends, mutes, and the hidden and parked sets.
     public func apply(_ patch: WorldPatch) {
-        world = Self.applying(patch, to: world)
+        var next = Self.applying(patch, to: world)
+        if !patch.settings.isEmpty { next.settings = settle(patch.settings, over: stored.merging(patch.settings) { _, new in new }) }
+        world = next
         ui.handle(.patch(patch))
+    }
+
+    /// A setting the person chose in this window. Every surface that reads the World shows it at once,
+    /// and the patch that carries it confirms it.
+    public func choose(_ setting: Setting) {
+        guard world.settings[setting.key] != setting.value else { return }
+        choices.choose(setting)
+        world.settings[setting.key] = setting.value
+    }
+
+    /// True while the person's choice of this setting waits for its patch. Until then the rest of the World,
+    /// such as chart 13's state of a setup step, is older than the choice.
+    public func awaitsPatch(_ key: String) -> Bool { choices.holds(key) }
+
+    /// Core refused the setting, so the surfaces show the stored value again.
+    public func refuse(_ setting: Setting) {
+        guard choices.drop(setting) else { return }
+        world.settings = choices.shown(over: stored)
+    }
+
+    /// Takes Core's settings with the values that arrived, and returns what the window shows.
+    private func settle(_ arrived: [String: SettingValue], over next: [String: SettingValue]) -> [String: SettingValue] {
+        stored = next
+        choices.confirm(arrived)
+        return choices.isEmpty ? next : choices.shown(over: next)
     }
 
     @discardableResult

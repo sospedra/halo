@@ -70,7 +70,7 @@ struct ShellChrome: View {
                         )
                     }
                     EmptyStates(
-                        facts: shell.model.facts, removed: SetupRows.removed(shell.model.world),
+                        facts: shell.model.facts, removed: SetupRows.removed(shell.model),
                         openSetup: { shell.onboarding.open(at: SetupEntry.connectStep) },
                         choose: { row, on in shell.send(.set(Setting(key: row.setting, value: .bool(on)))) }
                     )

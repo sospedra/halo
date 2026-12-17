@@ -41,6 +41,7 @@ import Observation
     /// so the keys find the window here.
     weak var window: NSWindow?
     private(set) lazy var onboarding = makeOnboarding()
+    private(set) lazy var feed = HubFeed(scene: scene, model: model, hub: core.hub)
     private let launchedAt = ContinuousClock.now
     /// The moment of the launch, for the launch mark.
     let launched = Date()
@@ -57,7 +58,7 @@ import Observation
         menuBoard = AskBoard(looks: looks)
         quickLook = QuickLook(hub: core.hub, panel: quickLookPanel)
         camera = CameraDirector(scene: scene) { [model] in
-            GraphChrome.banners(link: model.facts.link, removed: SetupRows.removed(model.world).count)
+            GraphChrome.banners(link: model.facts.link, removed: SetupRows.removed(model).count)
                 + HiddenBanner.rows(model.world).count
         }
         services = AppServices(options: options, config: core.place.config)
@@ -82,7 +83,7 @@ import Observation
 
     /// Restores the World, starts the providers, shows the World, then follows its patches.
     func start() async throws {
-        let feed = HubFeed(scene: scene, model: model, hub: core.hub)
+        let feed = feed
         feed.onPatch = { [weak self] patch in self?.react(to: patch) }
         try await core.start()
         await feed.load()
@@ -272,10 +273,9 @@ import Observation
         send(.set(Setting(key: ShellSettings.menuBarIcon, value: .bool(shown))))
     }
 
-    /// An intent from the window, such as a menu item.
+    /// An intent from the window, such as a menu item. A setting shows at once: see `HubFeed.send`.
     func send(_ intent: Intent) {
-        let hub = core.hub
-        Task { _ = await hub.send(intent, from: Self.window) }
+        feed.send(intent, from: Self.window)
     }
 
     /// Brings Halo to the front with the inspector on the node.

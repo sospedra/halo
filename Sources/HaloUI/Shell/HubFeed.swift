@@ -28,6 +28,23 @@ import HaloKit
         model.show(world)
     }
 
+    /// An intent from a surface of the window. A setting shows at once and its patch confirms it,
+    /// because the patch waits behind every patch before it. A setting the hub refuses shows its stored value again.
+    public func send(_ intent: Intent, from surface: SurfaceID) {
+        let chosen = Self.setting(of: intent)
+        if let chosen { model.choose(chosen) }
+        let (hub, model) = (hub, model)
+        Task {
+            guard case .refused = await hub.send(intent, from: surface), let chosen else { return }
+            model.refuse(chosen)
+        }
+    }
+
+    static func setting(of intent: Intent) -> Setting? {
+        guard case .set(let setting) = intent else { return nil }
+        return setting
+    }
+
     /// Applies every patch until the hub's stream ends.
     public func follow() async {
         for await patch in patches {
