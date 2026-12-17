@@ -18,8 +18,12 @@ struct Checkout {
     func log(_ name: String) -> URL { build.appending(path: "bench-\(name).log") }
 
     /// HaloApp with the probes, in its own scratch folder, so the flag never reaches the main build.
+    /// It optimizes for size, as `scripts/bundle-app --release` does, so the probes time the code that ships.
     func buildProbes() async throws -> URL {
-        let arguments = ["swift", "build", "-c", "release", "--product", "HaloApp", "--scratch-path", ".build/bench", "-Xswiftc", "-DHALO_BENCH"]
+        let arguments = [
+            "swift", "build", "-c", "release", "--product", "HaloApp", "--scratch-path", ".build/bench",
+            "-Xswiftc", "-DHALO_BENCH", "-Xswiftc", "-Osize",
+        ]
         try await Run.logged(Run.env, arguments, log: log("build"), in: root, timeout: .seconds(1_800))
         let path = try await Run.capture(Run.env, arguments + ["--show-bin-path"], log: log("build"), in: root, timeout: .seconds(120))
         return URL(filePath: String(decoding: path, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)).appending(path: "HaloApp")
