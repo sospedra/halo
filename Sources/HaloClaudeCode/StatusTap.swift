@@ -298,12 +298,19 @@ public struct StatusLineSetup: Sendable {
         TapCommand.isTap(entry?["command"]?.string ?? "")
     }
 
+    /// The person's own statusLine: any value that is not the tap. Only such a value replaces the saved copy,
+    /// so a statusLine removed by hand never erases the saved command.
+    func isOwn(_ entry: JSONValue?) -> Bool {
+        guard let entry, entry != .null else { return false }
+        return !isHalo(entry)
+    }
+
     /// The config is written first, so the person's command is saved before settings.json changes.
     func install() throws {
         try SettingsFile.edit(settingsFile) { fields in
             let current = fields["statusLine"]
             try HaloConfig.edit(configFile) { config in
-                if !isHalo(current) { config[HaloConfig.statusLineKey] = current ?? .null }
+                if isOwn(current) { config[HaloConfig.statusLineKey] = current }
                 config[HaloConfig.portKey] = .number(Double(port))
                 config[HaloConfig.tokenKey] = .string(token)
             }

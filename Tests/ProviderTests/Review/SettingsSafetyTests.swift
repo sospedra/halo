@@ -3,7 +3,7 @@ import HaloClaudeCode
 import HaloKit
 import XCTest
 
-/// Review findings 01, 04 and 07: Halo never loses a byte of the person's settings.json or status line.
+/// Review findings 01, 04, 07 and 14: Halo never loses a byte of the person's settings.json or status line.
 /// Every test runs on a temporary home folder.
 final class SettingsSafetyTests: XCTestCase {
     var harness: ProviderHarness!
@@ -182,5 +182,64 @@ final class SettingsSafetyTests: XCTestCase {
 
         XCTAssertEqual(result, .unsupported)
         XCTAssertEqual(String(decoding: try Data(contentsOf: settingsFile), as: UTF8.self), text)
+    }
+}
+
+/// Review finding 14: the status line step keeps the person's command.
+final class StatusLineSafetyTests: XCTestCase {
+    var folder: URL!
+    var setup: StatusLineSetup!
+    let mine: [String: Any] = ["type": "command", "command": "~/bin/my-line.sh", "padding": 1]
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appending(path: "review-tap-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        setup = StatusLineSetup(settingsFile: folder.appending(path: ".claude/settings.json"), configFile: folder.appending(path: "data/config.json"))
+        setup.port = 47_811
+        setup.token = "tok3n"
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    func writeSettings(_ object: [String: Any]) throws {
+        try ProviderHarness.write(try JSONSerialization.data(withJSONObject: object), to: setup.settingsFile)
+    }
+
+    func statusLine() throws -> NSDictionary? {
+        let settings = try JSONSerialization.jsonObject(with: Data(contentsOf: setup.settingsFile)) as? [String: Any]
+        return settings?["statusLine"] as? NSDictionary
+    }
+
+    func savedCommand() throws -> String? {
+        let config = try JSONSerialization.jsonObject(with: Data(contentsOf: setup.configFile)) as? [String: Any]
+        return (config?["statusLine"] as? [String: Any])?["command"] as? String
+    }
+
+    // MARK: - 14
+
+    func test_review14_restoringTheTapAfterAHandRemovalKeepsTheSavedCommand() throws {
+        try writeSettings(["model": "opus", "statusLine": mine])
+        try setup.apply(try XCTUnwrap(setup.step()))
+        try writeSettings(["model": "opus"])
+        let banner = try XCTUnwrap(setup.step(), "the step is listed again: a banner offers to restore it")
+
+        try setup.apply(banner)
+
+        XCTAssertEqual(try savedCommand(), "~/bin/my-line.sh")
+        try setup.apply(banner.reverted)
+        XCTAssertEqual(try statusLine(), mine as NSDictionary)
+    }
+
+    func test_review14_aNewCommandOfThePersonReplacesTheSavedCopy() throws {
+        try writeSettings(["statusLine": mine])
+        try setup.apply(try XCTUnwrap(setup.step()))
+        let newer: [String: Any] = ["type": "command", "command": "~/bin/newer.sh"]
+        try writeSettings(["statusLine": newer])
+
+        try setup.apply(try XCTUnwrap(setup.step()))
+
+        XCTAssertEqual(try savedCommand(), "~/bin/newer.sh")
     }
 }
