@@ -6,29 +6,43 @@
 // 4. Prints one line per budget with its value and its limit, then BENCH_OK when every measured budget holds.
 //
 // `Bench --ci` is for a shared CI runner: a timing or CPU budget over its limit prints WARN instead of FAIL.
+// `Bench --only <key,key>` measures the named budgets alone, and builds the bundle only when one of them needs it.
 import Foundation
 
-let ci = CommandLine.arguments.dropFirst().contains("--ci")
+let arguments = Array(CommandLine.arguments.dropFirst())
+let ci = arguments.contains("--ci")
 let checkout = Checkout()
 var measured: [String: Measurement] = [:]
 var problems: [String: String] = [:]
 
-Report.say("Bench: building the probes and the release bundle. Logs: .build/bench-*.log")
+let plan: Plan
 do {
-    let probes = try await checkout.buildProbes()
-    let app = try await checkout.bundleApp()
-    measured.merge(try checkout.bundleSize(app)) { _, new in new }
-    for probe in Probe.all {
+    plan = try Plan(arguments: arguments)
+} catch {
+    Report.say("Bench: \(error)")
+    Report.finish(passed: false)
+    exit(2)
+}
+
+Report.say("Bench: building the probes\(plan.needsBundle ? " and the release bundle" : ""). Logs: .build/bench-*.log")
+do {
+    let probes = plan.probes.isEmpty ? nil : try await checkout.buildProbes()
+    let app = plan.needsBundle ? try await checkout.bundleApp() : nil
+    if let app { measured.merge(try checkout.bundleSize(app)) { _, new in new } }
+    for probe in plan.probes {
+        guard let probes else { break }
         Report.say("Bench: \(probe.name)")
         switch await probe.run(probes, checkout) {
         case .success(let values): measured.merge(values) { _, new in new }
         case .failure(let failure): for key in probe.keys { problems[key] = failure.description }
         }
     }
-    Report.say("Bench: launching the bundled app")
-    switch await AppLaunch.measure(app, checkout) {
-    case .success(let values): measured.merge(values) { _, new in new }
-    case .failure(let failure): for key in AppLaunch.keys { problems[key] = failure.description }
+    if let app, plan.launches {
+        Report.say("Bench: launching the bundled app")
+        switch await AppLaunch.measure(app, checkout) {
+        case .success(let values): measured.merge(values) { _, new in new }
+        case .failure(let failure): for key in AppLaunch.keys { problems[key] = failure.description }
+        }
     }
 } catch {
     Report.say("Bench: \(error)")
@@ -37,6 +51,6 @@ do {
 }
 checkout.clean()
 if ci { Report.say("Bench: CI runner, so timing and CPU budgets warn. The quiet-Mac run enforces them.") }
-let passed = Report.table(Budget.all, measured: measured, problems: problems, ci: ci)
+let passed = Report.table(plan.budgets, measured: measured, problems: problems, ci: ci)
 Report.finish(passed: passed)
 exit(passed ? 0 : 1)

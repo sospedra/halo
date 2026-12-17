@@ -15,6 +15,10 @@ struct Probe {
         Probe(name: "hooks", keys: ["hook-answer", "permission-notice"], timeout: .seconds(120)),
         Probe(name: "core", keys: ["core-memory", "core-cpu-idle", "core-cpu-working"], timeout: .seconds(180)),
         Probe(name: "month", keys: ["disk-30-days", "seek-24h", "seek-older", "catch-up"], timeout: .seconds(900)),
+        Probe(name: "reduce-cost", keys: ["reduce-cost"], timeout: .seconds(120)),
+        Probe(name: "busy-day-core", keys: ["busy-day-core"], timeout: .seconds(300)),
+        Probe(name: "busy-day", keys: ["busy-day"], timeout: .seconds(300)),
+        Probe(name: "hidden-cpu", keys: ["hidden-cpu", "hidden-frames"], timeout: .seconds(300)),
     ]
 
     func run(_ binary: URL, _ checkout: Checkout) async -> Result<[String: Measurement], Run.Failure> {

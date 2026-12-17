@@ -17,6 +17,7 @@ struct Budget {
     static let timedKeys: Set<String> = [
         "event-to-pixel", "hook-answer", "permission-notice", "core-cpu-idle", "core-cpu-working",
         "frames-1000", "frames-5000", "still-cpu", "cold-launch", "catch-up", "seek-24h", "seek-older",
+        "reduce-cost", "busy-day-core", "busy-day", "hidden-cpu",
     ]
 
     static let all = [
@@ -41,6 +42,11 @@ struct Budget {
         Budget(key: "seek-24h", title: "History seek in the last 24 hours", limit: 100, unit: "ms"),
         Budget(key: "seek-older", title: "History seek before the last 24 hours", limit: 300, unit: "ms"),
         Budget(key: "disk-30-days", title: "Disk for 30 days of events", limit: 200, unit: "MB"),
+        Budget(key: "reduce-cost", title: "One reduce at 1,000 nodes, p99", limit: 0.5, unit: "ms"),
+        Budget(key: "busy-day-core", title: "Core CPU on a busy day", limit: 2, unit: "%"),
+        Budget(key: "busy-day", title: "App CPU on a busy day, window visible", limit: 5, unit: "%"),
+        Budget(key: "hidden-cpu", title: "App CPU on a busy day, window hidden", limit: 1, unit: "%"),
+        Budget(key: "hidden-frames", title: "Frames while the window is hidden", limit: 0, unit: "frames"),
     ]
 }
 
