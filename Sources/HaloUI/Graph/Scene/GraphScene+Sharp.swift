@@ -38,10 +38,18 @@ extension GraphScene {
     /// Queues every sprite whose textures no longer match the zoom, the nearest to the middle of the window first.
     func queueSharpening() {
         rest.sharpness = sharpnessInView()
+        sharpenLines()
         let center = rig.pose.center
         let waiting = sprites.filter { $0.value.sharpness != sharpness(at: $0.value.position) }
         blurred = waiting.keys.sorted { a, b in
             Self.distance(waiting[a]?.position, center) > Self.distance(waiting[b]?.position, center)
+        }
+    }
+
+    /// The marks on the lines in view draw sharp too: a note, an arrow, a badge. They are few, so they draw at once.
+    func sharpenLines() {
+        for line in lines.values where line.sharpness != sharpness(at: line.position) {
+            line.sharpen(to: sharpness(at: line.position), store: store)
         }
     }
 

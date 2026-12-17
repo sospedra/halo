@@ -118,13 +118,22 @@ extension GraphScene {
         settleCamera()
     }
 
-    /// The camera came to rest. Captions and labels take their size at the new zoom, nodes draw again when a
-    /// caption mark lies between the two zooms, the lively layout keeps room for the text, and the sprites in view
-    /// queue to draw sharp. Captions show or hide at zoom 0.6 and 1.25, and keep their size below zoom 1.
+    /// The camera came to rest. After a zoom, the text takes its size. After any move, the sprites that came
+    /// into view queue to draw sharp. A pan at one zoom costs no more than that queue.
     func settleCamera() {
         let before = rest.zoom
-        rest = CameraRest(zoom: rig.pose.zoom)
+        rest = CameraRest(zoom: rig.pose.zoom, sharpness: rest.sharpness)
         layoutZoom = nil
+        if before != rest.zoom { retext(from: before) }
+        queueSharpening()
+        boundsChanged = true
+        open()
+    }
+
+    /// Captions and labels take their size at the new zoom, nodes draw again when a caption mark lies between
+    /// the two zooms, and the lively layout keeps room for the text. Captions show or hide at zoom 0.6 and
+    /// 1.25, and keep their size below zoom 1.
+    private func retext(from before: CGFloat) {
         work.textPasses += 1
         if captionScale != max(Metrics.captionMinimumScale, 1 / before) {
             for sprite in sprites.values { sprite.captionScale = captionScale }
@@ -133,9 +142,6 @@ extension GraphScene {
         applyDetail()
         syncLabels()
         reserveText()
-        queueSharpening()
-        boundsChanged = true
-        open()
     }
 
     /// Every node draws again for a zoom past a caption mark. In still motion no node moves for it, so they draw
