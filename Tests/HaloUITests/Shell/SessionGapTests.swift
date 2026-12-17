@@ -91,10 +91,13 @@ import XCTest
         let world = core.model.world
         let hub = RecordingHub(world)
         let ends = ends(on: hub)
+        var shown = 0
+        ends.onNotice = { shown += 1 }
 
         await ends.run(try endAction(of: a, in: world), in: world)
         XCTAssertEqual(hub.intents, [.end(a)])
         XCTAssertEqual(ends.notices, [], "an end that Halo takes says nothing")
+        XCTAssertEqual(shown, 0)
 
         ends.stillRuns([ProcessMark(pid: 100, seen: world.at, isAgent: true), ProcessMark(pid: 222, seen: world.at)], in: world)
         XCTAssertEqual(ends.notices.map(\.text), ["Halo could not end web-perf. One of its processes still runs."])
@@ -105,6 +108,7 @@ import XCTest
         await ends.run(SessionMenu.stopAll(world), in: world)
         XCTAssertEqual(ends.notices.last?.text, "Halo could not stop the sessions. Halo is not running.")
         XCTAssertEqual(ends.notices.count, 3, "one notice per refusal")
+        XCTAssertEqual(shown, 3, "each notice asks the app to show the window")
 
         let size = CGSize(width: 900, height: 300)
         let sky = try XCTUnwrap(DisplayTests.render(Tokens.Sky.base.color, size: size))

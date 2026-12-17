@@ -11,6 +11,8 @@ public struct WindowNotice: Identifiable, Sendable, Equatable {
 /// Each time Halo ends less than the person asked, the window says why in a notice.
 @MainActor @Observable public final class SessionEnds {
     public private(set) var notices: [WindowNotice] = []
+    /// Runs after each new notice, so the app can show the window that holds it.
+    @ObservationIgnored public var onNotice: @MainActor () -> Void = {}
     @ObservationIgnored private let hub: any Hub
     @ObservationIgnored private let surface: SurfaceID
     @ObservationIgnored private var count = 0
@@ -42,6 +44,7 @@ public struct WindowNotice: Identifiable, Sendable, Equatable {
         guard let text else { return }
         count += 1
         notices.append(WindowNotice(id: count, text: text))
+        onNotice()
     }
 }
 
