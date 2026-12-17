@@ -50,7 +50,8 @@ extension Shell {
     /// Sends the intent of a menu item, after its question when it has one. An item that is off asks nothing:
     /// the window says why it is off. So does an end that the hub refuses.
     func run(_ action: SessionAction) {
-        guard !action.isEnabled || action.confirm.map(QuitDialog.confirms) ?? true else { return }
+        let question = action.isEnabled ? action.confirm : nil
+        guard question.map(QuitDialog.confirms) ?? true else { return }
         let world = model.world
         Task { await ends.run(action, in: world) }
     }

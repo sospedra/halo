@@ -130,6 +130,13 @@ final class UserNotifierTests: XCTestCase {
         XCTAssertEqual(center.asks, 0)
     }
 
+    func test_systemCenterReadsTheAnswerMacOSHolds() {
+        XCTAssertEqual(SystemNoticeCenter.status(.notDetermined), .unasked)
+        XCTAssertEqual(SystemNoticeCenter.status(.denied), .denied)
+        XCTAssertEqual(SystemNoticeCenter.status(.authorized), .allowed)
+        XCTAssertEqual(SystemNoticeCenter.status(.provisional), .allowed)
+    }
+
     func test_R4_systemCenterNamesClickAndDismissal() {
         XCTAssertEqual(SystemNoticeCenter.action(UNNotificationDefaultActionIdentifier), NoticeResponse.click)
         XCTAssertEqual(SystemNoticeCenter.action(UNNotificationDismissActionIdentifier), NoticeResponse.dismiss)
