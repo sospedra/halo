@@ -50,6 +50,12 @@ public struct UsageSummary: Sendable, Equatable {
     /// A reading older than this shows its age.
     public static let staleAge: TimeInterval = 600
 
+    /// True when a patch holds something the capsule reads: a plan window, a session, or the pace setting.
+    public static func reads(_ patch: WorldPatch) -> Bool {
+        patch.usage != nil || !patch.removedNodes.isEmpty || patch.settings[paceSetting] != nil
+            || patch.nodes.contains { $0.kind == .session || $0.kind == .teammate }
+    }
+
     public static func make(_ world: World, now: Date, options: Options = Options()) -> UsageSummary {
         let pace = world.settings[paceSetting] != .bool(false)
         let windows = UsageWindows(now: now, calendar: options.calendar, pace: pace)

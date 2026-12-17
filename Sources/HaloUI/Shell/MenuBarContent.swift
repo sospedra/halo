@@ -43,7 +43,7 @@ public struct MenuBarContent<Requests: View>: View {
                     SessionRow(node: node, look: model.looks.look(of: node), now: model.world.at) { open(id) }
                 }
             }
-            UsageCapsuleView(world: model.world)
+            UsageCapsuleView(model: model)
             Divider()
             Button { open(nil) } label: { MenuItemLabel(title: "Open Halo") }
             Button(action: settings) { MenuItemLabel(title: "Settings…") }

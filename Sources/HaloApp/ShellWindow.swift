@@ -30,7 +30,7 @@ struct ShellWindow: View {
         .ignoresSafeArea()
         .animation(entrance.animation, value: shell.inspector.isOpen)
         .environment(\.keyMap, shell.settings.keyMap)
-        .environment(\.haloTextSize, AppearanceSettings.textScale(shell.model.world.settings))
+        .environment(\.haloTextSize, AppearanceSettings.textScale(shell.model.tables.settings))
         .frame(minWidth: Metrics.minimumWindow.width, minHeight: Metrics.minimumWindow.height)
         .background(WindowReader { window in attach(window) })
         .onAppear {
@@ -75,8 +75,8 @@ struct ShellChrome: View {
                         choose: { row, on in shell.send(.set(Setting(key: row.setting, value: .bool(on)))) }
                     )
                 }
-                HiddenBanners(rows: HiddenBanner.rows(shell.model.world), above: shell.setupBanners) { shell.send($0) }
-                SessionNotices(ends: shell.ends, above: shell.setupBanners + HiddenBanner.rows(shell.model.world).count)
+                HiddenBanners(rows: HiddenBanner.rows(shell.model.tables), above: shell.setupBanners) { shell.send($0) }
+                SessionNotices(ends: shell.ends, above: shell.setupBanners + HiddenBanner.rows(shell.model.tables).count)
                 Toolbar(model: shell.model, inspector: shell.inspectorInset) { name in shell.perform(named: name) }
                 ShortcutOverlays(model: shell.model, actions: shell.overlayActions)
                 NewSessionOverlay(model: shell.model, controller: shell.newSession) { shell.perform(.close) }
@@ -134,7 +134,7 @@ struct WindowReader: NSViewRepresentable {
 extension Shell {
     /// The banners of the empty states. The banners of hidden sessions start under them.
     var setupBanners: Int {
-        GraphChrome.banners(link: model.facts.link, removed: SetupRows.removed(model.world).count)
+        GraphChrome.banners(link: model.facts.link, removed: SetupRows.removed(model.tables).count)
     }
 
     var cardActions: AskActions {

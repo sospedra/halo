@@ -62,7 +62,7 @@ import Observation
         self.ends = ends
         camera = CameraDirector(scene: scene) { [model] in
             GraphChrome.banners(link: model.facts.link, removed: SetupRows.removed(model).count)
-                + HiddenBanner.rows(model.world).count + ends.notices.count
+                + HiddenBanner.rows(model.tables).count + ends.notices.count
         }
         services = AppServices(options: options, config: core.place.config)
         settings.commandLink = HelperCommand.offer(options)

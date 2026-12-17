@@ -31,6 +31,11 @@ public enum ShellSettings {
     /// What the toolbar and the menu bar show about the World. It follows each patch, and it changes only when
     /// a fact changed, so a view that reads it draws again only then.
     public private(set) var facts: WorldFacts
+    /// What the usage capsule shows. It changes only when a figure on the capsule changed, so the capsule and
+    /// the toolbar around it lay out again only then, not at each patch.
+    public private(set) var usage = UsageSummary()
+    /// Counts the patches that changed a small table of the World. `tables` reads it.
+    private var tablesRevision = 0
     @ObservationIgnored public let looks: any LookSource
     @ObservationIgnored private var ledger: FactsLedger
     /// Core's settings as the patches gave them, and the person's choices that no patch confirmed yet.
@@ -45,12 +50,30 @@ public enum ShellSettings {
 
     public func flag(_ key: String) -> Bool { ShellSettings.flag(key, in: world.settings) }
 
+    /// The World for chrome that reads only its small tables: settings, setup steps, providers, notices, Core,
+    /// the muted, hidden and parked sets, and the names of hidden sessions. A view that reads it draws again
+    /// when a patch changed one of those, and not at each patch. Never read a node of another kind from it.
+    public var tables: World {
+        _ = tablesRevision
+        return _world
+    }
+
+    static func changesTables(_ patch: WorldPatch, of world: World) -> Bool {
+        if !patch.settings.isEmpty || !patch.setup.isEmpty || !patch.setupReasons.isEmpty { return true }
+        if patch.hidden != nil || patch.parked != nil || patch.muted != nil || patch.core != nil { return true }
+        if !patch.providers.isEmpty || !patch.notices.isEmpty { return true }
+        guard !world.hidden.isEmpty else { return false }
+        return patch.nodes.contains { world.hidden[.node($0.id)] != nil } || patch.removedNodes.contains { world.hidden[.node($0)] != nil }
+    }
+
     public func show(_ next: World) {
         var shown = next
         shown.settings = settle(next.settings, over: next.settings)
         world = shown
         ledger = FactsLedger(shown, looks: looks)
         publishFacts()
+        publishUsage()
+        tablesRevision += 1
     }
 
     /// The whole copy, changed in place: the graph's fields, plus Core, setup, settings, sends, mutes,
@@ -60,11 +83,27 @@ public enum ShellSettings {
         if !patch.settings.isEmpty { world.settings = settle(patch.settings, over: stored.merging(patch.settings) { _, new in new }) }
         ledger.apply(patch, to: world, looks: looks)
         publishFacts()
-        ui.handle(.patch(patch))
+        if UsageSummary.reads(patch) { publishUsage() }
+        if Self.changesTables(patch, of: world) { tablesRevision += 1 }
+        var next = ui
+        next.handle(.patch(patch))
+        if next != ui { ui = next }
     }
 
     private func publishFacts() {
         if ledger.facts != facts { facts = ledger.facts }
+    }
+
+    private func publishUsage() {
+        let next = UsageSummary.make(world, now: Date())
+        if next != usage { usage = next }
+    }
+
+    /// The usage capsule at a time, such as each minute of its clock. The view that calls this reads `usage`
+    /// alone, so it draws again when a figure changed and not when any other part of the World did.
+    public func usage(at now: Date, options: UsageSummary.Options = UsageSummary.Options()) -> UsageSummary {
+        _ = usage
+        return UsageSummary.make(_world, now: now, options: options)
     }
 
     /// A setting the person chose in this window. Every surface that reads the World shows it at once,
@@ -73,6 +112,7 @@ public enum ShellSettings {
         guard world.settings[setting.key] != setting.value else { return }
         choices.choose(setting)
         world.settings[setting.key] = setting.value
+        tablesRevision += 1
     }
 
     /// The patch as the window shows it: a setting with a choice that waits for its patch keeps the chosen value.
@@ -91,6 +131,7 @@ public enum ShellSettings {
     public func refuse(_ setting: Setting) {
         guard choices.drop(setting) else { return }
         world.settings = choices.shown(over: stored)
+        tablesRevision += 1
     }
 
     /// Takes Core's settings with the values that arrived, and returns what the window shows.

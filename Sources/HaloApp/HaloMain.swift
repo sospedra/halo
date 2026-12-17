@@ -35,7 +35,7 @@ struct HaloMain: App {
         Window("Settings", id: Self.settingsID) {
             if let shell = delegate.shell {
                 SettingsView(store: shell.settings)
-                    .environment(\.haloTextSize, AppearanceSettings.textScale(shell.model.world.settings))
+                    .environment(\.haloTextSize, AppearanceSettings.textScale(shell.model.tables.settings))
             }
         }
         .windowResizability(.contentSize)
@@ -78,7 +78,7 @@ struct MenuBarWindow: View {
             },
             quit: { Shell.quitFromPerson() }
         )
-        .environment(\.haloTextSize, AppearanceSettings.textScale(shell.model.world.settings))
+        .environment(\.haloTextSize, AppearanceSettings.textScale(shell.model.tables.settings))
         .onAppear { shell.openWindow = { openWindow(id: HaloMain.windowID) } }
     }
 }

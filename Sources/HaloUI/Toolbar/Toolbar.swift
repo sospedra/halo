@@ -38,14 +38,14 @@ public struct Toolbar: View {
     private var bottomRow: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .bottom, spacing: ToolbarMetrics.spacing) {
-                UsageCapsuleView(world: model.world)
+                UsageCapsuleView(model: model)
                 Spacer(minLength: ToolbarMetrics.spacing)
                 ZoomButtons(key: key)
             }
             VStack(alignment: .trailing, spacing: ToolbarMetrics.spacing) {
                 ZoomButtons(key: key)
                 HStack {
-                    UsageCapsuleView(world: model.world)
+                    UsageCapsuleView(model: model)
                     Spacer(minLength: 0)
                 }
             }

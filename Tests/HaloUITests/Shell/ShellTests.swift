@@ -135,6 +135,49 @@ final class ShellFactsTests: XCTestCase {
         XCTAssertEqual(model.facts, WorldFacts(world, looks: model.looks))
     }
 
+    /// The toolbar reads the usage summary, and the banners of the window read the small tables of the World.
+    /// A tool call of a session changes neither, so neither draws again. A setting and a plan window do.
+    @MainActor func test_aToolCallRedrawsNoChrome() throws {
+        let model = ShellModel(looks: ShellLooks())
+        let day = try FixtureProvider.load(Checkout.fixtures.appending(path: "logs/busy-day.jsonl"))
+        let world = day.reduce(World(at: .distantPast)) { reduce($0, $1).0 }
+        model.show(world)
+        let session = try XCTUnwrap(model.facts.liveSessions.first)
+        let draws = DrawCount()
+        func watch() {
+            withObservationTracking {
+                _ = model.usage(at: world.at)
+                _ = model.tables.settings
+                _ = model.ui.isHistory
+            } onChange: { draws.add() }
+        }
+
+        model.apply(WorldPatch(at: world.at))
+        watch()
+        let call = ToolCall(id: ToolCallID("chrome-call"), tool: "Bash", verb: .run, summary: "ls")
+        let event = Event(id: EventID("chrome-1"), at: world.at.addingTimeInterval(1), provider: ProviderID("claude-code"), subject: session, kind: .toolStarted(call))
+        let patches = reduce(world, event).1.compactMap { effect -> WorldPatch? in
+            if case .publish(let patch) = effect { patch } else { nil }
+        }
+        XCTAssertFalse(patches.allSatisfy(\.nodes.isEmpty), "the tool call changes its session")
+        for patch in patches { model.apply(patch) }
+        XCTAssertEqual(draws.count, 0, "a tool call draws no chrome again")
+        XCTAssertNotNil(model.world.nodes[session]?.inFlight.first { $0.id == call.id }, "the World still took the call")
+
+        var setting = WorldPatch(at: world.at.addingTimeInterval(2))
+        setting.settings = ["appearance.textSize": .text("large")]
+        model.apply(setting)
+        XCTAssertEqual(draws.count, 1, "a setting draws the chrome again")
+        XCTAssertEqual(model.tables.settings["appearance.textSize"], .text("large"))
+
+        watch()
+        var plan = WorldPatch(at: world.at.addingTimeInterval(3))
+        plan.usage = [UsageWindow(name: "session", used: 0.5, resetsAt: nil)]
+        model.apply(plan)
+        XCTAssertEqual(draws.count, 2, "a plan window draws the usage capsule again")
+        XCTAssertNotNil(model.usage.gauge)
+    }
+
     /// After the busy day: a request on one session, then each live session vanishes or ends, an hourly sweep,
     /// and a reading two days later.
     static func lateDay() throws -> [Event] {
@@ -154,6 +197,14 @@ final class ShellFactsTests: XCTestCase {
         events.append(Event(id: EventID("late-usage"), at: end.addingTimeInterval(2 * 86_400), provider: ProviderID("claude-code"), subject: NodeID("halo/core"), kind: .usageWindow(usage)))
         return events
     }
+}
+
+/// Counts the times an observed read asked to draw again.
+final class DrawCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    var count: Int { lock.withLock { value } }
+    func add() { lock.withLock { value += 1 } }
 }
 
 final class Recorder: Notifier, @unchecked Sendable {

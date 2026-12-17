@@ -95,7 +95,7 @@ public enum SetupRows {
     /// The steps someone removed by hand, as the window shows them. A step the person switched on here
     /// waits for chart 13 to follow, so it is not one of them.
     @MainActor public static func removed(_ model: ShellModel) -> [SetupRow] {
-        removed(model.world).filter { !model.awaitsPatch($0.setting) }
+        removed(model.tables).filter { !model.awaitsPatch($0.setting) }
     }
 
     /// A step no copy names reads by its id: "claude-code/notifications" is Notifications.

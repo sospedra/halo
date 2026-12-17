@@ -4,17 +4,35 @@ import SwiftUI
 /// The usage capsule at the bottom left of the window. It reads the World and redraws each minute,
 /// so the pace and the age of a reading stay current.
 public struct UsageCapsuleView: View {
-    private let world: World
+    /// A World as it is, or the window's model, whose summary changes only when a figure did.
+    private enum Source {
+        case world(World)
+        case model(ShellModel)
+    }
+
+    private let source: Source
     private let options: UsageSummary.Options
 
     public init(world: World, options: UsageSummary.Options = UsageSummary.Options()) {
-        self.world = world
+        source = .world(world)
+        self.options = options
+    }
+
+    public init(model: ShellModel, options: UsageSummary.Options = UsageSummary.Options()) {
+        source = .model(model)
         self.options = options
     }
 
     public var body: some View {
         TimelineView(.everyMinute) { context in
-            UsageCapsule(summary: .make(world, now: context.date, options: options))
+            UsageCapsule(summary: summary(at: context.date))
+        }
+    }
+
+    private func summary(at now: Date) -> UsageSummary {
+        switch source {
+        case .world(let world): .make(world, now: now, options: options)
+        case .model(let model): model.usage(at: now, options: options)
         }
     }
 }
