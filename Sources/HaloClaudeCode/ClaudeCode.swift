@@ -6,6 +6,7 @@ public struct ClaudeCodeProvider: AgentProvider {
     public let options: ClaudeCodeOptions
     let shared = Shared()
     let claims = ClaimBook()
+    let pages = PageBook()
 
     public init(options: ClaudeCodeOptions) {
         self.options = options
@@ -44,8 +45,11 @@ public struct ClaudeCodeProvider: AgentProvider {
     /// C4: the newest items first, read tail first. A session outside the index opens on demand, never indexed.
     public func transcript(_ node: NodeID, _ page: Page) async throws -> [TranscriptItem] {
         guard let source = transcriptSource(node) else { return [] }
-        return TranscriptPages.page(source.url, page, filter: source.filter)
+        return TranscriptPages.page((source.url, source.filter), page, book: pages)
     }
+
+    /// The bytes that `transcript(_:_:)` took from disk since the provider started.
+    public var transcriptBytesRead: UInt64 { pages.bytesRead }
 
     /// § Process ownership with decision 9.18, in Ownership.swift.
     public func owner(of process: ProcessSighting) -> NodeID? {

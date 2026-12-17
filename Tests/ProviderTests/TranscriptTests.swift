@@ -237,6 +237,138 @@ final class TranscriptTests: XCTestCase {
         await harness.stop()
     }
 
+    /// One line of a long session: a prompt, a reply, a thinking block, or a tool call with its large result.
+    static func line(_ type: String, _ uuid: String, second: Int, content: Any) throws -> Data {
+        let line: [String: Any] = [
+            "isSidechain": false, "type": type, "uuid": uuid, "sessionId": session, "cwd": "/Users/dev/code/lantern",
+            "timestamp": String(format: "2026-12-16T%02d:%02d:%02d.000Z", second / 3_600, second / 60 % 60, second % 60),
+            "message": ["role": type, "content": content],
+        ]
+        return try JSONSerialization.data(withJSONObject: line) + Data([0x0A])
+    }
+
+    /// A turn of a long session: the prompt, ten steps of thinking, a tool call and a 16 KB result, then the reply.
+    static func longTurn(_ turn: Int) throws -> Data {
+        let output = String(repeating: "let gauge = ring.width(42)\n", count: 700)
+        var lines = try line("user", "turn-\(turn)-prompt", second: turn * 60, content: "prompt \(turn)")
+        for step in 0..<10 {
+            let id = "turn-\(turn)-step-\(step)"
+            let second = turn * 60 + step * 3
+            lines += try line("assistant", id + "-thinking", second: second + 1, content: [["type": "thinking", "thinking": "", "signature": "c2lnbg"]])
+            lines += try line("assistant", id + "-call", second: second + 2, content: [["type": "tool_use", "id": id, "name": "Read", "input": ["file_path": "/Users/dev/code/lantern/Ring.swift"]]])
+            lines += try line("user", id + "-result", second: second + 3, content: [["type": "tool_result", "tool_use_id": id, "content": output]])
+        }
+        return try lines + line("assistant", "turn-\(turn)-reply", second: turn * 60 + 40, content: [["type": "text", "text": "reply \(turn)"]])
+    }
+
+    func test_largeTranscriptOpensFromItsEnd() async throws {
+        let turns = 120
+        var size = 0
+        let harness = try ProviderHarness { paths in
+            let file = paths.projectsFolders[0].appending(path: "-Users-dev-code-lantern/\(Self.session).jsonl")
+            try ProviderHarness.write(Data(), to: file)
+            for turn in 0..<turns {
+                let lines = try Self.longTurn(turn)
+                try ProviderHarness.append(lines, to: file)
+                size += lines.count
+            }
+        }
+        XCTAssertGreaterThan(size, 20 * 1_048_576)
+        let chunk: UInt64 = 256 * 1_024
+
+        let newest = try await harness.provider.transcript(Self.node, Page())
+        XCTAssertEqual(newest.count, 50)
+        XCTAssertEqual(newest.first?.text, "reply \(turns - 1)")
+        XCTAssertEqual(newest.map(\.at), newest.map(\.at).sorted(by: >))
+        let firstRead = harness.provider.transcriptBytesRead
+        XCTAssertGreaterThan(firstRead, 0)
+        XCTAssertLessThan(firstRead, UInt64(size) / 20, "the newest page reads the end of the file, never the whole file")
+
+        var rows = newest
+        for _ in 0..<4 {
+            rows += try await harness.provider.transcript(Self.node, Page(before: rows.last?.id))
+        }
+        XCTAssertEqual(rows.count, 250)
+        XCTAssertEqual(Set(rows.map(\.id)).count, 250, "no row comes twice")
+        XCTAssertEqual(rows.map(\.at), rows.map(\.at).sorted(by: >))
+        let olderRead = harness.provider.transcriptBytesRead - firstRead
+        XCTAssertLessThanOrEqual(olderRead, 4 * (firstRead + chunk), "an older page reads on from the page before it")
+
+        let whole = try await harness.provider.transcript(Self.node, Page(limit: 10_000))
+        XCTAssertEqual(Array(whole.prefix(250)), rows)
+        XCTAssertEqual(whole.last?.text, "prompt 0")
+    }
+
+    func test_thinkingBlocksAreStepRowsOfTheTranscript() async throws {
+        let harness = try ProviderHarness { paths in
+            let file = paths.projectsFolders[0].appending(path: "-Users-dev-code-lantern/\(Self.session).jsonl")
+            try ProviderHarness.write(try Self.longTurn(0), to: file)
+        }
+        let rows = try await harness.provider.transcript(Self.node, Page(limit: 100))
+        XCTAssertEqual(rows.count, 22)
+        XCTAssertEqual(rows.filter { $0.role == .user }.map(\.text), ["prompt 0"])
+        XCTAssertEqual(rows.filter { $0.role == .assistant }.map(\.text), ["reply 0"])
+        let steps = rows.filter { $0.role == .tool }
+        XCTAssertEqual(steps.filter { $0.tool != nil }.count, 10)
+        XCTAssertEqual(steps.filter { $0.tool == nil }.map(\.text), Array(repeating: "Thinking", count: 10))
+
+        let timed = "31805965-0000-4000-8000-000000000002"
+        try ProviderHarness.write(Fixture.transcript("peer-message.jsonl"), to: harness.transcript(timed, project: "-Users-dev-code-meridian"))
+        let recorded = try await harness.provider.transcript(NodeID("claude-code/session/\(timed)"), Page(limit: 500))
+        XCTAssertTrue(recorded.contains { $0.role == .tool && $0.tool == nil && $0.text == "Thought for 0.5 s" })
+    }
+
+    /// A FIFO stands in for a slow disk: the read waits in `open` until a writer comes. The test goes on
+    /// on the main actor meanwhile, which it could not do if the read held the main thread. If the read did
+    /// hold it, the rescue thread writes after 5 s, so the test fails and does not hang.
+    @MainActor func test_transcriptReadLeavesTheMainThreadFree() async throws {
+        var fifo = URL(filePath: "/")
+        let harness = try ProviderHarness { paths in
+            fifo = paths.projectsFolders[0].appending(path: "-Users-dev-code-lantern/\(Self.session).jsonl")
+            try FileManager.default.createDirectory(at: fifo.deletingLastPathComponent(), withIntermediateDirectories: true)
+            XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
+        }
+        let provider = harness.provider
+        let rescued = Locked(false)
+        let path = fifo.path
+        Thread.detachNewThread {
+            Thread.sleep(forTimeInterval: 5)
+            let descriptor = open(path, O_WRONLY | O_NONBLOCK)
+            guard descriptor >= 0 else { return }
+            rescued.set(true)
+            close(descriptor)
+        }
+        let reading = Task { @MainActor in try await provider.transcript(Self.node, Page()) }
+        var turns = 0
+        for _ in 0..<5 {
+            try await Task.sleep(for: .milliseconds(20))
+            MainActor.assertIsolated()
+            turns += 1
+        }
+        XCTAssertFalse(rescued.value, "the read held the main thread")
+        try await Self.release(fifo)
+        let rows = try await reading.value
+        XCTAssertEqual(rows, [])
+        XCTAssertEqual(turns, 5)
+        XCTAssertFalse(rescued.value, "the read held the main thread")
+    }
+
+    /// A flag two threads share.
+    final class Locked: @unchecked Sendable {
+        private let lock = NSLock()
+        private var flag: Bool
+
+        init(_ flag: Bool) {
+            self.flag = flag
+        }
+
+        var value: Bool { lock.withLock { flag } }
+
+        func set(_ next: Bool) {
+            lock.withLock { flag = next }
+        }
+    }
+
     /// Opens the FIFO for writing once the scan reads it, writes one line and closes it.
     static func release(_ fifo: URL) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
