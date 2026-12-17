@@ -50,6 +50,8 @@ public final class InspectorController {
     public private(set) var notice: String?
     /// The last session inspected in this window, where Reference in chat puts a reference.
     public private(set) var chatTarget: NodeID?
+    /// The Show steps switch of the Chat header: thinking and tool rows show. One choice per window, off at launch.
+    public private(set) var showsSteps = false
     /// The inspector of a replay shows the past: its Chat tab has no send bubbles and no composer.
     public let readOnly: Bool
 
@@ -61,6 +63,8 @@ public final class InspectorController {
     @ObservationIgnored private var lastSend: Task<Void, Never>?
     @ObservationIgnored private var loading: Set<String> = []
     @ObservationIgnored private var stale: Set<String> = []
+    /// The nodes whose transcript is read back to its first row.
+    @ObservationIgnored private var readToStart: Set<NodeID> = []
 
     public init(
         hub: any Hub, world: World = World(at: .distantPast), system: InspectorSystem = .live,
@@ -86,6 +90,11 @@ public final class InspectorController {
 
     public func composer(of node: NodeID) -> Composer { composers[node] ?? Composer() }
 
+    /// The transcript rows the Chat and Transcript tabs draw, oldest first: the messages, and the steps when they show.
+    public func rows(of node: NodeID) -> [TranscriptItem] {
+        ChatRows.shown(transcripts[node] ?? [], steps: showsSteps)
+    }
+
     /// The shown page has a composer, and the inspector may send from it.
     public var canCompose: Bool { !readOnly && page?.hasComposer == true }
 
@@ -103,7 +112,7 @@ public final class InspectorController {
     }
 
     public func apply(_ patch: WorldPatch) {
-        world = world.applying(patch)
+        world.apply(patch)
         for send in patch.sends { world.sends[send.id] = send }
         for id in patch.removedSends { world.sends[id] = nil }
         for id in patch.removedNodes { navigation.forget(id) }
@@ -121,6 +130,7 @@ public final class InspectorController {
         composing = false
         notice = nil
         load(node)
+        readAhead(node)
     }
 
     public func close() {
@@ -149,6 +159,13 @@ public final class InspectorController {
         guard let current else { return }
         navigation.select(tab, on: current)
         load(current)
+    }
+
+    /// The Show steps switch. With steps hidden the rows read may hold too few messages, so more are read.
+    public func setShowsSteps(_ on: Bool) {
+        guard on != showsSteps else { return }
+        showsSteps = on
+        if let current { fill(current) }
     }
 
     /// A drag on the resize edge. The width stays in 360 to 640 pt.
@@ -277,31 +294,74 @@ public final class InspectorController {
         guard let kind = world.nodes[node]?.kind else { return }
         let tab = navigation.tab(of: node, kind: kind)
         switch tab {
-        case .chat, .transcript: refresh("transcript:" + node.raw) { [weak self] in await self?.loadTranscript(node) }
+        case .chat, .transcript: readTranscript(node)
         case .preview, .overview, .usage: return
         default: refresh("events:" + node.raw) { [weak self] in await self?.loadEvents(node, kind) }
         }
     }
 
-    /// The newest page, merged with the older rows already read.
+    private func readTranscript(_ node: NodeID) {
+        refresh(Self.transcriptKey(node)) { [weak self] in await self?.loadTranscript(node) }
+    }
+
+    private static func transcriptKey(_ node: NodeID) -> String { "transcript:" + node.raw }
+
+    /// Reads the newest rows of a node that has a Chat or Transcript tab while another tab shows, so a click
+    /// on that tab finds its rows read. When that tab shows, its own read is under way, and one read is enough.
+    private func readAhead(_ node: NodeID) {
+        guard let kind = world.nodes[node]?.kind, transcripts[node] == nil, !loading.contains(Self.transcriptKey(node)) else { return }
+        let tabs = InspectorTab.tabs(for: kind)
+        guard tabs.contains(.chat) || tabs.contains(.transcript) else { return }
+        readTranscript(node)
+    }
+
+    /// The newest page, merged with the older rows already read. Then older pages, until the chat has rows to show.
     func loadTranscript(_ node: NodeID) async {
-        let page = (try? await hub.transcript(node, Page(limit: InspectorMetrics.transcriptPage))) ?? []
+        guard let page = try? await hub.transcript(node, Page(limit: InspectorMetrics.transcriptPage)) else { return }
         let fresh = Array(page.reversed())
         let ids = Set(fresh.map(\.id))
         let start = fresh.first?.at ?? .distantFuture
         let older = (transcripts[node] ?? []).filter { !ids.contains($0.id) && $0.at <= start }
-        transcripts[node] = older + fresh
+        if older + fresh != transcripts[node] { transcripts[node] = older + fresh }
+        fill(node)
     }
 
-    /// The page before the oldest row read, when the list scrolls to its top.
+    /// Reads older pages when the rows read hold fewer rows to show than the chat opens with.
+    private func fill(_ node: NodeID) {
+        guard rows(of: node).count < InspectorMetrics.transcriptFill else { return }
+        loadOlder(node)
+    }
+
+    /// The pages before the oldest row read, when the list scrolls to its top or shows too few rows.
     public func loadOlder(_ node: NodeID) {
-        guard let oldest = transcripts[node]?.first else { return }
-        refresh("older:" + node.raw) { [weak self] in
-            guard let self else { return }
-            let page = (try? await hub.transcript(node, Page(before: oldest.id, limit: InspectorMetrics.transcriptPage))) ?? []
-            let known = Set((transcripts[node] ?? []).map(\.id))
-            transcripts[node] = page.reversed().filter { !known.contains($0.id) } + (transcripts[node] ?? [])
+        guard transcripts[node]?.isEmpty == false, !readToStart.contains(node) else { return }
+        refresh("older:" + node.raw) { [weak self] in await self?.readOlder(node) }
+    }
+
+    /// Reads back until the chat gains enough rows to show, the transcript starts, or the read's page limit.
+    /// A busy turn can hold hundreds of steps and no message, so one page is often not enough.
+    private func readOlder(_ node: NodeID) async {
+        var gained = 0
+        for _ in 0..<InspectorMetrics.transcriptFillPages where gained < InspectorMetrics.transcriptFill {
+            guard let older = await readPage(before: node) else { return }
+            gained += ChatRows.shown(older, steps: showsSteps).count
         }
+    }
+
+    /// Adds the page before the oldest row read. Returns its new rows, or nil when the read failed or the
+    /// page holds none: the transcript is then read back to its first row.
+    private func readPage(before node: NodeID) async -> [TranscriptItem]? {
+        guard let oldest = transcripts[node]?.first else { return nil }
+        let before = Page(before: oldest.id, limit: InspectorMetrics.transcriptPage)
+        guard let page = try? await hub.transcript(node, before) else { return nil }
+        let known = Set((transcripts[node] ?? []).map(\.id))
+        let older = page.reversed().filter { !known.contains($0.id) }
+        guard !older.isEmpty else {
+            readToStart.insert(node)
+            return nil
+        }
+        transcripts[node] = older + (transcripts[node] ?? [])
+        return older
     }
 
     /// A connection's and an artifact's calls come from the sessions that make them, so they read every node.

@@ -77,11 +77,11 @@ final class NotificationOwnershipTests: XCTestCase {
     }
 
     func test_C7_theConfigKeepsItsOtherKeysAndMode0600() async throws {
-        try write(["port": 47600, "token": "abc", "statusLine": ["command": "echo hi"]], to: configFile)
+        try write(["port": 4256, "token": "abc", "statusLine": ["command": "echo hi"]], to: configFile)
         try await hooked([:])
         _ = await harness.provider.perform(.ownNotifications(true))
         let config = try read(configFile)
-        XCTAssertEqual(config["port"] as? Int, 47600)
+        XCTAssertEqual(config["port"] as? Int, 4256)
         XCTAssertEqual(config["token"] as? String, "abc")
         XCTAssertNotNil(config["statusLine"])
         let mode = try FileManager.default.attributesOfItem(atPath: configFile.path)[.posixPermissions] as? Int

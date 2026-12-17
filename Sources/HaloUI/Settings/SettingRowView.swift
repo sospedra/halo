@@ -52,6 +52,7 @@ struct OtherRow: View {
                 Button("Reset all") { store.resetShortcuts() }.disabled(store.keyMap.remapped.isEmpty)
             } label: { RowLabel(row: row) }
         case .muted: MutedList(store: store, row: row)
+        case .hidden: HiddenList(store: store, row: row)
         case .builtInRules: BuiltInRules(row: row)
         case .accessibilityLink:
             LabeledContent {
@@ -221,6 +222,25 @@ struct MutedList: View {
             RowLabel(row: row)
             ForEach(store.muted) { muted in
                 LabeledContent(muted.title) { Button("Unmute") { store.unmute(muted.target) } }
+            }
+        }
+    }
+}
+
+/// The hidden sessions and projects, each with Unhide. With none, one plain line says so.
+struct HiddenList: View {
+    let store: SettingsStore
+    let row: SettingRow
+
+    static let none = "Nothing is hidden"
+
+    var body: some View {
+        if store.hidden.isEmpty {
+            LabeledContent { Text(Self.none) } label: { RowLabel(row: row) }
+        } else {
+            RowLabel(row: row)
+            ForEach(store.hidden) { hidden in
+                LabeledContent(hidden.title) { Button("Unhide") { store.unhide(hidden.target) } }
             }
         }
     }

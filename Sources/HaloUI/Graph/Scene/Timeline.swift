@@ -1,15 +1,32 @@
 import Foundation
 import SpriteKit
 
-/// Opens and closes the frame loop. The view pauses while the gate is closed, so a still graph draws no frames.
+/// Opens and closes the frame loop. The view pauses while the gate is closed, so a still graph draws no frames,
+/// and neither does a graph that no window shows.
 @MainActor public final class FrameGate {
+    /// The scene has something to draw, and a window shows it.
     public private(set) var isOpen = true
     /// The view that hosts the scene follows the gate through this.
     public var onChange: ((Bool) -> Void)?
+    private var wanted = true
+    private var visible = true
 
     public init() {}
 
+    /// The scene has something to draw, or has not.
     func set(open: Bool) {
+        wanted = open
+        update()
+    }
+
+    /// A window shows the scene, or none does.
+    func set(visible next: Bool) {
+        visible = next
+        update()
+    }
+
+    private func update() {
+        let open = wanted && visible
         guard open != isOpen else { return }
         isOpen = open
         onChange?(open)

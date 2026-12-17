@@ -26,13 +26,39 @@ import SpriteKit
         }
     }
 
+    /// How the session of step 4 draws, from the choices of the step: Names, and Details with the pointer.
+    struct SessionLook: Hashable {
+        var curvedNames = false
+        var showsDetails = false
+
+        var options: GraphOptions {
+            var options = GraphOptions()
+            options.curvedNames = curvedNames
+            options.secondLine = showsDetails ? .always : .never
+            return options
+        }
+    }
+
     /// The session of step 4, with its name and captions.
-    static func session() -> CGImage? {
+    static func session(_ look: SessionLook) -> CGImage? {
         let canvas = Metrics.Onboarding.lessonCanvas
-        return cached("session") {
+        return cached("session.\(look.curvedNames).\(look.showsDetails)") {
             render(canvas) { scene, store in
                 let top = reach(Metrics.Onboarding.lessonRadius)
-                scene.addChild(sprite(SampleSky.drawing(SampleSky.perf), at: CGPoint(x: canvas.width / 2, y: canvas.height - top), store))
+                let drawing = SampleSky.drawing(SampleSky.perf, options: look.options)
+                scene.addChild(sprite(drawing, at: CGPoint(x: canvas.width / 2, y: canvas.height - top), store))
+            }
+        }
+    }
+
+    /// An old session of step 5: the dormant outline, without its name.
+    static func oldSession() -> CGImage? {
+        let canvas = Metrics.Onboarding.oldSessionCanvas
+        return cached("oldSession") {
+            render(canvas) { scene, store in
+                var drawing = SampleSky.drawing(SampleSky.old)
+                drawing.name = nil
+                scene.addChild(sprite(drawing, at: CGPoint(x: canvas.width / 2, y: canvas.height / 2), store))
             }
         }
     }
@@ -126,6 +152,7 @@ import SpriteKit
     static let linear = NodeID("onboarding/linear")
     static let spec = NodeID("onboarding/tech-spec")
     static let inbox = NodeID("onboarding/inbox-digest")
+    static let old = NodeID("onboarding/old-session")
 
     static let world: World = {
         var world = World(at: now)
@@ -135,7 +162,7 @@ import SpriteKit
     }()
 
     static let looks: [NodeID: NodeLook] = [
-        perf: .thinking, mark: .thinking, auth: .needsYou, inbox: .idle, helper: .thinking,
+        perf: .thinking, mark: .thinking, auth: .needsYou, inbox: .idle, old: .dormant, helper: .thinking,
         tests: .running, server: .listening, linear: .ready, spec: .settled,
     ]
 
@@ -145,6 +172,7 @@ import SpriteKit
             session(mark, "halo", Use(tokens: Metrics.Onboarding.markTokens, minutes: 0)),
             session(auth, "auth-statechart", Use(tokens: 400_000, minutes: 2)),
             session(inbox, "inbox-digest", Use(tokens: 300_000, minutes: 4)),
+            session(old, "old-session", Use(tokens: 0, minutes: 0)),
             owned(helper, .subagent, "helper", facts: facts { $0.tokens = TokenCount(input: 900_000, output: 0); $0.context = 0.4 }),
             owned(tests, .process, "pnpm test", facts: Facts()),
             owned(server, .process, "next dev", facts: facts { $0.ports = [3000] }),
@@ -209,8 +237,10 @@ import SpriteKit
         return context
     }
 
-    static func drawing(_ id: NodeID) -> NodeDrawing {
+    static func drawing(_ id: NodeID, options: GraphOptions = GraphOptions()) -> NodeDrawing {
         guard let node = world.nodes[id] else { return NodeDrawing(shape: .session, radius: 0) }
+        var context = context
+        context.options = options
         return NodeDrawing.make(node, looks[id] ?? .idle, in: context)
     }
 

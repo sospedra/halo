@@ -38,6 +38,8 @@ import SpriteKit
 
     /// Far out, a node too small on screen to read draws its shape alone (GraphScene.applyDetail).
     private(set) var isTiny = false
+    /// How much finer than the screen scale its textures draw: what the zoom asked when it last drew them.
+    private(set) var sharpness: CGFloat = 1
 
     func show(_ next: NodeDrawing, store: TextureStore) {
         guard next != drawing else { return }
@@ -51,7 +53,24 @@ import SpriteKit
         if let drawing { render(drawing, store) }
     }
 
+    /// Draws its textures again at another sharpness. True when it drew.
+    @discardableResult
+    func sharpen(to next: CGFloat, store: TextureStore) -> Bool {
+        guard next != sharpness else { return false }
+        sharpness = next
+        if let drawing { render(drawing, store) }
+        return true
+    }
+
+    /// Pixels per point of the name as it draws now, or nil when it shows none.
+    var nameDensity: CGFloat? {
+        guard !label.isHidden, let texture = label.texture, label.size.width > 0 else { return nil }
+        return texture.size().width / label.size.width
+    }
+
     private func render(_ next: NodeDrawing, _ store: TextureStore) {
+        store.sharpness = sharpness
+        defer { store.sharpness = 1 }
         showBody(next, store)
         showAccessibility(next, store)
         guard !isTiny else { return hideDetail() }
@@ -142,7 +161,7 @@ import SpriteKit
             set(label, store.curvedName(line, radius: radius))
             label.position = .zero
         } else {
-            set(label, store.caption(line))
+            set(label, store.name(line))
             label.position = CGPoint(x: 0, y: NodeText.nameCenter(drawing, height: label.size.height))
         }
     }
@@ -168,7 +187,7 @@ import SpriteKit
     /// The frames of the straight name and of the caption block, in the sprite's own space, as they draw now.
     var textFrames: (name: CGRect?, captions: CGRect?) {
         let name = label.isHidden || drawing?.nameRadius != nil ? nil : label.frame
-        let block = captions.children.isEmpty ? nil : captions.calculateAccumulatedFrame()
+        let block = captions.isHidden || captions.children.isEmpty ? nil : captions.calculateAccumulatedFrame()
         return (name, block)
     }
 

@@ -39,9 +39,13 @@ public struct GraphSurface: NSViewRepresentable {
     }
 }
 
-/// An SKView that draws over the sky, at the display's rate, and only while the scene needs frames.
+/// An SKView that draws over the sky, at the display's rate, and only while the scene needs frames and a person
+/// can see its window. A window that is minimized, hidden with its app or covered by other windows asks for none.
 public final class GraphSKView: SKView {
     private var tracking: NSTrackingArea?
+    private var watches: [any NSObjectProtocol] = []
+    /// The view was in a window once. When it leaves, as when History takes the window, nobody sees its scene.
+    private var wasInWindow = false
 
     public override init(frame: NSRect) {
         super.init(frame: frame)
@@ -58,15 +62,58 @@ public final class GraphSKView: SKView {
         scene.scaleMode = .resizeFill
         presentScene(scene)
         scene.showOverlay()
+        scene.isVisible = WindowSight.shows(window)
         isPaused = !scene.gate.isOpen
     }
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard let window, let scene = scene as? GraphScene else { return }
+        watch(window)
+        guard let scene = scene as? GraphScene else { return }
+        scene.isVisible = window == nil && wasInWindow ? false : WindowSight.shows(window)
+        guard let window else { return }
+        wasInWindow = true
         scene.textureScale = window.backingScaleFactor
         preferredFramesPerSecond = window.screen?.maximumFramesPerSecond ?? 60
         scene.accessibility.hosted(scene)
+    }
+
+    /// Follows what hides and shows the window: other windows over it, the Dock, the app, another Space.
+    private func watch(_ window: NSWindow?) {
+        let center = NotificationCenter.default
+        for watch in watches { center.removeObserver(watch) }
+        watches = []
+        guard let window else { return }
+        let names: [(Notification.Name, AnyObject)] = [
+            (NSWindow.didChangeOcclusionStateNotification, window), (NSWindow.didMiniaturizeNotification, window),
+            (NSWindow.didDeminiaturizeNotification, window), (NSApplication.didHideNotification, NSApplication.shared),
+            (NSApplication.didUnhideNotification, NSApplication.shared),
+        ]
+        watches = names.map { name, object in
+            center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.sightChanged() }
+            }
+        }
+    }
+
+    private func sightChanged() {
+        let shows = WindowSight.shows(window)
+        sizeDrawables(shows: shows)
+        (scene as? GraphScene)?.isVisible = shows
+    }
+
+    /// The Metal layer SpriteKit draws into.
+    private var metalLayer: CAMetalLayer? {
+        (layer as? CAMetalLayer) ?? layer?.sublayers?.compactMap { $0 as? CAMetalLayer }.first
+    }
+
+    /// A window nobody sees needs no pixels: its drawables shrink to one pixel, and take their size back
+    /// before the first frame when it shows again. Three drawables of a 14-inch window hold 66 MB.
+    private func sizeDrawables(shows: Bool) {
+        guard let metalLayer else { return }
+        let scale = window?.backingScaleFactor ?? 1
+        let full = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        metalLayer.drawableSize = shows ? full : CGSize(width: 1, height: 1)
     }
 
     public override func updateTrackingAreas() {
@@ -80,6 +127,16 @@ public final class GraphSKView: SKView {
     public override func mouseMoved(with event: NSEvent) { scene?.mouseMoved(with: event) }
     public override func scrollWheel(with event: NSEvent) { scene?.scrollWheel(with: event) }
     public override func magnify(with event: NSEvent) { scene?.magnify(with: event) }
+}
+
+/// Whether a person can see a window now.
+@MainActor public enum WindowSight {
+    /// A view in no window follows its scene alone. A window shows while it is on screen, not covered whole,
+    /// not minimized, and its app is not hidden.
+    public static func shows(_ window: NSWindow?) -> Bool {
+        guard let window else { return true }
+        return window.occlusionState.contains(.visible) && !window.isMiniaturized && !NSApplication.shared.isHidden
+    }
 }
 
 /// Feeds a scene from a hub: the World, the last 70 s of events for the activity bars, then every patch.

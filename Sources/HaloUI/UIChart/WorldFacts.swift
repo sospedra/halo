@@ -3,6 +3,7 @@ import HaloKit
 
 /// What the shell shows about the World: the provider link (chart 9), whether Core is live (chart 10),
 /// the session counts of the status capsule, and the nodes that need you. The window never reads a StatePath.
+/// Hidden nodes count for none of them.
 public struct WorldFacts: Sendable, Equatable {
     public enum Link: Sendable, Equatable { case unknown, absent, hookless, hooked }
 
@@ -23,15 +24,21 @@ public struct WorldFacts: Sendable, Equatable {
     static let resting: Set<NodeLook> = [.idle, .sleeping]
     static let live: Set<NodeLook> = [.thinking, .tool, .needsYou, .idle, .sleeping]
 
+    /// The nodes that count. A hidden node, and a node of a hidden session or project, counts on no surface (chart 14).
+    static func shown(_ world: World) -> [Node] {
+        world.hidden.isEmpty ? Array(world.nodes.values) : world.nodes.values.filter { !world.isHidden($0.id) }
+    }
+
     public init(_ world: World, looks: some LookSource, recent: TimeInterval = 24 * 3600) {
-        let sessions = world.nodes.values.filter { $0.kind == .session || $0.kind == .teammate }
+        let shown = Self.shown(world)
+        let sessions = shown.filter { $0.kind == .session || $0.kind == .teammate }
         let sessionLooks = sessions.map { ($0, looks.look(of: $0)) }
         link = Self.link(world.providers.values)
         isLive = Self.isLive(world)
         working = sessionLooks.filter { Self.working.contains($0.1) }.count
         idle = sessionLooks.filter { Self.resting.contains($0.1) }.count
         needsYou = sessionLooks.filter { $0.1 == .needsYou }.count
-        waiting = world.nodes.values.filter { looks.look(of: $0) == .needsYou }.count
+        waiting = shown.filter { looks.look(of: $0) == .needsYou }.count
         let live = sessionLooks.filter { Self.live.contains($0.1) }.map(\.0)
         liveSessions = live.sorted { Self.before($0, $1, looks) }.map(\.id)
         hasRecentSession = !live.isEmpty || sessionLooks.contains { $0.1 == .dormant && world.at.timeIntervalSince($0.0.since) < recent }
@@ -64,6 +71,7 @@ public struct WorldFacts: Sendable, Equatable {
 
 /// The facts of a World, kept in step with its patches. A patch moves only the nodes it names, so the facts
 /// cost the same in a World of ten nodes and of ten thousand. `WorldFacts.init` reads a whole World once.
+/// A hidden node has no entry. A change of the hidden set is rare, so the ledger reads the whole World again.
 public struct FactsLedger: Sendable {
     /// What one node counts for: its look, and its place among the live sessions.
     struct Entry: Equatable {
@@ -102,15 +110,22 @@ public struct FactsLedger: Sendable {
     public init(_ world: World, looks: some LookSource, recent: TimeInterval = 24 * 3600) {
         self.recent = recent
         facts = WorldFacts(World(at: world.at), looks: looks, recent: recent)
-        for node in world.nodes.values { _ = move(node.id, to: Entry(node, looks)) }
+        for node in WorldFacts.shown(world) { _ = move(node.id, to: Entry(node, looks)) }
         order([.live, .dormant])
         settle(world)
     }
 
     /// Takes one patch. `world` is the World after it.
     public mutating func apply(_ patch: WorldPatch, to world: World, looks: some LookSource) {
+        if patch.hidden != nil {
+            self = FactsLedger(world, looks: looks, recent: recent)
+            return
+        }
         var moved: Moved = []
-        for node in patch.nodes { moved.formUnion(move(node.id, to: Entry(node, looks))) }
+        let hides = !world.hidden.isEmpty
+        for node in patch.nodes {
+            moved.formUnion(move(node.id, to: hides && world.isHidden(node.id) ? nil : Entry(node, looks)))
+        }
         for id in patch.removedNodes { moved.formUnion(move(id, to: nil)) }
         order(moved)
         settle(world)

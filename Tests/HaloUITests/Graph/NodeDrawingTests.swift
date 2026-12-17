@@ -145,7 +145,7 @@ import XCTest
         XCTAssertEqual(lantern, ["LANTERN", "feat/lcp-budget · PR #812"])
         XCTAssertEqual(scene.projectLabel(ProjectID("/Users/dev/code/lantern")).last?.symbol, .check)
         XCTAssertEqual(scene.projectLabel(ProjectID("/Users/dev/code/sospedra.me")).map(\.text), ["SOSPEDRA.ME"])
-        scene.zoom(by: 2, at: .zero)
+        scene.move(to: CameraPose(center: .zero, zoom: 2), animated: false)
         XCTAssertEqual(try captions("web-perf").count, 2, "the label shows the branch, so line 3 is left out")
     }
 
@@ -155,16 +155,16 @@ import XCTest
         var patch = WorldPatch(at: world.at)
         patch.nodes = [node]
         scene.apply(patch)
-        scene.zoom(by: 1.3, at: .zero)
+        scene.move(to: CameraPose(center: .zero, zoom: 1.3), animated: false)
         XCTAssertEqual(try captions("web-perf").last, "feat/lcp-budget · PR #812")
         XCTAssertEqual(try drawing("web-perf").captions.last?.symbol, .check)
     }
 
     func test_R15_captionsFollowZoomAndTheSecondLineSetting() throws {
-        scene.zoom(by: 0.5, at: .zero)
+        scene.move(to: CameraPose(center: .zero, zoom: 0.5), animated: false)
         XCTAssertEqual(try captions("web-perf"), [])
-        scene.zoom(by: 2, at: .zero)
-        var options = GraphOptions()
+        scene.move(to: CameraPose(center: .zero, zoom: 1), animated: false)
+        var options = GraphOptions.board
         options.secondLine = .never
         scene.options = options
         XCTAssertEqual(try captions("web-perf"), ["Thinking · 4m"])
@@ -174,7 +174,7 @@ import XCTest
     }
 
     func test_R14_reduceMotionStopsEveryContinuousMotion() throws {
-        var options = GraphOptions()
+        var options = GraphOptions.board
         options.reduceMotion = true
         scene.options = options
         for id in world.nodes.keys {

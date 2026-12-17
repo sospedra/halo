@@ -16,8 +16,8 @@ struct Budget {
 
     static let timedKeys: Set<String> = [
         "event-to-pixel", "hook-answer", "permission-notice", "core-cpu-idle", "core-cpu-working",
-        "frames-1000", "frames-5000", "still-cpu", "cold-launch", "catch-up", "seek-24h", "seek-older",
-        "reduce-cost", "busy-day-core", "busy-day", "hidden-cpu",
+        "frames-1000", "frames-5000", "still-cpu", "cold-launch", "catch-up", "seek-24h", "seek-older", "chat-open",
+        "zoom-frames", "reduce-cost", "busy-day-core", "busy-day", "hidden-cpu",
     ]
 
     static let all = [
@@ -47,6 +47,9 @@ struct Budget {
         Budget(key: "busy-day", title: "App CPU on a busy day, window visible", limit: 5, unit: "%"),
         Budget(key: "hidden-cpu", title: "App CPU on a busy day, window hidden", limit: 1, unit: "%"),
         Budget(key: "hidden-frames", title: "Frames while the window is hidden", limit: 0, unit: "frames"),
+        Budget(key: "patch-apply", title: "One patch applied, 300 nodes, p99", limit: 2, unit: "ms"),
+        Budget(key: "zoom-frames", title: "Frame while zooming, 200 nodes, p99", limit: 1_000 / 120, unit: "ms"),
+        Budget(key: "chat-open", title: "Chat tab click to the first rows", limit: 100, unit: "ms"),
     ]
 }
 

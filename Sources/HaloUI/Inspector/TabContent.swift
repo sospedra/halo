@@ -38,8 +38,13 @@ struct TabContent: View {
         }
     }
 
+    /// The rows of the node with the Show steps switch above them. A row from another session shows its name.
     private var transcript: some View {
-        TranscriptList(items: controller.transcripts[page.node] ?? [], names: names) { controller.loadOlder(page.node) }
+        let rows = controller.rows(of: page.node)
+        return VStack(spacing: 0) {
+            ChatHeader(controller: controller)
+            TranscriptList(rows: rows, names: names(of: rows)) { controller.loadOlder(page.node) }
+        }
     }
 
     private var chat: some View {
@@ -52,8 +57,35 @@ struct TabContent: View {
         }
     }
 
-    private var names: [NodeID: String] {
-        world.nodes.mapValues(\.name)
+    private func names(of rows: [TranscriptItem]) -> [NodeID: String] {
+        let senders = rows.compactMap(\.from).compactMap { id in world.nodes[id].map { (id, $0.name) } }
+        return Dictionary(senders) { first, _ in first }
+    }
+}
+
+/// The header of the Chat and Transcript tabs: the switch that shows what the agent did between its messages.
+struct ChatHeader: View {
+    let controller: InspectorController
+
+    private var steps: Binding<Bool> {
+        Binding(get: { controller.showsSteps }, set: controller.setShowsSteps)
+    }
+
+    var body: some View {
+        HStack(spacing: InspectorMetrics.gap) {
+            Spacer(minLength: InspectorMetrics.gap)
+            Toggle("Show steps", isOn: steps)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .haloFont(InspectorStyle.caption)
+                .foregroundStyle(InspectorStyle.secondary)
+                .frame(minHeight: Metrics.hitArea)
+                .contentShape(Rectangle())
+                .help("Show the thinking and the tool calls between the messages")
+                // A switch reads as a text and a nameless checkbox. VoiceOver gets one checkbox with its name.
+                .accessibilityRepresentation { Toggle("Show steps", isOn: steps) }
+        }
+        .padding(.horizontal, InspectorMetrics.padding)
     }
 }
 

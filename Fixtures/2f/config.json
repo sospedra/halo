@@ -3,7 +3,7 @@
     "agentPushNotifEnabled": true,
     "inputNeededNotifEnabled": true
   },
-  "port": 47600,
+  "port": 4256,
   "statusLine": {
     "command": "/Users/dev/.claude/statusline.sh",
     "padding": 0,

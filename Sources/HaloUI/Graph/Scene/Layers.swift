@@ -36,11 +36,14 @@ import SpriteKit
         }
     }
 
+    /// The field of each session with a sprite here.
+    var ids: Dictionary<NodeID, SKSpriteNode>.Keys { fields.keys }
+
     var count: Int { fields.count }
 
     /// The fields of dimmed sessions draw at the project filter's share.
-    func dim(_ dimmed: Set<NodeID>) {
-        for (id, sprite) in fields { sprite.alpha = dimmed.contains(id) ? Metrics.filteredOpacity : 1 }
+    func dim(_ dims: (NodeID) -> Bool) {
+        for (id, sprite) in fields { sprite.alpha = dims(id) ? Metrics.filteredOpacity : 1 }
     }
 }
 
@@ -55,14 +58,21 @@ import SpriteKit
     private(set) var labels: [ProjectID: (label: Label, node: SKNode)] = [:]
     /// The space between the label and the top of its cluster.
     static let lift: CGFloat = 14
+    /// The sharpness the labels drew at.
+    private var sharpness: CGFloat = 1
 
-    func show(_ next: [Label], store: TextureStore) {
+    /// Shows these labels. A label draws again when its text changed, or when the zoom asks for other pixels.
+    func show(_ next: [Label], store: TextureStore, sharpness wanted: CGFloat = 1) {
         let keep = Set(next.map(\.project))
         for (project, entry) in labels where !keep.contains(project) {
             entry.node.removeFromParent()
             labels[project] = nil
         }
-        for label in next where labels[label.project]?.label != label {
+        let resharpen = max(1, wanted) != max(1, sharpness)
+        sharpness = wanted
+        store.sharpness = wanted
+        defer { store.sharpness = 1 }
+        for label in next where resharpen || labels[label.project]?.label != label {
             labels[label.project]?.node.removeFromParent()
             let node = Self.render(label, store)
             addChild(node)
@@ -83,14 +93,15 @@ import SpriteKit
         return node
     }
 
-    /// Puts each label above the bodies of its project's sessions, as the layout keeps room for it.
-    /// A label with no session on the graph hides.
-    func place(_ bodies: [NodeID: CGRect], scale: CGFloat) {
-        for (_, entry) in labels {
-            let origin = ClusterLabel.origin(over: entry.label.members.compactMap { bodies[$0] })
-            entry.node.isHidden = origin == nil
-            guard let origin else { continue }
-            entry.node.position = origin
+    /// Puts each label where `origin` has it, or above the bodies of its project's sessions.
+    /// A label with no session on the graph, or with no place yet, hides.
+    func place(_ body: (NodeID) -> CGRect?, origin: (ProjectID) -> CGPoint??, scale: CGFloat) {
+        for (project, entry) in labels {
+            let bodies = entry.label.members.compactMap(body)
+            let spot = bodies.isEmpty ? nil : origin(project) ?? ClusterLabel.origin(over: bodies)
+            entry.node.isHidden = spot == nil
+            guard let spot else { continue }
+            entry.node.position = spot
             entry.node.setScale(scale)
         }
     }

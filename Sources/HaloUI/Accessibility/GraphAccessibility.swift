@@ -33,6 +33,25 @@ import HaloKit
         for line in Announcements.new(from: previous, to: scene.world, looks: looks) { announce(line) }
     }
 
+    /// The requests that wait before a patch that brings requests, or nil when it brings none.
+    func waiting(_ scene: GraphScene, before patch: WorldPatch) -> Set<PermissionID>? {
+        guard announces, !patch.permissions.isEmpty, scene.world.at != .distantPast else { return nil }
+        return Set(Asks.pending(scene.world, looks(of: scene)).map(\.id))
+    }
+
+    /// Follows one patch: the Appearance settings it changed, and the requests it started.
+    func patched(_ scene: GraphScene, _ patch: WorldPatch, waiting: Set<PermissionID>?) {
+        stale = true
+        if !patch.settings.isEmpty {
+            let options = scene.options.applying(scene.world.settings)
+            if options != scene.options { scene.options = options }
+        }
+        guard let waiting else { return }
+        for row in Asks.pending(scene.world, looks(of: scene)) where !waiting.contains(row.id) { announce(Announcements.text(row)) }
+    }
+
+    private func looks(of scene: GraphScene) -> any AskLookSource { scene.looks as? any AskLookSource ?? ShellLooks() }
+
     // MARK: - The display settings
 
     /// Takes the macOS display settings now, and again each time one changes, with no restart.

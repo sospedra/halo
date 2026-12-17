@@ -101,6 +101,7 @@ extension NodeDrawing {
         }
         if look == .gone || context.hides(node, look) { drawing.bodyOpacity = ShapeMetrics.goneOpacity }
         drawing.glow = min(1, drawing.glow * context.options.glowGain)
+        StillSlot.fit(&drawing, node, context)
         AccessDrawing.decorate(&drawing, .init(look: look, focused: context.focused == node.id), options: context.options)
         return drawing
     }

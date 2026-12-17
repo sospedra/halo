@@ -91,6 +91,21 @@ enum ClaudeSetup {
         return target.contains("/h/\(token)") || target.contains("/s/\(token)")
     }
 
+    /// The other ports that Halo's own entries name, sorted: an older build wrote them, and Halo moves them
+    /// to its port at its next launch.
+    static func formerPorts(in settings: Fields, _ address: HookAddress) -> [UInt16] {
+        let own = (httpEvents + ["PermissionRequest", "SessionStart"]).flatMap { hooks(settings, $0) }
+            .filter { isHalo($0, token: address.token) }
+        let ports = own.compactMap { port(of: $0["url"]?.string ?? $0["command"]?.string ?? "") }
+        return Set(ports).subtracting([address.port]).sorted()
+    }
+
+    /// The port of the first http://127.0.0.1:<port>/ address in a hook URL or command.
+    static func port(of target: String) -> UInt16? {
+        guard let host = target.range(of: "://127.0.0.1:") else { return nil }
+        return UInt16(target[host.upperBound...].prefix(while: \.isNumber))
+    }
+
     /// The settings without the entries of any of the tokens.
     static func removingHooks(from settings: Fields, tokens: [String]) -> Fields {
         tokens.reduce(settings) { removingHooks(from: $0, token: $1) }

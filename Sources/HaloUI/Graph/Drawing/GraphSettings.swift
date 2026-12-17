@@ -5,16 +5,21 @@ import HaloKit
 public struct GraphFilter: Sendable, Equatable {
     public enum Processes: String, Sendable, Equatable { case all, listening, none }
 
-    /// A dormant session leaves the graph this long after it went dormant. Nil keeps it always.
-    public var dormantFor: TimeInterval? = 24 * 3600
-    public var processes = Processes.all
+    /// A dormant session leaves the graph this long after it went dormant. Zero never shows one: old sessions
+    /// show in History. Nil keeps it always.
+    public var dormantFor: TimeInterval? = 0
+    public var processes = Processes.listening
     public var connections = true
     /// Artifacts "none": no artifact draws, also one made before the setting changed.
     public var artifacts = true
 
     public init() {}
 
-    static let dormantSpans: [String: TimeInterval?] = ["1h": 3600, "24h": 24 * 3600, "7d": 7 * 24 * 3600, "always": nil]
+    static let dormantSpans: [String: TimeInterval?] = ["never": 0, "1h": 3600, "24h": 24 * 3600, "7d": 7 * 24 * 3600, "always": nil]
+
+    /// The one place where the nodes a person hid from Halo leave the graph: a hidden node, everything a hidden
+    /// session owns, and every node of a hidden project.
+    static func isHidden(_ node: Node, in world: World) -> Bool { world.isHidden(node.id) }
 
     /// True when the node stays off the graph.
     func hides(_ node: Node, _ look: NodeLook, now: Date) -> Bool {
@@ -29,7 +34,7 @@ public struct GraphFilter: Sendable, Equatable {
 
     private func isOld(_ node: Node, _ look: NodeLook, _ now: Date) -> Bool {
         guard look == .dormant, let dormantFor else { return false }
-        return now.timeIntervalSince(node.since) > dormantFor
+        return now.timeIntervalSince(node.since) >= dormantFor
     }
 }
 

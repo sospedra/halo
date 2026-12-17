@@ -60,6 +60,8 @@ public enum SkyMetrics {
         [0, 0.64], [0.38, 0.73], [0.62, 0.58], [1, 0.69],
         [0, 1], [0.33, 1], [0.67, 1], [1, 1],
     ]
+    /// The mesh draws once into a bitmap of this size, which the window stretches.
+    public static let meshBitmap = CGSize(width: 640, height: 400)
     /// Which points of the mesh take sky.tone. The others take sky.base.
     public static let meshToneMask: [Bool] = [
         false, true, false, false,

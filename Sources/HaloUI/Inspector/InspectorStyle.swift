@@ -20,6 +20,11 @@ enum InspectorStyle {
     static let error = Tokens.State.error.color
     static let needsYou = Tokens.State.needsYou.color
 
+    /// The symbol of a thinking row of the transcript.
+    static let thinkingSymbol = "brain"
+    /// The symbol of a note of the transcript: a slash command, or a line the agent's program wrote for itself.
+    static let noteSymbol = "terminal"
+
     /// The glyph of a kind, as the graph draws its shape.
     static func glyph(_ kind: NodeKind) -> String {
         switch kind {

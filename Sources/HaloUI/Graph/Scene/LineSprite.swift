@@ -46,6 +46,10 @@ import SpriteKit
 @MainActor final class LineSprite: SKSpriteNode {
     let id: EdgeID
     private(set) var drawing: LineDrawing?
+    /// The tone of the sender's glow, as the line last drew it.
+    private(set) var sender: Tone?
+    /// How much finer than the screen scale its marks draw.
+    private(set) var sharpness: CGFloat = 1
     private(set) var length: CGFloat = 0
     /// The swell: where the bulge is along the line, 0...1, and how much width it adds.
     private(set) var swell = (position: 0.0, gain: 0.0)
@@ -68,8 +72,18 @@ import SpriteKit
 
     required init?(coder: NSCoder) { nil }
 
+    /// Draws its marks again at another sharpness, when it has any.
+    func sharpen(to next: CGFloat, store: TextureStore) {
+        sharpness = next
+        guard let drawing, let sender, drawing.note != nil || drawing.arrow || drawing.badge else { return }
+        show(drawing, sender: sender, store: store)
+    }
+
     func show(_ next: LineDrawing, sender: Tone, store: TextureStore) {
+        store.sharpness = sharpness
+        defer { store.sharpness = 1 }
         drawing = next
+        self.sender = sender
         setValue(SKAttributeValue(vectorFloat4: Self.vector(next.start)), forAttribute: "a_start")
         setValue(SKAttributeValue(vectorFloat4: Self.vector(next.end)), forAttribute: "a_end")
         setValue(SKAttributeValue(vectorFloat4: Self.vector(sender)), forAttribute: "a_glow")

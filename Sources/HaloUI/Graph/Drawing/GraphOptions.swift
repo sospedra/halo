@@ -9,11 +9,11 @@ public struct GraphOptions: Sendable, Equatable {
 
     /// No orbit, no breathing, no travelling swell, no turning spectrum. Fades replace springs.
     public var reduceMotion = false
-    public var secondLine = SecondLine.always
+    public var secondLine = SecondLine.hover
     /// The Text size setting: 1.0, 1.15 or 1.3.
     public var textSize: CGFloat = 1
     /// Names curve under the ring, or sit straight under the node.
-    public var curvedNames = true
+    public var curvedNames = false
     /// The Show state with symbols setting. Differentiate Without Color forces the symbols on.
     public var stateSymbols = true
     public var differentiateWithoutColor = false
@@ -33,6 +33,8 @@ public struct GraphOptions: Sendable, Equatable {
     public var currency = "$"
     /// Count down on the ring of looping sessions.
     public var countdown = true
+    /// Still: a node takes a free place once and keeps it. Lively: forces move the nodes and owned things orbit.
+    public var motion = LayoutMotion.still
     /// What Sessions shows on the graph.
     public var shown = GraphFilter()
     /// The frame rate and the counts of nodes and draws over the graph.
@@ -63,6 +65,8 @@ public struct DrawingContext: Sendable {
     public var activity: [NodeID: [Double]] = [:]
     /// The cost of each session at the start of today, for Cost for "today".
     public var costBaseline: [NodeID: Decimal] = [:]
+    /// The looks of the nodes, to tell whether the session that owns a thing is on the graph.
+    public var looks: any LookSource = ChartLooks()
 
     public init(world: World, now: Date) {
         self.world = world
@@ -71,8 +75,18 @@ public struct DrawingContext: Sendable {
 
     func attends(_ id: NodeID) -> Bool { hovered == id || focused == id }
 
-    /// The Sessions settings keep the node off the graph.
-    func hides(_ node: Node, _ look: NodeLook) -> Bool { options.shown.hides(node, look, now: now) }
+    /// The node stays off the graph: the Sessions settings keep it off, a person hid it,
+    /// or the session that owns it is off the graph.
+    func hides(_ node: Node, _ look: NodeLook) -> Bool {
+        if isOff(node, look) { return true }
+        guard node.owner != nil, let id = owningSession(of: node), let session = world.nodes[id] else { return false }
+        let sessionLook = looks.look(of: session)
+        return sessionLook == .gone || isOff(session, sessionLook)
+    }
+
+    private func isOff(_ node: Node, _ look: NodeLook) -> Bool {
+        options.shown.hides(node, look, now: now) || GraphFilter.isHidden(node, in: world)
+    }
 
     /// A node dims while the filter shows another project.
     func dims(_ node: Node) -> Bool {

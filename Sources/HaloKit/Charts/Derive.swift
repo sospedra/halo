@@ -185,6 +185,13 @@ enum Intents {
             if on { scope.world.muted.insert(target) } else { scope.world.muted.remove(target) }
             return []
         case .set(let setting): return set(setting, event, &scope)
+        case .hide(let target, true): return Hide.start(target, event, &scope)
+        case .hide(let target, false):
+            scope.world.hidden[target] = nil
+            return []
+        case .end(let node): return Ends.command(node, scope.world)
+        case .park: return Park.parkAll(event, &scope)
+        case .resumeParked: return Router.run(Park.all(scope.world), event, &scope)
         }
     }
 

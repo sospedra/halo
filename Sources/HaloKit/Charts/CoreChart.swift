@@ -73,7 +73,8 @@ enum Core {
 }
 
 /// What the hourly sweep drops from the World: nodes in a final state with their edges,
-/// requests no longer pending, composer messages already delivered, and files no live node touched.
+/// requests no longer pending, composer messages already delivered, files no live node touched,
+/// and the hidden and parked marks of nodes that are gone.
 enum Sweep {
     static let finalNodeStates: Set<StatePath> = ["ended", "gone"]
 
@@ -85,5 +86,9 @@ enum Sweep {
         world.permissions = world.permissions.filter { $0.value.state == "pending" }
         world.sends = world.sends.filter { $0.value.state != "delivered" }
         world.paths = world.paths.filter { $0.value.contains { world.nodes[$0] != nil } }
+        world.parked = world.parked.filter { world.nodes[$0.key] != nil }
+        world.hidden = world.hidden.filter { target, _ in
+            if case .node(let id) = target { world.nodes[id] != nil } else { true }
+        }
     }
 }

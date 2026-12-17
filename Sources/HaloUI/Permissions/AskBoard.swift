@@ -24,7 +24,7 @@ import SwiftUI
 
     /// Applies one patch from the hub, with its hints.
     public func apply(_ patch: WorldPatch) {
-        world = world.applying(patch)
+        world.apply(patch)
         hints.merge(patch.hints) { _, new in new }
         keepHints()
     }

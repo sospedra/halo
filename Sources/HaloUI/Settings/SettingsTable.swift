@@ -126,6 +126,7 @@ public enum SettingControl: Sendable, Hashable {
     case statement                  // text only
     case builtInRules               // the risk rules Halo always applies
     case muted                      // the muted nodes and projects, each with Unmute
+    case hidden                     // the hidden sessions and projects, each with Unhide
     case buttons([SettingButton])
     case keys(String)               // a recorder per key of a Keyboard row
     case resetKeys
@@ -219,6 +220,8 @@ public enum SettingsTable {
             SettingRow("general.menuBarIcon", "Show the menu bar icon", .toggle(true)).detail("A drag out of the menu bar turns this off"),
         ]) + section(.general, "Window", [
             SettingRow("general.openOn", "Open on", .segments([.init("graph", "Graph"), .init("history", "History")], .text("graph"))),
+        ]) + section(.general, "Quit", [
+            SettingRow(QuitPlan.warnKey, "Warn before quitting", .toggle(true)).detail("Only while a session is running"),
         ])
 
     static let appearance =
@@ -228,16 +231,17 @@ public enum SettingsTable {
             SettingRow("appearance.glow", "Glow", .slider(SliderSpec(range: 0...1, low: "Soft", high: "Bright"), 0.45)),
             SettingRow("appearance.grain", "Grain", .slider(SliderSpec(range: 0...1, low: "None", high: "More"), 0.3)),
         ]) + section(.appearance, "Nodes", [
-            SettingRow("appearance.names", "Names", .segments([.init("curved", "Curved"), .init("straight", "Straight")], .text("curved"))),
-            SettingRow("appearance.secondLine", "Second line",
-                       .menu([.init("always", "Always"), .init("hover", "On hover"), .init("never", "Never")], "always"))
-                .detail("Tasks, lines changed and cost"),
+            SettingRow("appearance.names", "Names", .segments([.init("straight", "Straight"), .init("curved", "Curved")], .text("straight"))),
+            SettingRow("appearance.details", "Details", .segments([.init("hover", "On hover"), .init("always", "Always")], .text("hover")))
+                .detail("Tasks, lines changed and cost under a name"),
+            SettingRow("appearance.motion", "Motion", .segments([.init("still", "Still"), .init("lively", "Lively")], .text("still")))
+                .detail("Still keeps every node in its place. Lively lets them move"),
             SettingRow("appearance.lineWeight", "Line weight shows traffic", .toggle(true)),
         ]) + section(.appearance, "Accessibility", [
             SettingRow("appearance.symbols", "Show state with symbols too", .toggle(true))
                 .detail("Adds ! to errors and a hand to requests, not only color"),
             SettingRow("appearance.textSize", "Text size", .slider(SliderSpec(range: 1...1.3, step: 0.15, low: "A", high: "A"), 1)),
-            SettingRow("appearance.motion", "Motion and transparency", .only(.accessibilityLink))
+            SettingRow("appearance.reduceMotion", "Motion and transparency", .only(.accessibilityLink))
                 .detail("Halo follows Reduce Motion and Reduce Transparency"),
         ])
 
@@ -282,13 +286,15 @@ public enum SettingsTable {
 
     static let sessions =
         section(.sessions, "On the graph", [
-            SettingRow("sessions.dormantFor", "Show dormant sessions for",
-                       .menu([.init("1h", "1 hour"), .init("24h", "24 hours"), .init("7d", "7 days"), .init("always", "Always")], "24h")),
+            SettingRow("sessions.dormantFor", "Show old sessions for",
+                       .menu([.init("never", "Never"), .init("1h", "1 hour"), .init("24h", "24 hours"), .init("7d", "7 days"),
+                              .init("always", "Always")], "never"))
+                .detail("History lists the sessions that left the graph"),
             SettingRow("sessions.artifacts", "Artifacts",
                        .menu([.init("documents", "Documents and shared files"), .init("all", "Every written file"), .init("none", "None")],
                              "documents")),
             SettingRow("sessions.processes", "Processes",
-                       .menu([.init("all", "All"), .init("listening", "Only those that listen"), .init("none", "None")], "all")),
+                       .menu([.init("listening", "Only those that listen"), .init("all", "All"), .init("none", "None")], "listening")),
             SettingRow("sessions.connections", "Show connections", .toggle(true)),
             SettingRow("sessions.pullRequestChecks", "Pull request checks through gh", .toggle(true)).detail("Needs gh signed in"),
         ]) + section(.sessions, "History", [
@@ -296,6 +302,13 @@ public enum SettingsTable {
                        .segments([.init(number: 7, "7 days"), .init(number: 30, "30 days"), .init(number: 90, "90 days")], .number(30))),
         ]) + section(.sessions, "New sessions", [
             SettingRow(NewSessionFolder.setting, "Folder for new sessions", .text(.folder, "")),
+        ]) + section(.sessions, "At launch", [
+            SettingRow(ResumeAtLaunch.key, "Resume sessions that Halo ended",
+                       .segments([.init("ask", "Ask"), .init("always", "Always"), .init("never", "Never")], .text("ask")))
+                .detail("Also the sessions that were running before a crash or a restart"),
+        ]) + section(.sessions, "Hidden", [
+            SettingRow("sessions.hidden", "Hidden sessions and projects", .only(.hidden))
+                .detail("Hide a session or a project from its menu on the graph"),
         ])
 
     static let permissions =
@@ -331,13 +344,12 @@ public enum SettingsTable {
         section(.updates, "Updates", [
             SettingRow("updates.install", "Install updates",
                        .segments([.init("auto", "Automatically"), .init("ask", "Ask first")], .text("auto"))),
-            SettingRow("updates.channel", "Channel", .segments([.init("stable", "Stable"), .init("beta", "Beta")], .text("stable"))),
             SettingRow("updates.check", "Check for updates", .only(.buttons([.checkNow]))),
         ])
 
     static let advanced =
         section(.advanced, "Hooks", [
-            SettingRow("advanced.port", "Port", Field(control: .number, fallback: .number(47600)))
+            SettingRow("advanced.port", "Port", Field(control: .number, fallback: .number(4256)))
                 .detail("The hook server listens on this port of 127.0.0.1"),
             SettingRow("advanced.token", "Token", .only(.buttons([.newToken]))).detail("Every hook URL carries it"),
             SettingRow("advanced.setup", "Setup", .only(.buttons([.runSetup, .removeHooks])))

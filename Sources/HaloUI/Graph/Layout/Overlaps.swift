@@ -92,34 +92,73 @@ struct OverlapResolver {
     /// The shortest push, along one axis, that parts every part of b from every part of a at once.
     /// Parting the deepest pair alone can push b into another part of a, and the next pass pushes it back.
     private func deepest(_ a: Int, _ b: Int, _ buffers: KineticBuffers) -> Vector? {
-        let partsA = shapes[a].parts.map { Self.moved($0, by: buffers.position[a]) }
-        let partsB = shapes[b].parts.map { Self.moved($0, by: buffers.position[b]) }
-        return Self.parting(partsA, partsB)
+        Self.parting(Placed(parts: shapes[a].parts, at: buffers.position[a]), Placed(parts: shapes[b].parts, at: buffers.position[b]))
+    }
+
+    /// The parts of one footprint and where its node stands. Its rectangles are worked out as they are read,
+    /// so the pass that runs for every pair on every tick makes no array.
+    struct Placed {
+        let parts: [CGRect]
+        let at: Vector
+
+        func part(_ index: Int) -> CGRect { OverlapResolver.moved(parts[index], by: at) }
+
+        var bounds: CGRect {
+            var box = part(0)
+            for index in parts.indices.dropFirst() { box = box.union(part(index)) }
+            return box
+        }
     }
 
     /// The four directions b may move, in order of preference when two pushes are as short.
     static let directions = [Vector(1, 0), Vector(-1, 0), Vector(0, 1), Vector(0, -1)]
 
     /// The shortest of the four pushes that leave no part of b within the gap of a part of a, or nil when none is.
-    static func parting(_ a: [CGRect], _ b: [CGRect]) -> Vector? {
-        guard a.contains(where: { rect in b.contains { push(rect, $0, gap: LayoutTuning.gap) != nil } }) else { return nil }
-        let center = Vector(Double(bounds(b).midX - bounds(a).midX), Double(bounds(b).midY - bounds(a).midY))
-        let pushes = directions.map { clearance(a, b, along: $0) }
-        return pushes.min { first, second in
-            let lengths = ((first * first).sum(), (second * second).sum())
-            if abs(lengths.0 - lengths.1) > 0.01 { return lengths.0 < lengths.1 }
-            return (first * center).sum() > (second * center).sum()
+    static func parting(_ a: [CGRect], _ b: [CGRect]) -> Vector? { parting(Placed(parts: a, at: .zero), Placed(parts: b, at: .zero)) }
+
+    static func parting(_ a: Placed, _ b: Placed) -> Vector? {
+        guard !a.parts.isEmpty, !b.parts.isEmpty, meet(a, b) else { return nil }
+        let boxes = (a.bounds, b.bounds)
+        let center = Vector(Double(boxes.1.midX - boxes.0.midX), Double(boxes.1.midY - boxes.0.midY))
+        var best: Vector?
+        for direction in directions {
+            let push = clearance(a, b, along: direction)
+            if let held = best, !shorter(push, than: held, toward: center) { continue }
+            best = push
         }
+        return best
+    }
+
+    /// A push wins when it is shorter, or as short and more along the line between the two centers.
+    private static func shorter(_ push: Vector, than held: Vector, toward center: Vector) -> Bool {
+        let lengths = ((push * push).sum(), (held * held).sum())
+        if abs(lengths.0 - lengths.1) > 0.01 { return lengths.0 < lengths.1 }
+        return (push * center).sum() > (held * center).sum()
+    }
+
+    private static func meet(_ a: Placed, _ b: Placed) -> Bool {
+        for indexB in b.parts.indices {
+            let partB = b.part(indexB)
+            for indexA in a.parts.indices where push(a.part(indexA), partB, gap: LayoutTuning.gap) != nil { return true }
+        }
+        return false
     }
 
     /// How far b must move along a direction until no part of it meets a part of a. Each step clears the pairs
     /// that still meet, so b never stops inside another part on its way out.
-    static func clearance(_ a: [CGRect], _ b: [CGRect], along direction: Vector) -> Vector {
+    static func clearance(_ a: Placed, _ b: Placed, along direction: Vector) -> Vector {
         var shift = 0.0
-        for _ in 0...(a.count * b.count) {
+        for _ in 0...(a.parts.count * b.parts.count) {
             let offset = direction * shift
-            let moved = b.map { $0.offsetBy(dx: CGFloat(offset.x), dy: CGFloat(offset.y)) }
-            let needed = a.flatMap { rect in moved.compactMap { distance(rect, $0, along: direction) } }.max()
+            var needed: Double?
+            for indexA in a.parts.indices {
+                let partA = a.part(indexA)
+                for indexB in b.parts.indices {
+                    let moved = b.part(indexB).offsetBy(dx: CGFloat(offset.x), dy: CGFloat(offset.y))
+                    guard let step = distance(partA, moved, along: direction) else { continue }
+                    needed = max(needed ?? step, step)
+                }
+            }
             guard let needed else { break }
             shift += needed
         }
@@ -170,17 +209,23 @@ struct OverlapResolver {
 
     /// The box of a project: every footprint of its nodes, and its label.
     private func box(of cluster: Cluster, _ buffers: KineticBuffers) -> CGRect? {
-        let frames = cluster.members.filter { !shapes[$0].parts.isEmpty }.map { Self.moved(shapes[$0].bounds, by: buffers.position[$0]) }
-        guard let first = frames.first else { return nil }
-        let box = frames.dropFirst().reduce(first) { $0.union($1) }
+        var box = CGRect.null
+        for index in cluster.members where !shapes[index].parts.isEmpty {
+            box = box.union(Self.moved(shapes[index].bounds, by: buffers.position[index]))
+        }
+        guard !box.isNull else { return nil }
         return label(of: cluster, buffers).map { box.union($0) } ?? box
     }
 
     /// The label's frame over the project's sessions.
     private func label(of cluster: Cluster, _ buffers: KineticBuffers) -> CGRect? {
         guard let size = cluster.label else { return nil }
-        let bodies = cluster.sessions.compactMap { index in shapes[index].parts.first.map { Self.moved($0, by: buffers.position[index]) } }
-        return ClusterLabel.frame(size, over: bodies)
+        var bodies = CGRect.null
+        for index in cluster.sessions {
+            guard let body = shapes[index].parts.first else { continue }
+            bodies = bodies.union(Self.moved(body, by: buffers.position[index]))
+        }
+        return bodies.isNull ? nil : ClusterLabel.frame(size, over: [bodies])
     }
 
     /// Things a session owns keep out of their project's label. The label stays where the sessions put it.
@@ -196,8 +241,10 @@ struct OverlapResolver {
     }
 
     private func clear(_ index: Int, of label: CGRect, _ buffers: KineticBuffers) -> Bool {
-        let parts = shapes[index].parts.map { Self.moved($0, by: buffers.position[index]) }
-        guard let push = Self.parting([label], parts) else { return false }
+        let gap = CGFloat(LayoutTuning.gap)
+        guard Self.moved(shapes[index].bounds, by: buffers.position[index]).insetBy(dx: -gap, dy: -gap).intersects(label) else { return false }
+        let placed = Placed(parts: shapes[index].parts, at: buffers.position[index])
+        guard let push = Self.parting(Placed(parts: [label], at: .zero), placed) else { return false }
         buffers.position[index] += push
         return true
     }

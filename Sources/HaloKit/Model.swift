@@ -111,6 +111,8 @@ public struct World: Codable, Sendable, Equatable {
     public var sends: [EventID: ChatSend] = [:]      // chart 11, one per composer message
     public var settings: [String: SettingValue] = [:] // the values of the settings table that charts read
     public var muted: Set<MuteTarget> = []           // nodes and projects with no notice
+    public var hidden: [MuteTarget: StatePath] = [:] // chart 14: nodes and projects on no surface. Read it with isHidden(_:)
+    public var parked: [NodeID: StatePath] = [:]     // chart 15: sessions Halo ended, or that died while Halo was off
     public var paths: [String: Set<NodeID>] = [:]    // files that are not artifacts yet, with the agents that touched them (chart 5)
 
     public init(at: Date) { self.at = at }
@@ -371,6 +373,8 @@ extension World {
         sends = try keys.value(.sends, or: [:])
         settings = try keys.value(.settings, or: [:])
         muted = try keys.value(.muted, or: [])
+        hidden = try keys.value(.hidden, or: [:])
+        parked = try keys.value(.parked, or: [:])
         paths = try keys.value(.paths, or: [:])
     }
 }

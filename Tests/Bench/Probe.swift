@@ -19,6 +19,9 @@ struct Probe {
         Probe(name: "busy-day-core", keys: ["busy-day-core"], timeout: .seconds(300)),
         Probe(name: "busy-day", keys: ["busy-day"], timeout: .seconds(300)),
         Probe(name: "hidden-cpu", keys: ["hidden-cpu", "hidden-frames"], timeout: .seconds(300)),
+        Probe(name: "patch-apply", keys: ["patch-apply"], timeout: .seconds(120)),
+        Probe(name: "zoom-frames", keys: ["zoom-frames"], timeout: .seconds(120)),
+        Probe(name: "chat-open", keys: ["chat-open"], timeout: .seconds(300)),
     ]
 
     func run(_ binary: URL, _ checkout: Checkout) async -> Result<[String: Measurement], Run.Failure> {

@@ -13,10 +13,12 @@ import HaloUI
     static let board = CGSize(width: 1440, height: 900)
 
     /// Every frame of a moving graph updates the scene, encodes it and waits for the GPU. The layout ticks
-    /// between frames, outside the timing, as the window's simulation runs on its own task.
+    /// between frames, outside the timing, as the window's simulation runs on its own task. The graph draws
+    /// the most it can and moves, in lively motion, so the budget holds for the heaviest settings.
     static func frames(_ context: BenchProbe.Context, sessions: Int) async throws -> [Result] {
         let world = SyntheticGraph.world(sessions: sessions)
         let scene = GraphScene(size: board, looks: ChartLooks(), layout: ForceLayout(runsInBackground: false))
+        scene.options = SceneProbes.everything(.lively)
         scene.show(world)
         scene.layout.settle(limit: 600)
         let offscreen = try Offscreen(scene: scene, scale: 2)
@@ -74,17 +76,18 @@ import HaloUI
         // The clock holds, so no waiting caption turns over during the count. A caption that changes is a change.
         let held = Date()
         window.scene.wallClock = { held }
-        // Still means the gate shut, the layout asleep and no frame drawn for 1 s. A slow machine can take a
-        // late patch after the first shut, and that patch's frames belong to a change, not to a still graph.
-        var seen = window.scene.frameCount
+        // Still means the gate shut, the layout asleep, no frame drawn for 1 s and no patch for 3 s. The core's
+        // own timers fire about 2 s after the log, each with a patch stamped by the wall clock. Such a patch moves
+        // the World's time, so the captions and the activity bars count on: that is a change, not a still graph.
+        var seen = (frames: window.scene.frameCount, patches: window.scene.patchCount)
         var quietSince = ContinuousClock.now
+        var patchedAt = ContinuousClock.now
         try await Measure.wait(for: "a still graph", limit: .seconds(60)) {
             let scene = window.scene
-            if scene.frameCount != seen || scene.gate.isOpen || !scene.layout.current().asleep {
-                seen = scene.frameCount
-                quietSince = ContinuousClock.now
-            }
-            return ContinuousClock.now - quietSince >= .seconds(1)
+            if scene.patchCount != seen.patches { patchedAt = ContinuousClock.now }
+            if scene.frameCount != seen.frames || scene.gate.isOpen || !scene.layout.current().asleep { quietSince = ContinuousClock.now }
+            seen = (scene.frameCount, scene.patchCount)
+            return ContinuousClock.now - quietSince >= .seconds(1) && ContinuousClock.now - patchedAt >= .seconds(3)
         }
         let frames = window.scene.frameCount
         let patches = window.scene.patchCount
@@ -106,7 +109,7 @@ import HaloUI
         return [
             Result(
                 name: "still-frames", value: Double(drawn),
-                detail: "frames in \(Int(seconds)) s once the graph was still for 1 s, clock held. Meanwhile \(window.scene.patchCount - patches) patches and \(opens) gate opens"
+                detail: "frames in \(Int(seconds)) s once the graph was still for 1 s and no patch came for 3 s, clock held. Meanwhile \(window.scene.patchCount - patches) patches and \(opens) gate opens"
             ),
             Result(name: "still-cpu", value: percent, detail: String(format: "process CPU over %.0f s, window, core and layout", seconds)),
         ]

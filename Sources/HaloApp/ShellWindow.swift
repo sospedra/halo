@@ -3,8 +3,8 @@ import HaloKit
 import HaloUI
 import SwiftUI
 
-/// The window: the graph under a transparent, full-height title bar, the chrome over it,
-/// and the inspector on the trailing edge.
+/// The window: the graph or History under a transparent, full-height title bar, the chrome over it,
+/// and the inspector of that screen on the trailing edge.
 struct ShellWindow: View {
     let shell: Shell
     let keys: WindowKeys
@@ -17,15 +17,15 @@ struct ShellWindow: View {
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            if shell.model.ui.isHistory { GraphView(scene: shell.history.scene, sky: sky) } else { GraphView(scene: shell.scene, sky: sky) }
+            ScreenStage(model: shell.model, scene: shell.scene, history: shell.history, sky: sky)
             ShellChrome(shell: shell)
-            if shell.model.ui.isHistory { HistoryChrome(history: shell.history) }
             HistoryInspector(history: shell.history)
-            if shell.inspector.isOpen, !shell.history.isReplay {
+            if shell.inspector.isOpen, !shell.model.ui.isHistory {
                 InspectorPanel(controller: shell.inspector) { node in PinnedCard(board: shell.board, node: node, shell: shell) }
                     .padding(InspectorMetrics.margin)
                     .transition(entrance.transition)
             }
+            LaunchMarkLayer(since: shell.launched, sky: sky)
         }
         .ignoresSafeArea()
         .animation(entrance.animation, value: shell.inspector.isOpen)
@@ -47,37 +47,41 @@ struct ShellWindow: View {
     private var entrance: PanelEntrance { PanelEntrance.current(reduceMotion: reduceMotion) }
 
     private func attach(_ window: NSWindow) {
+        shell.window = window
         shell.quickLookPanel.attach(to: window)
         keys.install(shell)
     }
 }
 
-/// The SwiftUI layer over the graph: node cards, the toolbar and the empty states.
-/// While the onboarding is open, its sheet takes their place. The snapshot renders the same view over the offscreen scene.
+/// The SwiftUI layer over the screen: the toolbar and the overlays, and over the graph the node cards and the
+/// empty states. While the onboarding is open, its sheet takes their place. The snapshot renders the same view.
 struct ShellChrome: View {
     let shell: Shell
 
     var body: some View {
         ZStack {
             if shell.onboarding.step == nil {
-                if !shell.history.isReplay {
+                if !shell.model.ui.isHistory {
                     TimelineView(.animation(paused: shell.board.requests.isEmpty)) { _ in
                         CardLayer(
                             board: shell.board, actions: shell.cardActions,
-                            anchor: { GraphAnchors.anchor(of: $0, in: shell.shownScene) },
-                            obstacles: { shell.shownScene.marksInView() }
+                            anchor: { GraphAnchors.anchor(of: $0, in: shell.scene) },
+                            obstacles: { shell.scene.marksInView() }
                         )
                     }
+                    EmptyStates(
+                        facts: shell.model.facts, removed: SetupRows.removed(shell.model),
+                        openSetup: { shell.onboarding.open(at: SetupEntry.connectStep) },
+                        choose: { row, on in shell.send(.set(Setting(key: row.setting, value: .bool(on)))) }
+                    )
                 }
-                EmptyStates(
-                    facts: shell.model.facts, removed: SetupRows.removed(shell.model.world),
-                    openSetup: { shell.onboarding.open(at: SetupEntry.connectStep) },
-                    choose: { row, on in shell.send(.set(Setting(key: row.setting, value: .bool(on)))) }
-                )
-                Toolbar(model: shell.model) { name in shell.perform(named: name) }
+                HiddenBanners(rows: HiddenBanner.rows(shell.model.world), above: shell.setupBanners) { shell.send($0) }
+                SessionNotices(ends: shell.ends, above: shell.setupBanners + HiddenBanner.rows(shell.model.world).count)
+                Toolbar(model: shell.model, inspector: shell.inspectorInset) { name in shell.perform(named: name) }
                 ShortcutOverlays(model: shell.model, actions: shell.overlayActions)
                 NewSessionOverlay(model: shell.model, controller: shell.newSession) { shell.perform(.close) }
                 ScanCapsule(guide: shell.onboarding)
+                ResumeOverlay(offer: shell.resumeOffer)
             }
             OnboardingLayer(guide: shell.onboarding)
         }
@@ -128,6 +132,11 @@ struct WindowReader: NSViewRepresentable {
 }
 
 extension Shell {
+    /// The banners of the empty states. The banners of hidden sessions start under them.
+    var setupBanners: Int {
+        GraphChrome.banners(link: model.facts.link, removed: SetupRows.removed(model.world).count)
+    }
+
     var cardActions: AskActions {
         AskActions(board: board) { [weak self] node in self?.handle(.click(node)) }
     }

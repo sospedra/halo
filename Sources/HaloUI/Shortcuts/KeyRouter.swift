@@ -7,7 +7,7 @@ public struct KeyActions {
     public var copy: @MainActor (String) -> Void = KeyActions.pasteboard
     /// Opens Settings (K23).
     public var settings: @MainActor () -> Void = {}
-    /// History's own keys: step, marks and speed. True when History used the key.
+    /// History's own keys: step, marks and speed, and in History ⌘0 and esc. True when History used the key.
     public var history: @MainActor (KeyCommand) -> Bool = { _ in false }
     /// Zooms the graph by a factor around the middle of the window (K7).
     public var zoom: @MainActor (CGFloat) -> Void = { _ in }
@@ -61,13 +61,13 @@ public enum KeyOutcome: Sendable, Equatable {
         return run(command)
     }
 
-    /// A command, from a key, a menu item or a toolbar button. While the new session sheet is open, K9 to K11
-    /// answer no request behind it: ⌘⌫ and ⌘↩ go to its text fields.
+    /// A command, from a key, a menu item or a toolbar button. While a sheet covers the requests, K9 to K11
+    /// answer none behind it: ⌘⌫ and ⌘↩ go to the sheet.
     @discardableResult
     public func run(_ command: KeyCommand) -> KeyOutcome {
         switch command.spec.target {
         case .permission:
-            guard model.ui.overlay != .newSession else { return .unused }
+            guard !sheetCoversRequests else { return .unused }
             return board.press(command.name, on: focus) ? .done : .unused
         case .copy: return copy()
         case .settings:
@@ -76,8 +76,22 @@ public enum KeyOutcome: Sendable, Equatable {
         case .anyApp:
             actions.anyApp(command)
             return .done
-        case .inspector: return inspector.handle(command.name, focused: model.ui.focusedNode) ? .inspector : step(command)
+        case .inspector: return drivesInspector(command) ? .inspector : step(command)
         case .chart: return step(command)
+        }
+    }
+
+    /// The inspector of the graph takes its keys only while the graph shows.
+    private func drivesInspector(_ command: KeyCommand) -> Bool {
+        view == .graph && inspector.handle(command.name, focused: model.ui.focusedNode)
+    }
+
+    /// The new session sheet takes the keys in its text fields. The onboarding hides the cards,
+    /// and its Keys step answers a sample request with them.
+    private var sheetCoversRequests: Bool {
+        switch model.ui.overlay {
+        case .newSession, .onboarding: true
+        default: false
         }
     }
 
@@ -88,11 +102,19 @@ public enum KeyOutcome: Sendable, Equatable {
     }
 
     private func step(_ command: KeyCommand) -> KeyOutcome {
+        let overlay = model.ui.overlay
         let moved = model.handle(.key(command.name))
         if let factor = Self.zoom(command) { actions.zoom(factor) }
-        let used = command.spec.scope == .history && actions.history(command)
+        let used = reachesHistory(command, under: overlay) && actions.history(command)
         if moved { return .chart }
         return used ? .done : .unused
+    }
+
+    /// History takes its own keys. While it shows, it also takes ⌘0, and esc when no overlay was open to close.
+    private func reachesHistory(_ command: KeyCommand, under overlay: UIOverlay) -> Bool {
+        if command.spec.scope == .history { return true }
+        guard view == .history else { return false }
+        return command == .fit || (command == .close && overlay == .none)
     }
 
     private func copy() -> KeyOutcome {

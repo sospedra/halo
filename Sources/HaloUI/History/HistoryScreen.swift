@@ -1,24 +1,29 @@
 import HaloKit
 import SwiftUI
 
-/// § Screens › History: the replayed graph under its chrome. The graph fills the window. The caption,
-/// the event list and the timeline panel float over it, and the camera fits the graph into the space they leave.
+/// § Screens › History: a screen of its own under the window's chrome. It never shows the live graph.
+/// At now, the old sessions, the event list and the timeline float over the sky. In a replay the graph as it
+/// was fills the window behind them, and the camera fits it into the space they leave.
 public struct HistoryScreen: View {
     let history: HistoryController
+    let sky: SkyLook
 
-    public init(history: HistoryController) {
+    public init(history: HistoryController, sky: SkyLook = SkyLook()) {
         self.history = history
+        self.sky = sky
     }
 
     public var body: some View {
         ZStack {
-            GraphView(scene: history.scene)
+            SkyView(look: sky)
+            if history.stage == .replay { GraphSurface(scene: history.scene) }
+            GrainView(look: sky)
             HistoryChrome(history: history)
         }
     }
 }
 
-/// The chrome of the History screen. The window snapshot renders it over the offscreen scene.
+/// The chrome of the History screen. A picture of the screen renders it over the sky, or over the offscreen scene.
 public struct HistoryChrome: View {
     let history: HistoryController
 
@@ -33,6 +38,11 @@ public struct HistoryChrome: View {
                 Color.clear
                 MomentCaption(history: history)
                     .offset(x: HistoryMetrics.captionOrigin.x, y: HistoryMetrics.captionOrigin.y)
+                if history.stage == .sessions {
+                    OldSessionList(history: history)
+                        .frame(width: layout.stage.width, height: layout.stage.height)
+                        .offset(x: layout.stage.minX, y: layout.stage.minY)
+                }
                 EventList(history: history)
                     .frame(width: layout.list.width, height: layout.list.height)
                     .offset(x: layout.list.minX, y: layout.list.minY)
@@ -44,7 +54,8 @@ public struct HistoryChrome: View {
     }
 }
 
-/// The inspector of a replay, on the trailing edge, while one is open. It has no card and sends nothing.
+/// The inspector of History, on the trailing edge, while one is open: an old session with its transcript,
+/// or in a replay the node as it was, which sends nothing. It has no card.
 public struct HistoryInspector: View {
     let history: HistoryController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -54,7 +65,7 @@ public struct HistoryInspector: View {
     }
 
     public var body: some View {
-        if let inspector = history.replayInspector {
+        if let inspector = history.shownInspector {
             InspectorPanel(controller: inspector)
                 .padding(InspectorMetrics.margin)
                 .transition(PanelEntrance.current(reduceMotion: reduceMotion).transition)
@@ -62,7 +73,7 @@ public struct HistoryInspector: View {
     }
 }
 
-/// 14:32 · Tuesday 15 Dec · as it was.
+/// 14:32 · Tuesday 15 Dec · as it was. At now it ends in now.
 struct MomentCaption: View {
     let history: HistoryController
     @Environment(\.haloTextSize) private var size

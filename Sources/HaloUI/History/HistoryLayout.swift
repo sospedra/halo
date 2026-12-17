@@ -1,7 +1,8 @@
 import Foundation
 
 /// Where the parts of the History screen sit in a window of a size, in points from the top left.
-/// The graph fills the window behind the chrome. The camera fits it into the space the chrome leaves.
+/// At now the old sessions fill the stage. In a replay the graph as it was fills the window behind the chrome,
+/// and the camera fits it into the space the chrome leaves.
 public struct HistoryLayout: Sendable, Equatable {
     public let size: CGSize
 
@@ -22,6 +23,13 @@ public struct HistoryLayout: Sendable, Equatable {
         let height = min(HistoryMetrics.listHeight, max(0, bottom - HistoryMetrics.listTop))
         let x = size.width - HistoryMetrics.margin - HistoryMetrics.listWidth
         return CGRect(x: x, y: HistoryMetrics.listTop, width: HistoryMetrics.listWidth, height: height)
+    }
+
+    /// The old sessions, at now: under the caption, left of the list, above the panel.
+    public var stage: CGRect {
+        let top = HistoryMetrics.listTop + HistoryMetrics.captionHeight + HistoryMetrics.gap
+        let width = list.minX - HistoryMetrics.gap - HistoryMetrics.margin
+        return CGRect(x: HistoryMetrics.margin, y: top, width: max(0, width), height: max(0, panel.minY - HistoryMetrics.gap - top))
     }
 
     /// The space the graph shows in: under the caption, left of the list, above the panel.

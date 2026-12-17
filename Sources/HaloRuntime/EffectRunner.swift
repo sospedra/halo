@@ -4,6 +4,7 @@ import HaloKit
 /// Runs the effects of one reduced event, in order, without waiting on any of them.
 /// Persisted events go to the runtime's queue. Notifications keep their order on one lane.
 /// A command runs on its own and its answer returns to the loop as `commandEnded`.
+/// An end command goes to provider "system": the runtime stops the processes itself.
 struct EffectRunner: Sendable {
     let parts: Runtime.Parts
     let patches: Broadcast<WorldPatch>
@@ -37,9 +38,19 @@ struct EffectRunner: Sendable {
     }
 
     private func send(_ command: Command, to id: ProviderID) {
+        if case .end(_, let marks) = command, id == ProcessFeed.provider { return end(marks, for: command) }
         guard let provider = parts.providers[id] else { return answer(command, .unsupported) }
         let answer = answer
         inFlight.start { answer(command, await provider.perform(command)) }
+    }
+
+    private func end(_ marks: [ProcessMark], for command: Command) {
+        let answer = answer
+        let endProcesses = parts.endProcesses
+        inFlight.start {
+            let stopped = await endProcesses(marks)
+            answer(command, stopped ? .done : .refused("Halo could not stop every process of this session."))
+        }
     }
 
     private func focus(_ terminal: TerminalRef) {

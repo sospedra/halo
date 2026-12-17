@@ -89,9 +89,10 @@ public struct Page: Codable, Sendable, Hashable {
     }
 }
 
-/// One row of a transcript: a user turn, assistant text, a folded tool call, or a message from another session.
+/// One row of a transcript: a user turn, assistant text, thinking, a folded tool call, or a message from another
+/// session. A tool row with no `tool` is a line the agent's program wrote for itself, such as a slash command.
 public struct TranscriptItem: Identifiable, Codable, Sendable, Equatable {
-    public enum Role: String, Codable, Sendable { case user, assistant, tool, peer }
+    public enum Role: String, Codable, Sendable { case user, assistant, tool, peer, thinking }
     public let id: String
     public var at: Date
     public var role: Role

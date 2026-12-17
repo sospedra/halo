@@ -11,6 +11,10 @@ public enum Intent: Codable, Sendable, Equatable {  // what a person asks for, f
     case rename(NodeID, String)
     case mute(MuteTarget, Bool)                 // a node or a project
     case set(Setting)
+    case hide(MuteTarget, Bool)                 // a node or a project leaves every surface. Hiding it again keeps it hidden for good
+    case end(NodeID)                            // stop one session and the processes it started
+    case park                                   // end every live session and remember them
+    case resumeParked([NodeID])                 // resume these parked sessions and forget the rest
 }
 
 public enum Command: Codable, Sendable, Equatable {  // what the core asks a provider to do
@@ -20,6 +24,7 @@ public enum Command: Codable, Sendable, Equatable {  // what the core asks a pro
     case resume(NodeID, prompt: String?)
     case interrupt(NodeID)
     case ownNotifications(Bool)
+    case end(NodeID, [ProcessMark])             // to provider "system": stop the session's process and the ones it started
 }
 
 public enum CommandResult: Codable, Sendable, Equatable { case done, held, refused(String), unsupported }
@@ -53,6 +58,20 @@ public enum Decision: Codable, Sendable, Hashable {
 public enum MuteTarget: Codable, Sendable, Hashable {
     case node(NodeID)
     case project(ProjectID)
+}
+
+/// A process to stop: its PID, and when the World last saw its node change. A process that started later
+/// took the PID after the one Halo knew, so it is never signalled.
+public struct ProcessMark: Codable, Sendable, Hashable {
+    public var pid: Int32
+    public var seen: Date
+    public var isAgent: Bool                    // the agent's own process. It takes an interrupt (M0 fact 9)
+
+    public init(pid: Int32, seen: Date, isAgent: Bool = false) {
+        self.pid = pid
+        self.seen = seen
+        self.isAgent = isAgent
+    }
 }
 
 /// One value of the settings table, such as "notifications.owner" = "halo".
@@ -135,6 +154,8 @@ public struct WorldPatch: Codable, Sendable, Equatable {
     public var removedSends: [EventID] = []
     public var settings: [String: SettingValue] = [:]   // settings that changed
     public var muted: Set<MuteTarget>? = nil            // every muted node and project, when the set changed
+    public var hidden: [MuteTarget: StatePath]? = nil   // chart 14, every hidden node and project, when one changed
+    public var parked: [NodeID: StatePath]? = nil       // chart 15, every parked session, when one changed
 
     public init(at: Date) { self.at = at }
 }
@@ -162,5 +183,7 @@ extension WorldPatch {
         removedSends = try keys.value(.removedSends, or: [])
         settings = try keys.value(.settings, or: [:])
         muted = try keys.optional(.muted)
+        hidden = try keys.optional(.hidden)
+        parked = try keys.optional(.parked)
     }
 }

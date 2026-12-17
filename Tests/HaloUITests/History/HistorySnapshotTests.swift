@@ -18,11 +18,33 @@ final class HistorySnapshotTests: XCTestCase {
         XCTAssertEqual(window.history.caption.time, "14:32")
         try Checkout.writePNG(image, to: Checkout.build.appending(path: "history-busy.png"))
     }
+
+    /// Renders History at now, after two more sessions of the busy day stopped, into .build/history-sessions.png:
+    /// the sky with no graph on it, the toolbar, the old sessions, the event list and the timeline.
+    @MainActor func test_historyRendersOldSessionsSnapshot() async throws {
+        let window = HistoryWindow(hub: try HistoryPicture.eveningHub())
+        await window.open()
+        let image = try HistoryPicture.render(window)
+        XCTAssertEqual(window.history.sessions.count, 3)
+        XCTAssertTrue(window.history.scene.marks().isEmpty, "no graph draws at now")
+        try Checkout.writePNG(image, to: Checkout.build.appending(path: "history-sessions.png"))
+    }
 }
 
 /// The History screen as one picture. ImageRenderer draws no Liquid Glass, so the History panels draw
 /// in the opaque glass tone that Reduce Transparency draws. The toolbar capsules show without their glass.
 @MainActor enum HistoryPicture {
+    /// The busy day after web-perf and halo-core stopped, so History lists three old sessions.
+    static func eveningHub() throws -> ArchiveHub {
+        let day = try ArchiveHub.busyDay()
+        let stops = [("web-perf", "14:40:00"), ("halo-core", "14:45:00")].compactMap { name, time in
+            day.live.nodes.values.first { $0.name == name }.map { node in
+                Event(id: EventID("stop-" + name), at: HistoryWindow.at(time), provider: node.provider, subject: node.id, kind: .vanished)
+            }
+        }
+        return day.adding(stops)
+    }
+
     static func render(_ window: HistoryWindow) throws -> CGImage {
         let scene = window.history.scene
         scene.layout.settle()

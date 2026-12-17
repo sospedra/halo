@@ -16,12 +16,13 @@ public struct SetupRow: Identifiable, Sendable, Equatable {
     public let choice: Bool?
     public let reason: String?
 
-    /// The switch: on while the step is in place or applying, and as the proposal before the first choice.
+    /// The switch: the person's last choice, which shows before chart 13 follows it. Before the first choice
+    /// it is the proposal: on, or off for a step chart 13 holds declined. A step that failed is off.
     public var isOn: Bool {
         switch look {
-        case .applied: true
-        case .declined, .failed: false
-        case .applying, .missing, nil: choice ?? true
+        case .failed: false
+        case .declined: choice ?? false
+        case .applied, .applying, .missing, nil: choice ?? true
         }
     }
 
@@ -89,6 +90,12 @@ public enum SetupRows {
             Copy(key: key, title: title(of: key), blurb: "", symbol: "puzzlepiece.extension", tint: Tokens.Onboarding.menuBar)
         }
         return (claudeCode + others).map { row($0, world, nil) }.filter(\.wasRemoved)
+    }
+
+    /// The steps someone removed by hand, as the window shows them. A step the person switched on here
+    /// waits for chart 13 to follow, so it is not one of them.
+    @MainActor public static func removed(_ model: ShellModel) -> [SetupRow] {
+        removed(model.world).filter { !model.awaitsPatch($0.setting) }
     }
 
     /// A step no copy names reads by its id: "claude-code/notifications" is Notifications.

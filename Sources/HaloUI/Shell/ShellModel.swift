@@ -33,6 +33,9 @@ public enum ShellSettings {
     public private(set) var facts: WorldFacts
     @ObservationIgnored public let looks: any LookSource
     @ObservationIgnored private var ledger: FactsLedger
+    /// Core's settings as the patches gave them, and the person's choices that no patch confirmed yet.
+    @ObservationIgnored private var stored: [String: SettingValue] = [:]
+    @ObservationIgnored private var choices = SettingChoices()
 
     public init(looks: any LookSource) {
         self.looks = looks
@@ -43,14 +46,18 @@ public enum ShellSettings {
     public func flag(_ key: String) -> Bool { ShellSettings.flag(key, in: world.settings) }
 
     public func show(_ next: World) {
-        world = next
-        ledger = FactsLedger(next, looks: looks)
+        var shown = next
+        shown.settings = settle(next.settings, over: next.settings)
+        world = shown
+        ledger = FactsLedger(shown, looks: looks)
         publishFacts()
     }
 
-    /// The whole copy, changed in place: the graph's fields, plus Core, setup, settings, sends and mutes.
+    /// The whole copy, changed in place: the graph's fields, plus Core, setup, settings, sends, mutes,
+    /// and the hidden and parked sets.
     public func apply(_ patch: WorldPatch) {
         Self.apply(patch, to: &world)
+        if !patch.settings.isEmpty { world.settings = settle(patch.settings, over: stored.merging(patch.settings) { _, new in new }) }
         ledger.apply(patch, to: world, looks: looks)
         publishFacts()
         ui.handle(.patch(patch))
@@ -58,6 +65,39 @@ public enum ShellSettings {
 
     private func publishFacts() {
         if ledger.facts != facts { facts = ledger.facts }
+    }
+
+    /// A setting the person chose in this window. Every surface that reads the World shows it at once,
+    /// and the patch that carries it confirms it.
+    public func choose(_ setting: Setting) {
+        guard world.settings[setting.key] != setting.value else { return }
+        choices.choose(setting)
+        world.settings[setting.key] = setting.value
+    }
+
+    /// The patch as the window shows it: a setting with a choice that waits for its patch keeps the chosen value.
+    public func shown(_ patch: WorldPatch) -> WorldPatch {
+        guard !choices.isEmpty, !patch.settings.isEmpty else { return patch }
+        var next = patch
+        next.settings = choices.shown(over: patch.settings).filter { patch.settings[$0.key] != nil }
+        return next
+    }
+
+    /// True while the person's choice of this setting waits for its patch. Until then the rest of the World,
+    /// such as chart 13's state of a setup step, is older than the choice.
+    public func awaitsPatch(_ key: String) -> Bool { choices.holds(key) }
+
+    /// Core refused the setting, so the surfaces show the stored value again.
+    public func refuse(_ setting: Setting) {
+        guard choices.drop(setting) else { return }
+        world.settings = choices.shown(over: stored)
+    }
+
+    /// Takes Core's settings with the values that arrived, and returns what the window shows.
+    private func settle(_ arrived: [String: SettingValue], over next: [String: SettingValue]) -> [String: SettingValue] {
+        stored = next
+        choices.confirm(arrived)
+        return choices.isEmpty ? next : choices.shown(over: next)
     }
 
     @discardableResult
@@ -80,6 +120,8 @@ public enum ShellSettings {
         for send in patch.sends { next.sends[send.id] = send }
         for id in patch.removedSends { next.sends[id] = nil }
         if let muted = patch.muted { next.muted = muted }
+        if let hidden = patch.hidden { next.hidden = hidden }
+        if let parked = patch.parked { next.parked = parked }
     }
 
     /// The fields `World.applying` sets, here with no copy of the World: a patch costs what it holds.

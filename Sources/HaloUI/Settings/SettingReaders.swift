@@ -38,6 +38,7 @@ public enum SettingReaders {
         Entry(ShellSettings.dockIcon, .app, "AppServices.showDockIcon and ShellSettings.oneWayIn"),
         Entry(ShellSettings.menuBarIcon, .app, "MenuBarExtra(isInserted:) and ShellSettings.oneWayIn"),
         Entry(ShellSettings.openOn, .ui, "ShellSettings.opening, run by Shell.applySettingsAtLaunch"),
+        Entry(QuitPlan.warnKey, .ui, "QuitPlan.make, run by AppDelegate.applicationShouldTerminate"),
     ]
 
     static let appearance = [
@@ -45,7 +46,8 @@ public enum SettingReaders {
         Entry(GraphSettings.glow, .ui, "GraphOptions.glowGain in NodeDrawing.make"),
         Entry(GraphSettings.grain, .ui, "SkyLook.grain in GrainView"),
         Entry(AppearanceSettings.names, .ui, "GraphOptions.curvedNames in SessionDrawing.make"),
-        Entry(AppearanceSettings.secondLine, .ui, "GraphOptions.secondLine in Captions.showsSecondLine"),
+        Entry(AppearanceSettings.details, .ui, "GraphOptions.secondLine in Captions.showsSecondLine"),
+        Entry(AppearanceSettings.motion, .ui, "GraphOptions.motion in GraphScene.syncLayout"),
         Entry(GraphSettings.lineWeight, .ui, "GraphOptions.lineWeight in LineDrawing.make"),
         Entry(AppearanceSettings.symbols, .ui, "GraphOptions.stateSymbols in AccessDrawing"),
         Entry(AppearanceSettings.textSize, .ui, "GraphOptions.textSize in Captions"),
@@ -75,6 +77,7 @@ public enum SettingReaders {
         Entry(GraphSettings.processes, .ui, "GraphFilter.hides"),
         Entry(GraphSettings.connections, .ui, "GraphFilter.hides"),
         Entry("sessions.pullRequestChecks", .runtime, "Readings.reviewsOn"),
+        Entry(ResumeAtLaunch.key, .kit, "Park.resumesAlone and Park.forgets (chart 15)"),
         Entry(NewSessionFolder.setting, .kit, "NewSessions.folder, for Intent.start with no folder, and NewSessionFolder.suggested"),
     ]
 
@@ -91,7 +94,6 @@ public enum SettingReaders {
 
     static let updates = [
         Entry(ShellSettings.install, .app, "AppServices.followUpdates with ShellSettings.updates"),
-        Entry(ShellSettings.channel, .app, "UpdateChannels.allowedChannels with ShellSettings.updates"),
         Entry(ShellSettings.checkNow, .app, "AppServices.react with SeenSettings.fresh"),
     ]
 

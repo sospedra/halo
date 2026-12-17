@@ -1,5 +1,4 @@
 import AppKit
-import CoreServices
 import HaloKit
 import HaloUI
 import ServiceManagement
@@ -15,6 +14,7 @@ extension Shell {
             showReadOnly: { [weak self] sessions in self?.frame(sessions) }
         )
         system.commandLink = settings.commandLink
+        system.read = { [weak self] ask in await self?.held(ask) }
         let window = OnboardingWindow(
             handle: { [weak self] event in self?.handle(event) },
             send: { [weak self] intent in self?.send(intent) }
@@ -36,7 +36,8 @@ extension Shell {
         onboarding.openFromHelp()
     }
 
-    /// An Allow button of step 3. A replay touches no permission of this Mac.
+    /// An ask of step 3. A replay touches no permission of this Mac. Terminal focus needs no grant ahead:
+    /// macOS shows its Automation prompt at the first focus of a Terminal or iTerm2 tab.
     private func grant(_ ask: OnboardingAsk) async -> OnboardingGrant {
         guard options.replay == nil else { return .unavailable }
         switch ask {
@@ -44,7 +45,18 @@ extension Shell {
             guard let system = core.system else { return .unavailable }
             return await system.authorize() ? .allowed : .denied
         case .terminals:
-            return await TerminalAutomation.ask()
+            return .allowed
+        }
+    }
+
+    /// The answer macOS holds to an ask of step 3, read with no prompt. Nil while the person has not answered,
+    /// and in a replay, which touches no permission of this Mac.
+    private func held(_ ask: OnboardingAsk) async -> OnboardingGrant? {
+        guard options.replay == nil, ask == .notifications, let system = core.system else { return nil }
+        switch await system.status() {
+        case .unasked: return nil
+        case .allowed: return .allowed
+        case .denied: return .denied
         }
     }
 
@@ -70,28 +82,6 @@ struct WelcomeCommands: Commands {
         CommandGroup(replacing: .help) {
             Button("Welcome to Halo") { delegate.shell?.openWelcome() }
         }
-    }
-}
-
-/// The Automation prompt for Terminal and iTerm2. macOS asks only for a terminal that runs.
-enum TerminalAutomation {
-    static let terminals = ["com.apple.Terminal", "com.googlecode.iterm2"]
-
-    static func ask() async -> OnboardingGrant {
-        await Task.detached { grant(terminals.map(status)) }.value
-    }
-
-    static func grant(_ answers: [OSStatus]) -> OnboardingGrant {
-        if answers.contains(noErr) { return .allowed }
-        if answers.contains(OSStatus(errAEEventNotPermitted)) { return .denied }
-        return .unavailable
-    }
-
-    /// Asks macOS, which shows its prompt the first time. procNotFound when the terminal does not run.
-    private static func status(_ bundle: String) -> OSStatus {
-        let target = NSAppleEventDescriptor(bundleIdentifier: bundle)
-        guard let address = target.aeDesc else { return OSStatus(procNotFound) }
-        return AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, true)
     }
 }
 

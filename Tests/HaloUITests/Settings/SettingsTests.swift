@@ -10,12 +10,12 @@ import XCTest
     static let table: [SettingsPane: [(String, SettingValue?)]] = [
         .general: [
             ("general.openAtLogin", .bool(true)), ("general.keepRunning", .bool(true)), ("general.dockIcon", .bool(true)),
-            ("general.menuBarIcon", .bool(true)), ("general.openOn", .text("graph")),
+            ("general.menuBarIcon", .bool(true)), ("general.openOn", .text("graph")), ("general.warnBeforeQuit", .bool(true)),
         ],
         .appearance: [
             ("appearance.background", .text("mesh")), ("appearance.glow", .number(0.45)), ("appearance.grain", .number(0.3)),
-            ("appearance.names", .text("curved")), ("appearance.secondLine", .text("always")), ("appearance.lineWeight", .bool(true)),
-            ("appearance.symbols", .bool(true)), ("appearance.textSize", .number(1)),
+            ("appearance.names", .text("straight")), ("appearance.details", .text("hover")), ("appearance.motion", .text("still")),
+            ("appearance.lineWeight", .bool(true)), ("appearance.symbols", .bool(true)), ("appearance.textSize", .number(1)),
         ],
         .notifications: [
             ("notifications.owner", .text("ask")), ("notifications.needsYou", .bool(true)), ("notifications.turnFinished", .bool(true)),
@@ -29,18 +29,18 @@ import XCTest
             ("usage.dailySummary", .text("18:00")), ("usage.countdown", .bool(true)),
         ],
         .sessions: [
-            ("sessions.dormantFor", .text("24h")), ("sessions.keepHistory", .number(30)), ("sessions.artifacts", .text("documents")),
-            ("sessions.processes", .text("all")), ("sessions.connections", .bool(true)), ("sessions.pullRequestChecks", .bool(true)),
-            ("sessions.folder", .text("")),
+            ("sessions.dormantFor", .text("never")), ("sessions.keepHistory", .number(30)), ("sessions.artifacts", .text("documents")),
+            ("sessions.processes", .text("listening")), ("sessions.connections", .bool(true)), ("sessions.pullRequestChecks", .bool(true)),
+            ("sessions.folder", .text("")), ("sessions.resumeAtLaunch", .text("ask")), ("sessions.hidden", nil),
         ],
         .permissions: [
             ("permissions.answerInHalo", .bool(true)), ("permissions.offerAlways", .bool(true)),
             ("permissions.builtInRules", nil), ("permissions.riskRules", .text("")),
         ],
         .privacy: [("privacy.statement", nil), ("privacy.data", nil)],
-        .updates: [("updates.install", .text("auto")), ("updates.channel", .text("stable")), ("updates.check", nil)],
+        .updates: [("updates.install", .text("auto")), ("updates.check", nil)],
         .advanced: [
-            ("advanced.port", .number(47600)), ("advanced.token", nil), ("advanced.setup", nil), ("advanced.data", nil),
+            ("advanced.port", .number(4256)), ("advanced.token", nil), ("advanced.setup", nil), ("advanced.data", nil),
             ("advanced.debugUnknown", .bool(false)), ("advanced.performanceOverlay", .bool(false)),
         ],
     ]
@@ -64,7 +64,7 @@ import XCTest
         XCTAssertEqual(buttons, Set(SettingButton.allCases), "Erase, Export, Check now, New token, Run setup, Remove hooks, Open folder")
         let listed = Set(Self.table.values.flatMap { $0.map(\.0) })
         let rest = SettingsTable.rows.filter { !listed.contains($0.id) && $0.pane != .shortcuts }.map(\.id)
-        XCTAssertEqual(rest, ["appearance.motion"], "only the board's Motion and transparency row is extra")
+        XCTAssertEqual(rest, ["appearance.reduceMotion"], "only the board's Motion and transparency row is extra")
     }
 
     func test_everyValueReachesTheCoreAsIntentSet() throws {
@@ -81,6 +81,86 @@ import XCTest
             XCTAssertNotEqual(setting.value, row.fallback, "\(row.id) changed")
             XCTAssertEqual(store.value(of: row), setting.value, "\(row.id) shows at once")
         }
+    }
+
+    /// There is one update feed. Updates holds Install updates and Check for updates, and a channel that an
+    /// older build stored changes nothing.
+    func test_updateSettingsHaveNoChannel() {
+        XCTAssertEqual(SettingsTable.rows(of: .updates, matching: "").map(\.id), ["updates.install", "updates.check"])
+        XCTAssertNil(SettingsTable.row("updates.channel"))
+        XCTAssertTrue(SettingsTable.rows(of: .updates, matching: "channel").isEmpty)
+        XCTAssertTrue(SettingsTable.rows(of: .updates, matching: "beta").isEmpty)
+        XCTAssertFalse(SettingReaders.all.contains { $0.key == "updates.channel" })
+
+        let stored: [String: SettingValue] = ["updates.channel": .text("beta")]
+        XCTAssertEqual(ShellSettings.updates(stored), ShellSettings.updates([:]))
+        XCTAssertEqual(ShellSettings.updates(stored), .init(automatic: true))
+        XCTAssertEqual(ShellSettings.updates(["updates.install": .text("ask")]), .init(automatic: false))
+    }
+
+    /// Advanced › Port names the release port until config.json names the port of this run.
+    func test_defaultPortsAre4256And4257() throws {
+        let row = try XCTUnwrap(SettingsTable.row("advanced.port"))
+        XCTAssertEqual(row.fallback, .number(4256))
+        XCTAssertEqual(SettingsStore().number(row), 4256)
+    }
+
+    /// Round 1, item 3: Sessions › Hidden lists every hidden session and project, each with Unhide,
+    /// and one plain line when nothing is hidden.
+    func test_settingsListsHiddenItemsAndUnhides() throws {
+        let row = try XCTUnwrap(SettingsTable.row("sessions.hidden"))
+        XCTAssertEqual([row.pane.title, row.section], ["Sessions", "Hidden"])
+        XCTAssertEqual(row.control, .hidden)
+
+        var world = try Scenes.world("busy")
+        let session = try world.id("web-perf")
+        let other = try XCTUnwrap(world.nodes.values.first { $0.kind == .session && $0.project != world.nodes[session]?.project })
+        let store = SettingsStore()
+        var sent: [Intent] = []
+        store.send = { sent.append($0) }
+        store.show(world)
+        XCTAssertEqual(store.hidden, [])
+        store.pane = .sessions
+        XCTAssertTrue(try texts(of: store).contains("Nothing is hidden"), "one plain line when nothing is hidden")
+
+        for intent in [Intent.hide(.node(session), true), .hide(.project(other.project), true)] {
+            world = apply(intent, to: world, store)
+        }
+        XCTAssertEqual(store.hidden.map(\.target), [.node(session), .project(other.project)], "sessions, then projects")
+        XCTAssertEqual(store.hidden.map(\.title), ["web-perf", "\(PageText.projectName(other.project)) project"])
+        let shown = try texts(of: store)
+        XCTAssertFalse(shown.contains("Nothing is hidden"))
+        XCTAssertTrue(shown.contains("web-perf") && shown.contains("\(PageText.projectName(other.project)) project"))
+        XCTAssertEqual(shown.filter { $0 == "Unhide" }.count, 2, "each with Unhide")
+
+        store.unhide(.node(session))
+        XCTAssertEqual(sent, [.hide(.node(session), false)])
+        XCTAssertEqual(store.hidden.map(\.target), [.project(other.project)], "the row leaves at once")
+        world = apply(sent[0], to: world, store)
+        XCTAssertFalse(world.isHidden(session))
+        XCTAssertEqual(store.hidden.map(\.target), [.project(other.project)])
+
+        store.unhide(.project(other.project))
+        world = apply(try XCTUnwrap(sent.last), to: world, store)
+        XCTAssertEqual(world.hidden, [:])
+        XCTAssertEqual(store.hidden, [])
+    }
+
+    /// The core takes the intent, and the store follows the patch.
+    private func apply(_ intent: Intent, to world: World, _ store: SettingsStore) -> World {
+        let event = Event(id: EventID(UUID().uuidString), at: world.at, provider: ProviderID("halo"), subject: NodeID("halo/core"),
+                          kind: .intent(intent, from: SurfaceID("window")))
+        let (next, effects) = reduce(world, event)
+        for case .publish(let patch) in effects { store.apply(patch, to: next) }
+        return next
+    }
+
+    /// Every word the Settings window shows to VoiceOver on its current pane.
+    private func texts(of store: SettingsStore) throws -> [String] {
+        let size = SettingsMetrics.window
+        let sky = try XCTUnwrap(DisplayTests.render(Tokens.Sky.base.color, size: size))
+        let screen = ScreenAudit("settings", backdrop: Backdrop(size: size, sky: sky), content: SettingsView(store: store))
+        return screen.elements.map(\.name).filter { !$0.isEmpty }
     }
 
     /// Advanced › Port shows the port config.json names: not the table's default, not an older copy in the World.

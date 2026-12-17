@@ -43,7 +43,8 @@ public enum OnboardingFlow {
     }
 }
 
-/// A macOS prompt that a click on Allow asks for: notifications, and Automation for Terminal and iTerm2.
+/// A macOS prompt: notifications, which a click on Allow asks for, and Automation for a terminal,
+/// which macOS asks by itself the first time Halo focuses one.
 public enum OnboardingAsk: String, Sendable, Hashable, CaseIterable {
     case notifications, terminals
 }
@@ -68,12 +69,16 @@ public struct OnboardingWindow {
 public struct OnboardingSystem {
     /// Shows the macOS prompt and returns the answer.
     public var ask: @MainActor (OnboardingAsk) async -> OnboardingGrant
+    /// The answer macOS holds to an ask, read with no prompt. Nil when the person has not answered yet.
+    public var read: @MainActor (OnboardingAsk) async -> OnboardingGrant? = { _ in nil }
     /// The setup steps the providers list now, by World.setup key "<provider>/<step id>".
     public var steps: @MainActor () async -> [String: SetupStep]
     /// Shows the sessions that stay read-only until they restart.
     public var showReadOnly: @MainActor ([NodeID]) -> Void
     /// Step 7 offers to link the halo command into ~/.local/bin. Nil leaves the offer out.
     public var commandLink: CommandLinkOffer?
+    /// Opens the pane of System Settings where the person changes the answer to an ask.
+    public var openSettings: @MainActor (OnboardingAsk) -> Void = { SystemSettings.open($0) }
 
     public init(
         ask: @escaping @MainActor (OnboardingAsk) async -> OnboardingGrant,
@@ -85,8 +90,10 @@ public struct OnboardingSystem {
         self.showReadOnly = showReadOnly
     }
 
-    /// A system that asks nothing and lists no step, for previews and tests.
+    /// A system that asks nothing, lists no step and opens nothing, for previews and tests.
     @MainActor public static var quiet: OnboardingSystem {
-        OnboardingSystem(ask: { _ in .unavailable }, steps: { [:] }, showReadOnly: { _ in })
+        var system = OnboardingSystem(ask: { _ in .unavailable }, steps: { [:] }, showReadOnly: { _ in })
+        system.openSettings = { _ in }
+        return system
     }
 }

@@ -27,6 +27,19 @@ final class UninstallTests: XCTestCase {
         XCTAssertTrue(rig.captured.out.contains("Restored Claude Code's notification settings."))
     }
 
+    /// Halo's entries are its own on any port: an uninstall right after an update finds them on the former port.
+    func test_uninstallRemovesHalosEntriesOnAFormerPort() throws {
+        let rig = try installed()
+        let file = rig.sandbox.paths.claudeSettings
+        let applied = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        try Data(applied.replacingOccurrences(of: "127.0.0.1:4256/", with: "127.0.0.1:47601/").utf8).write(to: file)
+
+        XCTAssertEqual(rig.run("uninstall"), 0)
+
+        XCTAssertEqual(try rig.sandbox.settings(), try Fixture.fields("2f/settings-before.json"))
+        XCTAssertTrue(rig.captured.out.contains("Removed Halo's hook entries from ~/.claude/settings.json."))
+    }
+
     func test_uninstallKeepsALinkedSettingsFileALink() throws {
         let rig = try installed()
         let settings = rig.sandbox.paths.claudeSettings

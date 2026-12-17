@@ -81,18 +81,19 @@ import XCTest
         XCTAssertEqual(window.history.speed, 8)
     }
 
-    func test_K8_commandLReturnsToTheLiveWorld() async throws {
+    func test_K8_commandLReturnsToNow() async throws {
         let window = try await window()
         await window.pressAndSettle(HistoryKeys.previousMark)
         XCTAssertTrue(window.history.isReplay)
-        XCTAssertNotEqual(window.history.scene.world, window.model.world)
+        XCTAssertFalse(window.history.scene.world.nodes.isEmpty, "the graph as it was")
         await window.pressAndSettle(UIKeys.live)
         XCTAssertEqual(window.model.ui.time, .live)
         XCTAssertTrue(window.model.ui.isHistory, "⌘L keeps History open")
         XCTAssertFalse(window.history.isReplay)
         XCTAssertEqual(window.history.playhead, HistoryWindow.at("14:50:00"))
-        XCTAssertEqual(window.history.scene.world, window.model.world)
-        XCTAssertEqual(window.history.caption.rest, " · Tuesday 15 Dec · live")
+        XCTAssertTrue(window.history.scene.world.nodes.isEmpty, "History draws no live node")
+        XCTAssertEqual(window.history.stage, .sessions)
+        XCTAssertEqual(window.history.caption.rest, " · Tuesday 15 Dec · now")
     }
 
     func test_K8_graphViewSetsTimeLive() async throws {

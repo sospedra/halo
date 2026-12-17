@@ -282,6 +282,7 @@ struct InspectorFooter: View {
                 }
                 .buttonStyle(.plain)
                 .help(action.command.map { keyMap.tooltip($0, title: action.title) } ?? action.title)
+                .terminalFocus(action.terminal, in: controller.world)
             }
         }
     }

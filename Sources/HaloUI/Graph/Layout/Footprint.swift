@@ -209,6 +209,8 @@ enum LayoutTuning {
     /// The most overlap passes per tick, and when the forces come to rest. A pass that moves nothing ends them.
     static let passes = 8
     static let finalPasses = 200
+    /// After a change of text alone, footprints part for this many ticks at most, with the forces at rest.
+    static let partingTicks = 240
     /// A caption block's width rounds up to this step in the layout.
     static let widthStep = 8.0
     /// The caption scale the layout reserves rounds up to this step.
@@ -224,6 +226,30 @@ enum LayoutTuning {
     static let orbitReturn = 0.05
     /// The golden angle, in radians, between two seats of a sunflower.
     static let goldenAngle = 2.399_963
+
+    // The still layout.
+    /// Rings of places around an owner: this far apart, with a place every so many points along each.
+    static let stillRings = 24
+    static let stillRingStep = 30.0
+    static let stillArc = 30.0
+    /// Places for a session spiral out from its project's sessions on this step, wider than tall, and a new
+    /// project looks for room on a wider one, clear of a square of this reach per root of its sessions.
+    static let stillSessionStep = 40.0
+    static let stillProjectStep = 90.0
+    static let stillProjectReach = 70.0
+    static let stillProjectMargin = 60.0
+    static let stillSeats = 1_200
+    static let stillAspect = 1.5
+    /// Two sessions keep this much beyond their collide radii, room for one ring of owned things each.
+    static let stillPitch = 36.0
+    /// The furthest a session's collide radius and the pitch reach, for the search of its neighbours.
+    static let stillReach = 128.0
+    /// The side of a cell of the grid that finds a place's neighbours.
+    static let stillCell = 160.0
+    /// Things sent to a new place by a label or a session that grew settle in this many rounds.
+    static let stillRounds = 6
+    /// The longest chain of owners.
+    static let stillDepth = 4
 }
 
 /// One thing the graph draws, and where: a node's shape, its name, its captions, or a project's label.
