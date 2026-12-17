@@ -23,6 +23,9 @@ extension World {
         providers.merge(patch.providers) { _, new in new }
         notices.merge(patch.notices) { _, new in new }
         settings.merge(patch.settings) { _, new in new }
+        if let muted = patch.muted { self.muted = muted }
+        if let hidden = patch.hidden { self.hidden = hidden }
+        if let parked = patch.parked { self.parked = parked }
     }
 }
 
