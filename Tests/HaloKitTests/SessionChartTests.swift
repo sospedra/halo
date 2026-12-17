@@ -168,10 +168,11 @@ final class SessionChartTests: XCTestCase {
         }
     }
 
+    // Row 13b: live.* | vanished, subagent | ended. The subagent ran in its owner's process
     func test_subagentNeverSleepsOrTurnsDormant() {
         let subagent = Kit.node(Kit.sub, .subagent, state: "live.idle", owner: Kit.s1)
         let step = { (kind: EventKind) in Kit.step(self.chart, Kit.sub.raw, from: "live.idle", in: Kit.world(subagent), Kit.event(kind, Kit.sub)).state }
-        XCTAssertEqual(step(.vanished), "live.idle")
+        XCTAssertEqual(step(.vanished), "ended")
         XCTAssertEqual(step(.slept(Wake(at: Kit.at(60)))), "live.idle")
     }
 

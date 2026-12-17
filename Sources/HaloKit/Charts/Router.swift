@@ -127,7 +127,8 @@ enum Router {
         switch event.kind {
         case .turnStarted: return [subject].compactMap { $0 } + owned(event.subject, .process, world) + sends(of: event.subject, world)
         case .unblocked: return [subject].compactMap { $0 } + asks(world) { $0.node == event.subject }
-        case .turnEnded, .slept, .vanished, .exited: return [subject].compactMap { $0 }
+        case .turnEnded, .slept, .exited: return [subject].compactMap { $0 }
+        case .vanished: return lineage(of: event.subject, world).compactMap { Target.node($0, in: world) }
         case .ended: return ending(event.subject, world)
         case .messageReceived(let end): return end.peer.map { [message(EdgeID(from: $0, to: event.subject, kind: .talks), end)] } ?? []
         case .messageRefused(let end): return end.peer.map { [message(EdgeID(from: event.subject, to: $0, kind: .talks), end)] } ?? []
@@ -161,8 +162,8 @@ enum Router {
         Target(chart: Charts.message, slot: .message(edge, hash: end.hash))
     }
 
-    /// An ended agent ends every agent it owns. Then each server it called checks whether every caller ended.
-    static func ending(_ node: NodeID, _ world: World) -> [Target] {
+    /// The agent and every agent it owns, down the tree, the agent first. Its agents ran in its process.
+    static func lineage(of node: NodeID, _ world: World) -> [NodeID] {
         var agents: [NodeID] = []
         var queue = [node]
         while let next = queue.popLast() {
@@ -170,6 +171,12 @@ enum Router {
             agents.append(next)
             queue += world.nodes.values.filter { $0.owner == next && Names.isAgent($0.kind) }.map(\.id).sorted { $0.raw > $1.raw }
         }
+        return agents
+    }
+
+    /// An ended agent ends every agent it owns. Then each server it called checks whether every caller ended.
+    static func ending(_ node: NodeID, _ world: World) -> [Target] {
+        let agents = lineage(of: node, world)
         let servers = Set(world.edges.values.filter { $0.kind == .uses && agents.contains($0.from) }.map(\.to))
             .filter { world.nodes[$0]?.kind == .connection }.sorted { $0.raw < $1.raw }
         return (agents + servers).compactMap { Target.node($0, in: world) }

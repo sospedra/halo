@@ -10,7 +10,7 @@ extension Charts {
                 Go(to: "live.idle", when: Session.turnFailed, run: [Session.fail, Session.closeTurn]),
                 Go(to: "live.idle", run: [Session.finish, Session.closeTurn]),
             ],
-            "vanished": [Go(to: "dormant", when: Session.canRest)],
+            "vanished": [Go(to: "dormant", when: Session.canRest), Go(to: "ended")],
             "ended": [Go(to: "ended")],
             "timer": [Session.clearError],
         ], initial: "live.idle"),
@@ -66,7 +66,7 @@ enum Session {
         if case .turnEnded(.failed) = event.kind { true } else { false }
     }
 
-    /// A subagent never enters dormant or sleeping.
+    /// A subagent never enters dormant or sleeping. It ends when the process of its owner goes.
     static let canRest: Test = { scope, _ in scope.node?.kind != .subagent }
 
     static let noOpenCall: Test = { scope, _ in scope.node?.inFlight.isEmpty ?? true }
