@@ -10,20 +10,21 @@ final class ProcessWatch: Sendable {
     }
 
     let descriptor: Int32 = kqueue()
-    private static let life = NOTE_EXIT | UInt32(bitPattern: NOTE_EXITSTATUS | NOTE_FORK)
-    private static let exec = UInt32(bitPattern: NOTE_EXEC)
+    private static let forks = UInt32(bitPattern: NOTE_FORK)
+    private static let life = NOTE_EXIT | UInt32(bitPattern: NOTE_EXITSTATUS | NOTE_EXEC)
 
     deinit { close(descriptor) }
 
-    /// Starts to watch the exit and the forks of one process. False when the process is already gone.
+    /// Starts to watch the forks of one process. False when the process is already gone.
+    /// A command that a hook or a status line runs forks, execs and exits within a moment, and each change
+    /// the watch reports wakes the tracker. So the tracker asks for the forks only, until it shows the process.
     func add(_ pid: Int32) -> Bool {
-        register(pid, Self.life)
+        register(pid, Self.forks)
     }
 
-    /// Watches the execs of the process too. A process that runs a command execs once at its start,
-    /// so the tracker asks only for a process that it shows.
+    /// Watches the exit, with its status, and the execs of the process too. False when the process is gone.
     func follow(_ pid: Int32) -> Bool {
-        register(pid, Self.life | Self.exec)
+        register(pid, Self.forks | Self.life)
     }
 
     private func register(_ pid: Int32, _ notes: UInt32) -> Bool {

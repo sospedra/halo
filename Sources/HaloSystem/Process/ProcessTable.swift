@@ -14,12 +14,17 @@ enum ProcessTable {
         return Set(pids.prefix(Int(filled)))
     }
 
-    /// The children of one process, for the moment it forks.
+    /// The children of one process. The kernel passes over every process to find them.
     static func children(of pid: Int32) -> Set<Int32> {
         var pids = [Int32](repeating: 0, count: 512)
         let filled = pids.withUnsafeMutableBytes { proc_listchildpids(pid, $0.baseAddress, Int32($0.count)) }
         guard filled > 0 else { return [] }
         return Set(pids.prefix(Int(filled)).filter { $0 > 0 })
+    }
+
+    /// The parent of a process. Nil when no process has the PID.
+    static func parent(of pid: Int32) -> Int32? {
+        shortInfo(of: pid)?.parent
     }
 
     /// A first sight of one process: parent, executable name, arguments and environment. No working folder.

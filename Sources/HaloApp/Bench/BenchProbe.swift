@@ -30,6 +30,7 @@ import Foundation
         "busy-day-core": BusyDayProbes.core,
         "busy-day": BusyDayProbes.visible,
         "hidden-cpu": BusyDayProbes.hidden,
+        "churn": ChurnHelper.run,
     ]
 
     /// Runs the probe the arguments name and exits. Returns at once when they name none.

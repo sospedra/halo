@@ -65,8 +65,8 @@ import SwiftUI
     }
 
     let core: BenchCore
-    private let client: HookClient
-    private let churn: ChurnSessions
+    private let plan: ChurnPlan
+    private let churn: ChurnSource
     private let tracker: DarwinProcessTracker
     private let processes: Task<Void, Never>
 
@@ -83,11 +83,18 @@ import SwiftUI
         let tracker = tracker
         processes = Task { await ProcessFeed(runtime: runtime, tracker: tracker).run() }
         try await BenchHome.hook(provider, of: core)
-        client = HookClient(port: provider.hookPort ?? 0, token: BenchHome.token)
-        churn = try ChurnSessions(home: home, count: Self.sessions)
-        try churn.announce(with: client, home: home)
+        plan = Self.plan(home, port: provider.hookPort ?? 0)
+        churn = try await ChurnSource(plan, in: context.work)
         try await Measure.wait(for: "\(Self.sessions) live sessions") { await Self.liveSessions(of: runtime) >= Self.sessions }
         try await Task.sleep(for: .seconds(4))
+    }
+
+    private static func plan(_ home: BenchHome, port: UInt16) -> ChurnPlan {
+        ChurnPlan(
+            sessions: sessions, seconds: Int(span / .seconds(1)), startsPerSecond: startsPerSecond, hookEvery: hookEvery,
+            port: port, token: BenchHome.token, script: home.paths.binaries[0].path,
+            sessionsFolder: home.paths.sessionsFolder.path, socketFolder: home.paths.socketFolders[0].path
+        )
     }
 
     private static func liveSessions(of runtime: Runtime) async -> Int {
@@ -95,34 +102,22 @@ import SwiftUI
     }
 
     /// 60 s of the day: a short process every 50 ms and a hook every 500 ms, each from the next session.
+    /// The helper sends them. This process only waits, so its CPU is the core's.
     func run() async throws -> Load {
         let nodesBefore = await core.runtime.world.nodes.count
         let from = Date()
         let cpu = Measure.cpuSeconds()
         let start = ContinuousClock.now
-        let beat = Duration.seconds(1) / Self.startsPerSecond
-        let beats = Int(Self.span / beat)
-        for count in 0..<beats {
-            churn.startProcess(in: count)
-            if count % Self.hookEvery == 0 { try hook(count / Self.hookEvery) }
-            try await Task.sleep(until: start + beat * (count + 1), clock: .continuous)
-        }
+        try await churn.load()
         let seconds = Measure.milliseconds(ContinuousClock.now - start) / 1_000
         let percent = (Measure.cpuSeconds() - cpu) / seconds * 100
         let stored = try await core.hub.events(in: DateInterval(start: from, end: Date()), about: nil)
         let nodesAfter = await core.runtime.world.nodes.count
         Self.log(stored)
         let timers = stored.filter { $0.kind.name == "timer" }.count
-        let detail = "process CPU over \(Int(seconds)) s: \(beats) process starts and \(beats / Self.hookEvery) hooks from \(Self.sessions) live sessions, "
+        let detail = "process CPU over \(Int(seconds)) s: \(plan.starts) process starts and \(plan.starts / plan.hookEvery) hooks from \(plan.sessions) live sessions, "
             + "\(Self.oldCopies * 3) old sessions. Stored \(stored.count) events, \(timers) of them timers. World \(nodesBefore) to \(nodesAfter) nodes"
         return Load(cpu: percent, detail: detail)
-    }
-
-    /// The session's next tool call starts, or the one before it ends.
-    private func hook(_ count: Int) throws {
-        let session = churn.live[count % churn.live.count].payloads
-        let call = count / churn.live.count
-        _ = try client.post(call % 2 == 0 ? session.preToolUse(call / 2) : session.postToolUse(call / 2))
     }
 
     /// What the store took during the load, by kind, and its timers by chart and name. It goes to the probes' log.

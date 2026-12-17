@@ -10,8 +10,9 @@ import HaloKit
 ///    A process the stream shows is read once more, after its exec.
 /// 3. A process is tracked when `claims` accepts it, else when its parent is tracked, else when launchd adopted it
 ///    and it shares the process group of a tracked process (decision 9.18). Parents are read before their children.
-/// 4. kqueue reports exit with its status, fork and exec for each tracked PID. A fork reads the children of
-///    that PID at once.
+/// 4. kqueue reports each fork of a tracked PID, and the tracker reads the new children at once. For a process
+///    the stream shows, kqueue also reports its execs and its exit with the status. A process the stream does
+///    not show yet leaves without a word: the next PID list misses it.
 /// 5. Every 1 s, libproc lists the listening TCP and UDP ports of each tracked PID. A new PID is checked at once.
 /// 6. The stream shows a tracked process once it has lived 2 s, or at once when it listens on a port. Its tracked
 ///    ancestors show first. A process that exits before that is never shown: hooks, status line runs and build
@@ -63,6 +64,8 @@ private final class TrackerEngine: @unchecked Sendable {
     private static let portTicks = 2          // ports every second tick: 1 s
     private static let freshTicks = 2         // a new PID gets its ports checked on each tick for 1 s
     private static let readTries = 6          // a PID that cannot be read yet is read again, 2 ms apart
+    private static let probeGap: Int32 = 24   // a fork looks for its child until this many PIDs in a row are free
+    private static let probeLimit = 2_048     // and never past this many PIDs
 
     private let queue = DispatchQueue(label: "halo.process-tracker")
     private let claims: DarwinProcessTracker.Claim
@@ -75,6 +78,7 @@ private final class TrackerEngine: @unchecked Sendable {
     private var followUp = false              // a quick rescan is due
     private var tracked: [Int32: Tracked] = [:]
     private var groups: Set<Int32> = []       // process groups of tracked processes, kept while members remain
+    private var newest: Int32 = 0             // the newest PID seen. A fork looks for its child after it
     private var tick = 0
     private var sources: [any DispatchSourceProtocol] = []
     private var stopped = false
@@ -142,23 +146,26 @@ private final class TrackerEngine: @unchecked Sendable {
         for sighting in Lineage.parentsFirst(due) { show(sighting.pid) }
     }
 
-    /// Shows a process, after its tracked ancestors.
+    /// Shows a process, after its tracked ancestors. A process that is gone by now exits in silence instead,
+    /// and that can leave the process below it an orphan, so the entry is read again after the ancestors.
     private func show(_ pid: Int32) {
-        guard let entry = tracked[pid], !entry.shown else { return }
-        if entry.lost == nil, let parent = entry.sighting.parent, parent != pid { show(parent) }
-        var shown = entry
+        guard let first = tracked[pid], !first.shown else { return }
+        if first.lost == nil, let parent = first.sighting.parent, parent != pid { show(parent) }
+        guard var shown = tracked[pid] else { return }
+        guard let sighting = current(pid, shown) else { return exited(pid, status: 0) }
         shown.shown = true
-        shown.sighting = current(pid, entry)
+        shown.sighting = sighting
         for sighting in introduction(of: shown) { broadcast.yield(sighting) }
         if shown.lost != nil { shown.sighting.parent = 1 }
         shown.lost = nil
         tracked[pid] = shown
     }
 
-    /// The process as it is now, with its working folder. kqueue follows its execs from here on, and the read
-    /// comes after that, so no exec is lost. A process that lost its parent keeps the parent the tracker first saw.
-    private func current(_ pid: Int32, _ entry: Tracked) -> ProcessSighting {
-        guard watch.follow(pid), var sighting = reread(pid) else { return entry.sighting }
+    /// The process as it is now, with its working folder. kqueue reports its exit and its execs from here on,
+    /// and the read comes after that, so none is lost. A process that lost its parent keeps the parent the tracker
+    /// first saw. Nil when the process is gone, or when another process has taken its PID.
+    private func current(_ pid: Int32, _ entry: Tracked) -> ProcessSighting? {
+        guard watch.follow(pid), ProcessTable.started(pid) == entry.started, var sighting = reread(pid) else { return nil }
         if entry.lost != nil { sighting.parent = entry.sighting.parent }
         sighting.folder = ProcessTable.folder(of: pid)
         return sighting
@@ -193,7 +200,43 @@ private final class TrackerEngine: @unchecked Sendable {
         known.formIntersection(now)
         unread = unread.filter { now.contains($0.key) }
         if tick % Self.portTicks == 0 { groups = groups.filter(ProcessTable.groupExists) }
-        adopt(now.subtracting(known))
+        for pid in tracked.keys.filter({ !now.contains($0) }).sorted() where tracked[pid]?.shown == false {
+            exited(pid, status: 0)
+        }
+        let fresh = now.subtracting(known)
+        noteNewest(among: fresh)
+        adopt(fresh)
+    }
+
+    /// PIDs go up until they start over. The newest of the new PIDs is the highest one above the newest seen.
+    /// When all of them are below it, the PIDs started over, or the first list named an old process.
+    private func noteNewest(among fresh: Set<Int32>) {
+        newest = fresh.filter { $0 > newest }.max() ?? fresh.max() ?? newest
+    }
+
+    /// The children a tracked process just made. A new child is among the first PIDs after the newest one seen,
+    /// so those are asked one by one: that costs far less than a list of every process. When none of them is
+    /// a child of the process, the kernel lists its children.
+    private func newChildren(of parent: Int32) -> Set<Int32> {
+        let recent = recentProcesses()
+        guard recent.contains(where: { $0.parent == parent }) else { return ProcessTable.children(of: parent).subtracting(known) }
+        return Set(recent.filter { tracked[$0.parent] != nil }.map(\.pid))
+    }
+
+    /// The processes the tracker has not read, among the PIDs after the newest one seen, each with its parent.
+    /// macOS hands out PIDs in order, so the search ends after a run of PIDs that no process has.
+    private func recentProcesses() -> [(pid: Int32, parent: Int32)] {
+        var found: [(pid: Int32, parent: Int32)] = []
+        var last = newest
+        for candidate in (newest + 1)...(newest + Int32(Self.probeLimit)) {
+            guard candidate - last <= Self.probeGap else { break }
+            let isOld = known.contains(candidate)
+            let parent = isOld ? nil : ProcessTable.parent(of: candidate)
+            if let parent { found.append((candidate, parent)) }
+            if isOld || parent != nil { last = candidate }
+        }
+        newest = last
+        return found
     }
 
     private func adopt(_ pids: Set<Int32>) {
@@ -259,8 +302,8 @@ private final class TrackerEngine: @unchecked Sendable {
         adoptChildren(candidates.filter { !isMate($0) })
     }
 
-    /// kqueue watches the exit and the forks of the process from here. The stream shows it later (rule 6),
-    /// as it is then: its command after any exec, and its working folder.
+    /// kqueue watches the forks of the process from here. The stream shows it later (rule 6), as it is then:
+    /// its command after any exec, and its working folder.
     private func track(_ sighting: ProcessSighting) {
         guard tracked[sighting.pid] == nil, watch.add(sighting.pid) else { return }
         let started = ProcessTable.started(sighting.pid) ?? Date()
@@ -278,7 +321,7 @@ private final class TrackerEngine: @unchecked Sendable {
         for change in watch.drain() {
             switch change {
             case let .exited(pid, status): exited(pid, status: status)
-            case let .forked(pid): adopt(ProcessTable.children(of: pid).subtracting(known))
+            case let .forked(pid): adopt(newChildren(of: pid))
             case let .execed(pid): execed(pid)
             }
         }
