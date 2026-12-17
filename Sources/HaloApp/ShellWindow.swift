@@ -57,6 +57,8 @@ struct ShellWindow: View {
 /// empty states. While the onboarding is open, its sheet takes their place. The snapshot renders the same view.
 struct ShellChrome: View {
     let shell: Shell
+    /// A picture of the window draws the onboarding sheet on a flat surface: ImageRenderer draws no glass.
+    var picture = false
 
     var body: some View {
         ZStack {
@@ -83,7 +85,7 @@ struct ShellChrome: View {
                 ScanCapsule(guide: shell.onboarding)
                 ResumeOverlay(offer: shell.resumeOffer)
             }
-            OnboardingLayer(guide: shell.onboarding)
+            OnboardingLayer(guide: shell.onboarding, drawing: picture ? .picture : .live)
         }
     }
 }

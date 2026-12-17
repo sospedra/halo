@@ -34,7 +34,7 @@ import SwiftUI
     private static func historyChrome(_ shell: Shell) -> some View {
         ZStack(alignment: .trailing) {
             HistoryChrome(history: shell.history).environment(\.historyOpaqueGlass, true)
-            ShellChrome(shell: shell)
+            ShellChrome(shell: shell, picture: true)
             HistoryInspector(history: shell.history)
         }
     }
@@ -42,7 +42,7 @@ import SwiftUI
     /// The chrome, under the launch mark while the launch lasts.
     private static func chrome(_ shell: Shell) -> some View {
         ZStack {
-            ShellChrome(shell: shell)
+            ShellChrome(shell: shell, picture: true)
             LaunchMarkLayer(since: shell.launched, sky: SkyLook(settings: shell.settings.values))
         }
     }
