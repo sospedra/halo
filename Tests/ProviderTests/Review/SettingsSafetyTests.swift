@@ -1,0 +1,159 @@
+import Foundation
+import HaloClaudeCode
+import HaloKit
+import XCTest
+
+/// Review findings 01 and 04: Halo never loses a byte of the person's settings.json or status line.
+/// Every test runs on a temporary home folder.
+final class SettingsSafetyTests: XCTestCase {
+    var harness: ProviderHarness!
+
+    override func setUpWithError() throws {
+        harness = try ProviderHarness(ProviderHarness.Setup(offsets: true))
+    }
+
+    override func tearDown() async throws {
+        await harness.stop()
+    }
+
+    var settingsFile: URL { harness.paths.settingsFile }
+    var configFile: URL { harness.folder.appending(path: "config.json") }
+
+    func put(_ text: String, at url: URL) throws {
+        try ProviderHarness.write(Data(text.utf8), to: url)
+    }
+
+    func hooksStep() async throws -> SetupStep {
+        let steps = await harness.provider.setupSteps()
+        return try XCTUnwrap(steps.first { $0.id == "hooks" })
+    }
+
+    func fields(_ data: Data) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    func mode(_ url: URL) throws -> Int? {
+        try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+    }
+
+    // MARK: - 01: a file strict JSON rejects is never replaced
+
+    static let unreadable: [(text: String, reason: String)] = [
+        ("{\n  // my model\n  \"model\": \"opus\"\n}\n", "line 2 has a comment"),
+        ("{\n  \"model\": \"opus\" /* mine */\n}\n", "line 2 has a comment"),
+        ("{\n  \"model\": \"opus\",\n}\n", "line 3 has a comma before a closing bracket"),
+        ("{\"permissions\": {\"allow\": [\"Bash\",]}}", "line 1 has a comma before a closing bracket"),
+        ("{\n  \"model\": \"opus\",\n  \"env\": {\"A\": \"", "ends early"),
+        ("", "ends early"),
+        ("{\"model\": \"opus\", \"model\": \"haiku\"}", "repeats the key \"model\""),
+        ("{\"model\": \"opus\"} {\"theme\": \"dark\"}", "line 1 has text after the end of the JSON"),
+        ("[\"opus\"]", "does not hold one JSON object"),
+        ("{\"cleanupPeriodDays\": 123456789012345678901}", "line 1 has a number"),
+    ]
+
+    func test_review01_hooksStepRefusesAFileItCannotReadBackAndKeepsEveryByte() async throws {
+        for (text, reason) in Self.unreadable {
+            try put(text, at: settingsFile)
+            let step = try await hooksStep()
+
+            do {
+                try await harness.provider.apply(step)
+                XCTFail("the hooks step wrote over: \(text)")
+            } catch {
+                let message = error.localizedDescription
+                XCTAssertTrue(message.contains(reason), "\(message) should name: \(reason)")
+                XCTAssertTrue(message.contains("settings.json"), message)
+                XCTAssertFalse(message.contains("\n"), "the setup step shows one line")
+            }
+            XCTAssertEqual(String(decoding: try Data(contentsOf: settingsFile), as: UTF8.self), text)
+        }
+    }
+
+    func test_review01_statusLineStepRefusesACommentedFileAndKeepsEveryByte() throws {
+        let text = "{\n  // my line\n  \"statusLine\": {\"type\": \"command\", \"command\": \"~/bin/line.sh\"}\n}\n"
+        try put(text, at: settingsFile)
+        var setup = StatusLineSetup(settingsFile: settingsFile, configFile: configFile)
+        setup.port = 47_811
+        setup.token = harness.token
+        let step = try XCTUnwrap(setup.step())
+
+        XCTAssertThrowsError(try setup.apply(step)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("line 2 has a comment"), error.localizedDescription)
+        }
+        XCTAssertEqual(String(decoding: try Data(contentsOf: settingsFile), as: UTF8.self), text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: configFile.path), "nothing is saved for a step that did not apply")
+    }
+
+    func test_review01_givingNotificationsBackRefusesABrokenFileAndKeepsTheSavedCopy() async throws {
+        try put(#"{"preferredNotifChannel": "iterm2", "model": "opus"}"#, at: settingsFile)
+        try await harness.start()
+        try await harness.provider.apply(try await hooksStep())
+        try await harness.waitFor("hooked") { $0.last { $0.kind.name == "providerChanged" }?.kind == .providerChanged("hooked") }
+        let taken = await harness.provider.perform(.ownNotifications(true))
+        XCTAssertEqual(taken, .done)
+        let owned = try Data(contentsOf: settingsFile)
+        let halfSaved = owned.prefix(owned.count / 2)
+        try halfSaved.write(to: settingsFile)
+
+        let result = await harness.provider.perform(.ownNotifications(false))
+
+        guard case .refused(let reason) = result else { return XCTFail("got \(result)") }
+        XCTAssertTrue(reason.contains("ends early"), reason)
+        XCTAssertEqual(try Data(contentsOf: settingsFile), halfSaved)
+        let saved = try XCTUnwrap(fields(Data(contentsOf: configFile))["notifications"] as? [String: Any])
+        XCTAssertEqual(saved["preferredNotifChannel"] as? String, "iterm2", "a later Retry can still give them back")
+    }
+
+    func test_review01_aByteOrderMarkAndUnknownKeysSurviveTheHooksStep() async throws {
+        let mark = Data([0xEF, 0xBB, 0xBF])
+        let text = #"{"model": "opus", "futureKey": {"deep": [1, 2.5, "x", null, true]}, "ratio": 0.1}"#
+        try ProviderHarness.write(mark + Data(text.utf8), to: settingsFile)
+
+        try await harness.provider.apply(try await hooksStep())
+
+        let written = try Data(contentsOf: settingsFile)
+        XCTAssertEqual(written.prefix(3), mark, "the byte order mark stays")
+        let after = try fields(written.dropFirst(3))
+        let before = try fields(Data(text.utf8))
+        XCTAssertNotNil(after["hooks"])
+        for key in before.keys { XCTAssertEqual(after[key] as? NSObject, before[key] as? NSObject, key) }
+    }
+
+    // MARK: - 04: a link stays a link, and the file keeps its mode
+
+    func test_review04_aLinkedSettingsFileStaysALinkAndKeepsItsTargetMode() async throws {
+        let dotfiles = harness.folder.appending(path: "dotfiles")
+        for (index, relative) in [false, true].enumerated() {
+            let target = dotfiles.appending(path: "settings-\(index).json")
+            try put(#"{"model": "opus"}"#, at: target)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+            try? FileManager.default.removeItem(at: settingsFile)
+            let destination = relative ? "../dotfiles/\(target.lastPathComponent)" : target.path
+            try FileManager.default.createSymbolicLink(atPath: settingsFile.path, withDestinationPath: destination)
+
+            try await harness.provider.apply(try await hooksStep())
+
+            XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: settingsFile.path), destination)
+            XCTAssertEqual(try mode(target), 0o600, destination)
+            let written = try fields(Data(contentsOf: target))
+            XCTAssertEqual(written["model"] as? String, "opus")
+            XCTAssertNotNil(written["hooks"])
+        }
+    }
+
+    func test_review04_aReadOnlySettingsFileIsRefusedAndKeepsEveryByte() async throws {
+        let text = #"{"model": "opus"}"#
+        try put(text, at: settingsFile)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: settingsFile.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: settingsFile.path) }
+
+        do {
+            try await harness.provider.apply(try await hooksStep())
+            XCTFail("the hooks step wrote over a read-only file")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("read-only"), error.localizedDescription)
+        }
+        XCTAssertEqual(String(decoding: try Data(contentsOf: settingsFile), as: UTF8.self), text)
+        XCTAssertEqual(try mode(settingsFile), 0o444)
+    }
+}

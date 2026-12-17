@@ -9,7 +9,7 @@ extension ClaudeCodeProvider {
         do {
             try NotificationKeys.set(own: own, settings: options.paths.settingsFile, config: haloConfigFile)
         } catch {
-            return .refused("Halo could not change \(options.paths.settingsFile.lastPathComponent): \(error.localizedDescription)")
+            return .refused(error.localizedDescription)
         }
         refreshLink()
         return .done
@@ -40,23 +40,22 @@ enum NotificationKeys {
     /// Saves the person's values once, before the first change, then turns Claude Code's notices off.
     /// A second call keeps the first copy, so it never saves Halo's own values.
     static func take(_ settingsFile: URL, _ configFile: URL) throws {
-        let settings = SettingsFile.read(settingsFile).object ?? [:]
-        var config = HaloConfig.read(configFile)
-        if config[configKey] == nil {
-            config[configKey] = .object(settings.filter { names.contains($0.key) })
-            try HaloConfig.write(config, to: configFile)
+        try SettingsFile.edit(settingsFile) { settings in
+            let mine = settings.filter { names.contains($0.key) }
+            try HaloConfig.edit(configFile) { config in
+                if config[configKey] == nil { config[configKey] = .object(mine) }
+            }
+            settings.merge(off) { _, halo in halo }
         }
-        try SettingsFile.write(.object(settings.merging(off) { _, halo in halo }), to: settingsFile)
     }
 
-    /// Puts the saved values back and removes a key that was absent. Then it drops the saved copy.
+    /// Puts the saved values back and removes a key that was absent. Then it drops the saved copy,
+    /// so a refused give-back keeps it for the next try.
     static func giveBack(_ settingsFile: URL, _ configFile: URL) throws {
-        var config = HaloConfig.read(configFile)
-        guard let saved = config[configKey]?.object else { return }
-        var settings = SettingsFile.read(settingsFile).object ?? [:]
-        for name in names { settings[name] = saved[name] }
-        try SettingsFile.write(.object(settings), to: settingsFile)
-        config[configKey] = nil
-        try HaloConfig.write(config, to: configFile)
+        guard let saved = try HaloConfig.fields(configFile)[configKey]?.object else { return }
+        try SettingsFile.edit(settingsFile) { settings in
+            for name in names { settings[name] = saved[name] }
+        }
+        try HaloConfig.edit(configFile) { $0[configKey] = nil }
     }
 }

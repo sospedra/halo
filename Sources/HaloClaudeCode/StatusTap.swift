@@ -228,13 +228,19 @@ public enum HaloConfig {
         return folder.appending(path: "config.json")
     }
 
+    /// The config for readers. A missing or broken file reads as empty.
     static func read(_ url: URL) -> [String: JSONValue] {
         SettingsFile.read(url).object ?? [:]
     }
 
-    static func write(_ fields: [String: JSONValue], to url: URL) throws {
-        try SettingsFile.write(.object(fields), to: url)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    /// The config before a change. A broken file throws, so a saved command is never lost.
+    static func fields(_ url: URL) throws -> [String: JSONValue] {
+        try SettingsFile.fields(url)
+    }
+
+    /// Changes the config through the safe writer, with mode 0600.
+    static func edit(_ url: URL, _ change: (inout [String: JSONValue]) throws -> Void) throws {
+        try SettingsFile.edit(url, mode: 0o600, change)
     }
 }
 
@@ -294,33 +300,29 @@ public struct StatusLineSetup: Sendable {
 
     /// The config is written first, so the person's command is saved before settings.json changes.
     func install() throws {
-        let settings = SettingsFile.read(settingsFile)
-        let current = settings["statusLine"]
-        var config = HaloConfig.read(configFile)
-        if !isHalo(current) { config[HaloConfig.statusLineKey] = current ?? .null }
-        config[HaloConfig.portKey] = .number(Double(port))
-        config[HaloConfig.tokenKey] = .string(token)
-        try HaloConfig.write(config, to: configFile)
-        var fields = settings.object ?? [:]
-        var entry = current?.object ?? [:]
-        entry["type"] = .string("command")
-        entry["command"] = .string(command)
-        fields["statusLine"] = .object(entry)
-        try SettingsFile.write(.object(fields), to: settingsFile)
+        try SettingsFile.edit(settingsFile) { fields in
+            let current = fields["statusLine"]
+            try HaloConfig.edit(configFile) { config in
+                if !isHalo(current) { config[HaloConfig.statusLineKey] = current ?? .null }
+                config[HaloConfig.portKey] = .number(Double(port))
+                config[HaloConfig.tokenKey] = .string(token)
+            }
+            var entry = current?.object ?? [:]
+            entry["type"] = .string("command")
+            entry["command"] = .string(command)
+            fields["statusLine"] = .object(entry)
+        }
     }
 
     /// Puts the saved statusLine back, or removes the key when there was none.
-    /// A statusLine someone changed since stays as it is.
+    /// A statusLine someone changed since stays as it is. The saved copy goes last, so a refused write keeps it.
     func revert() throws {
-        let settings = SettingsFile.read(settingsFile)
-        var config = HaloConfig.read(configFile)
-        let saved = config.removeValue(forKey: HaloConfig.statusLineKey)
-        if isHalo(settings["statusLine"]) {
-            var fields = settings.object ?? [:]
+        let saved = try HaloConfig.fields(configFile)[HaloConfig.statusLineKey]
+        try SettingsFile.edit(settingsFile) { fields in
+            guard isHalo(fields["statusLine"]) else { return }
             fields["statusLine"] = saved?.object.map { JSONValue.object($0) }
-            try SettingsFile.write(.object(fields), to: settingsFile)
         }
-        try HaloConfig.write(config, to: configFile)
+        try HaloConfig.edit(configFile) { $0[HaloConfig.statusLineKey] = nil }
     }
 }
 
