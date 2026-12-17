@@ -125,6 +125,16 @@ import SwiftUI
         window.send(.set(Setting(key: key, value: value)))
     }
 
+    /// The option of a choice that shows as picked.
+    public func picked(_ choice: LessonChoice) -> String? {
+        choice.picked(in: model.world.settings)
+    }
+
+    /// A click on an option of a choice, stored at once under the key Settings uses.
+    public func pick(_ choice: LessonChoice, _ value: String) {
+        window.send(.set(choice.setting(value)))
+    }
+
     /// An Allow button: macOS asks the person, and the row shows the answer.
     public func ask(_ ask: OnboardingAsk) async {
         guard asking.insert(ask).inserted else { return }

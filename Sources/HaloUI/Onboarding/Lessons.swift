@@ -2,15 +2,18 @@ import HaloKit
 import SwiftUI
 
 /// Step 4: size, ring, state dot, color and captions, on a session the graph's own sprites draw.
+/// Names, Details and Motion are choices of the step, and the session follows each one at once.
 struct SessionLesson: View {
+    let guide: OnboardingGuide
+
     var body: some View {
+        let look = SessionChoices(guide)
         VStack(alignment: .leading, spacing: Metrics.Onboarding.blockGap) {
             StepHeader(title: "Read a session at a glance",
                        line: Text("Each session is one Halo. You never need to open it to know how it is doing."))
             HStack(alignment: .center, spacing: Metrics.Onboarding.padding) {
-                SpecimenImage(image: Specimens.session())
+                SessionSpecimen(look: look)
                     .frame(width: Metrics.Onboarding.lessonCanvas.width)
-                    .accessibilityLabel("A session named web-perf, thinking for 4 minutes")
                 VStack(alignment: .leading, spacing: Metrics.Onboarding.rowGap) {
                     Legend(symbol: "smallcircle.filled.circle", title: "Size is tokens", line: "A bigger Halo has used more.")
                     Legend(symbol: "arrow.clockwise.circle", title: "The ring is context", line: "It fills as the context window fills.")
@@ -18,11 +21,73 @@ struct SessionLesson: View {
                     StateKey()
                     Legend(symbol: "circle.grid.2x1.fill", title: "Color is family",
                            line: "Subagents and processes wear a quieter tone of their session.")
-                    Legend(symbol: "waveform", title: "Under the name", line: "State and wait time. Then tasks, lines changed and cost.")
+                    Legend(symbol: "waveform", title: "Under the name", line: look.captionLine)
                 }
             }
             .frame(maxHeight: .infinity)
+            ChoiceStrip(choices: LessonChoices.of(step: OnboardingFlow.readSession), guide: guide)
         }
+        .padding(.bottom, Metrics.Onboarding.blockGap)
+    }
+}
+
+/// The choices of step 4 as the session of the lesson draws them.
+struct SessionChoices: Equatable {
+    let curvedNames: Bool
+    let detailsAlways: Bool
+    let lively: Bool
+
+    @MainActor init(_ guide: OnboardingGuide) {
+        curvedNames = guide.picked(LessonChoices.names) == "curved"
+        detailsAlways = guide.picked(LessonChoices.details) == "always"
+        lively = guide.picked(LessonChoices.motion) == "lively"
+    }
+
+    /// The legend of the captions says when the second line shows.
+    var captionLine: String {
+        detailsAlways ? "State and wait time. Then tasks, lines changed and cost." : "State and wait time. Point at a session for tasks, lines changed and cost."
+    }
+
+    /// What VoiceOver reads for the picture.
+    var spoken: String {
+        [
+            curvedNames ? "The name curves under the ring" : "The name is straight",
+            detailsAlways ? "Tasks, lines changed and cost always show" : "Tasks, lines changed and cost show on hover",
+            lively ? "It drifts" : "It stays still",
+        ].joined(separator: ". ")
+    }
+}
+
+/// The session of step 4. Its details show under the pointer when Details is On hover.
+/// With Motion on Lively it drifts, unless the Mac reduces motion.
+struct SessionSpecimen: View {
+    let look: SessionChoices
+    @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: !drifts)) { context in
+            SpecimenImage(image: Specimens.session(picture)).offset(drifts ? Self.drift(at: context.date) : .zero)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        .accessibilityElement()
+        .accessibilityAddTraits(.isImage)
+        .accessibilityLabel("A session named web-perf, thinking for 4 minutes")
+        .accessibilityValue(look.spoken)
+    }
+
+    private var drifts: Bool { look.lively && !reduceMotion }
+
+    private var picture: Specimens.SessionLook {
+        Specimens.SessionLook(curvedNames: look.curvedNames, showsDetails: look.detailsAlways || hovered)
+    }
+
+    /// A slow circle around the session's place.
+    static func drift(at date: Date) -> CGSize {
+        let turn = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Motion.Onboarding.driftTurn) / Motion.Onboarding.driftTurn
+        let angle = 2 * Double.pi * turn
+        return CGSize(width: Metrics.Onboarding.drift * cos(angle), height: Metrics.Onboarding.drift * sin(angle))
     }
 }
 
@@ -103,8 +168,11 @@ struct StateKey: View {
     }
 }
 
-/// Step 5: the five other shapes and the four line drawings.
+/// Step 5: the five other shapes and the four line drawings. Processes, files and old sessions are choices
+/// of the step: a shape the graph hides says so on its card.
 struct SkyLesson: View {
+    let guide: OnboardingGuide
+
     static let shapes: [(Specimens.Shape, String, String)] = [
         (.subagent, "Subagent", "A helper the session started"),
         (.process, "Process", "A command it runs"),
@@ -121,11 +189,14 @@ struct SkyLesson: View {
     ]
 
     var body: some View {
+        let shown = SkyChoices(guide)
         VStack(alignment: .leading, spacing: Metrics.Onboarding.blockGap) {
             StepHeader(title: "Everything a session touches",
                        line: Text("Shape says what a thing is. Lines say how things relate, and they grow thicker with traffic."))
             HStack(spacing: Metrics.Onboarding.shapeGap) {
-                ForEach(Self.shapes, id: \.1) { shape, title, line in ShapeCard(shape: shape, title: title, line: line) }
+                ForEach(Self.shapes, id: \.1) { shape, title, line in
+                    ShapeCard(shape: shape, title: title, line: line, hidden: shown.hides(shape))
+                }
             }
             HStack(alignment: .top, spacing: Metrics.Onboarding.blockGap) {
                 ForEach(Self.lines, id: \.1) { kind, title, line in
@@ -139,22 +210,68 @@ struct SkyLesson: View {
                     .accessibilityElement(children: .combine)
                 }
             }
+            Spacer(minLength: 0)
+            ChoiceStrip(choices: LessonChoices.of(step: OnboardingFlow.readSky), guide: guide) { choice in
+                if choice == LessonChoices.oldSessions { OldSessionSpecimen(shown: shown.oldSessions) }
+            }
+        }
+        .padding(.bottom, Metrics.Onboarding.blockGap)
+    }
+}
+
+/// The choices of step 5 as the shapes of the lesson follow them.
+struct SkyChoices: Equatable {
+    let processes: String?
+    let artifacts: String?
+    let oldSessions: Bool
+
+    @MainActor init(_ guide: OnboardingGuide) {
+        processes = guide.picked(LessonChoices.processes)
+        artifacts = guide.picked(LessonChoices.artifacts)
+        oldSessions = guide.picked(LessonChoices.oldSessions) != "never"
+    }
+
+    /// The graph leaves this shape out. A process shows with All. A dev server shows unless the choice is None.
+    func hides(_ shape: Specimens.Shape) -> Bool {
+        switch shape {
+        case .process: processes != "all"
+        case .server: processes == "none"
+        case .file: artifacts == "none"
+        case .subagent, .connection: false
         }
     }
 }
 
+/// An old session beside its choice: the dormant outline, faint when the graph hides old sessions.
+struct OldSessionSpecimen: View {
+    let shown: Bool
+
+    var body: some View {
+        SpecimenImage(image: Specimens.oldSession())
+            .opacity(shown ? 1 : Metrics.Onboarding.hiddenOpacity)
+            .accessibilityElement()
+            .accessibilityAddTraits(.isImage)
+            .accessibilityLabel("An old session")
+            .accessibilityValue(shown ? "An outline on the graph" : ShapeCard.hiddenLine)
+    }
+}
+
 struct ShapeCard: View {
+    static let hiddenLine = "Hidden on the graph"
+
     let shape: Specimens.Shape
     let title: String
     let line: String
+    var hidden = false
 
     var body: some View {
         VStack(spacing: Metrics.Onboarding.lineGap) {
             SpecimenImage(image: Specimens.shape(shape))
+                .opacity(hidden ? Metrics.Onboarding.hiddenOpacity : 1)
                 .frame(height: Metrics.Onboarding.shapeCanvas.height)
                 .padding(.bottom, Metrics.Onboarding.titleGap)
             Text(title).haloFont(.ui(TypeScale.body, .semibold)).foregroundStyle(Tokens.Text.primary.ink)
-            Text(line).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
+            Text(hidden ? Self.hiddenLine : line).haloFont(.ui(TypeScale.body, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -167,9 +284,10 @@ struct ShapeCard: View {
     }
 }
 
-/// Step 6: a sample permission card and six keys, then the rule for risky commands.
+/// Step 6: a sample permission card and six keys, who notifies, then the rule for risky commands.
 /// The keys come from the KeyMap, so a remapped key shows here as in its menu item.
 struct KeysLesson: View {
+    let guide: OnboardingGuide
     let keyMap: KeyMap
 
     static let keys: [(String, KeyCommand)] = [
@@ -182,11 +300,11 @@ struct KeysLesson: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Onboarding.blockGap) {
+        VStack(alignment: .leading, spacing: Metrics.Onboarding.rowGap) {
             StepHeader(title: "Answer without leaving the keyboard",
                        line: Text("A permission prompt shows on the node, in the menu bar and as a notification. The first answer wins."))
             HStack(alignment: .center, spacing: Metrics.Onboarding.padding) {
-                NodeCard(row: SampleRequest.row, now: SampleRequest.now, actions: AskActions(send: { _ in }))
+                SampleCard(keyMap: keyMap)
                 VStack(spacing: 0) {
                     ForEach(Array(Self.keys.enumerated()), id: \.offset) { index, key in
                         if index > 0 { Rectangle().fill(Tokens.Onboarding.separator.color).frame(height: Metrics.hairlineWidth) }
@@ -202,6 +320,12 @@ struct KeysLesson: View {
                 }
             }
             .frame(maxHeight: .infinity)
+            GroupList {
+                GroupRow(symbol: "infinity", tint: Tokens.Onboarding.owner, title: "Who notifies",
+                         line: "Claude Code also sends notifications. Pick one, so nothing arrives twice.") {
+                    Segments(choice: LessonChoices.owner, guide: guide)
+                }
+            }
             Text("A risky command such as \(SampleRequest.mono("rm -rf")) or \(SampleRequest.mono("git push --force")) never takes \(keyMap.label(.allow)). It needs a click or \(keyMap.label(.allowAlways)).")
                 .haloFont(.ui(TypeScale.body, .regular))
                 .foregroundStyle(Tokens.Text.secondary.ink)

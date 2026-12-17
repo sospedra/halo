@@ -56,6 +56,78 @@ import XCTest
         XCTAssertEqual(rig.model.world.settings["notifications.owner"], .text("halo"))
     }
 
+    /// Steps 4, 5 and 6: a click on an option stores it at once, under the key Settings uses, and shows it picked.
+    func test_lessonStepsStoreTheirChoices() async throws {
+        let rig = await LiveRig(try Scenes.world("busy"))
+        defer { rig.stop() }
+        let lessons: [(Int, [(key: String, title: String, options: [(String, String)], fallback: String?)])] = [
+            (OnboardingFlow.readSession, [
+                ("appearance.names", "Names", [("straight", "Straight"), ("curved", "Curved")], "straight"),
+                ("appearance.details", "Details", [("hover", "On hover"), ("always", "Always")], "hover"),
+                ("appearance.motion", "Motion", [("still", "Still"), ("lively", "Lively")], "still"),
+            ]),
+            (OnboardingFlow.readSky, [
+                ("sessions.processes", "Show processes", [("listening", "Only those that listen"), ("all", "All"), ("none", "None")], "listening"),
+                ("sessions.artifacts", "Show files", [("documents", "Documents"), ("all", "All"), ("none", "None")], "documents"),
+                ("sessions.dormantFor", "Show old sessions", [("never", "Never"), ("24h", "For 24 hours")], "never"),
+            ]),
+            (OnboardingFlow.keys, [("notifications.owner", "Who notifies", [("halo", "Halo"), ("agent", "Claude Code")], nil)]),
+        ]
+        for (step, choices) in lessons {
+            let screen = try await screen(rig, step: step)
+            XCTAssertEqual(LessonChoices.of(step: step).map(\.key), choices.map(\.key))
+            for choice in choices {
+                let picked = choice.options.filter { screen.segment(choice.title, $0.1)?.isSelected == true }.map(\.0)
+                XCTAssertEqual(picked, choice.fallback.map { [$0] } ?? [], "\(choice.key) shows its default before the first pick")
+                for (value, title) in choice.options.reversed() {
+                    let segment = try XCTUnwrap(screen.segment(choice.title, title), "\(choice.title): \(title)")
+                    XCTAssertTrue(segment.press())
+                    await settle { await rig.hub.world().settings[choice.key] == .text(value) }
+                    let stored = await rig.hub.world().settings[choice.key]
+                    XCTAssertEqual(stored, .text(value), "\(choice.key) is stored at the click")
+                    await settle { screen.segment(choice.title, title)?.isSelected == true }
+                    XCTAssertEqual(screen.segment(choice.title, title)?.isSelected, true, "\(title) shows as picked")
+                }
+            }
+            XCTAssertEqual(rig.guide.step, step, "no choice waits for Continue")
+        }
+    }
+
+    /// The pictures of the lessons follow the choices: the session of step 4, and the shapes of step 5.
+    func test_lessonSpecimensFollowTheChoices() async throws {
+        let rig = await LiveRig(try Scenes.world("busy"))
+        defer { rig.stop() }
+        rig.hub.hold()
+        let session = try await screen(rig, step: OnboardingFlow.readSession)
+        let specimen = { session.elements.first { $0.name.hasPrefix("A session named web-perf") }?.value }
+        XCTAssertEqual(specimen(), "The name is straight. Tasks, lines changed and cost show on hover. It stays still")
+        for title in ["Curved", "Always", "Lively"] {
+            XCTAssertTrue(try XCTUnwrap(session.elements.first { $0.role == "AXButton" && $0.name == title }).press())
+        }
+        let followed = "The name curves under the ring. Tasks, lines changed and cost always show. It drifts"
+        await settle { specimen() == followed }
+        XCTAssertEqual(specimen(), followed, "the session follows before any patch arrives")
+
+        let sky = try await screen(rig, step: OnboardingFlow.readSky)
+        let card = { (title: String) in sky.elements.first { $0.name.hasPrefix(title + ",") }?.name }
+        XCTAssertEqual(card("Process"), "Process, Hidden on the graph")
+        XCTAssertEqual(card("Dev server"), "Dev server, A process that listens on a port")
+        XCTAssertTrue(try XCTUnwrap(sky.segment("Show processes", "All")).press())
+        await settle { card("Process") == "Process, A command it runs" }
+        XCTAssertEqual(card("Process"), "Process, A command it runs")
+        XCTAssertTrue(try XCTUnwrap(sky.segment("Show processes", "None")).press())
+        XCTAssertTrue(try XCTUnwrap(sky.segment("Show files", "None")).press())
+        await settle { card("File") == "File, Hidden on the graph" }
+        XCTAssertEqual([card("Process"), card("Dev server"), card("File")], Array(repeating: nil, count: 0) + [
+            "Process, Hidden on the graph", "Dev server, Hidden on the graph", "File, Hidden on the graph",
+        ])
+        let old = { sky.elements.first { $0.name == "An old session" }?.value }
+        XCTAssertEqual(old(), "Hidden on the graph")
+        XCTAssertTrue(try XCTUnwrap(sky.segment("Show old sessions", "For 24 hours")).press())
+        await settle { old() == "An outline on the graph" }
+        XCTAssertEqual(old(), "An outline on the graph")
+    }
+
     /// A step chart 13 holds declined turns on at the click, before chart 13 follows.
     func test_aDeclinedStepTurnsOnBeforeChart13Follows() async throws {
         var world = Worlds.fresh(try Scenes.world("busy"))

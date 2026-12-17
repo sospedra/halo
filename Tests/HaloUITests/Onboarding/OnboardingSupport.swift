@@ -72,6 +72,25 @@ extension ScreenAudit {
         elements.first { $0.role == role && $0.name == name }
     }
 
+    /// The segment of a choice of the sheet, by the titles of the choice and of the option.
+    func segment(_ choice: String, _ option: String) -> AXItem? {
+        elements.first { $0.name == choice && $0.role != "AXStaticText" }?.all.first { $0.role == "AXButton" && $0.name == option }
+    }
+
+    /// A button by the start of its name, such as "Allow" for "Allow, ⌘↩".
+    func button(startingWith name: String) -> AXItem? {
+        elements.first { $0.role == "AXButton" && $0.name.hasPrefix(name) }
+    }
+
+    /// Sends a key down with ⌘ to the window through the app, as a press of the key does.
+    func pressCommand(_ characters: String, code: UInt16) {
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+        ) else { return }
+        NSApp.sendEvent(event)
+    }
+
     /// Lets the main actor run its tasks until the screen shows what it must. A busy machine gets a few seconds.
     static func settle(until shows: () async -> Bool) async {
         let end = ContinuousClock.now + .seconds(patience)

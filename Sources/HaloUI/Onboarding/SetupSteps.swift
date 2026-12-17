@@ -161,9 +161,9 @@ struct PermissionsStep: View {
                 }
                 GroupRow(symbol: "infinity", tint: Tokens.Onboarding.owner, title: "Who notifies",
                          line: "Claude Code also sends notifications. Pick one, so nothing arrives twice.") {
-                    OwnerChoice(owner: Permissions.owner(settings)) { guide.set(Permissions.ownerKey, .text($0)) }
+                    Segments(choice: LessonChoices.owner, guide: guide)
                 }
-                ForEach(SettingSwitch.rows, id: \.key) { row in flag(row) }
+                ForEach(SettingSwitch.rows, id: \.key) { row in flag(row, isOn: ShellSettings.flag(row.key, in: settings)) }
                 GroupRow(symbol: "apple.terminal", tint: Tokens.Onboarding.terminal, title: "Terminal focus",
                          line: "Brings the terminal of a session to the front. macOS asks once, the first time.") {
                     RowAnswer(text: "Automatic")
@@ -178,9 +178,9 @@ struct PermissionsStep: View {
         }
     }
 
-    private func flag(_ row: SettingSwitch) -> some View {
+    private func flag(_ row: SettingSwitch, isOn: Bool) -> some View {
         GroupRow(symbol: row.symbol, tint: row.tint, title: row.title, line: row.line) {
-            Toggle(row.title, isOn: Binding(get: { guide.model.flag(row.key) }, set: { guide.set(row.key, .bool($0)) }))
+            Toggle(row.title, isOn: Binding(get: { isOn }, set: { guide.set(row.key, .bool($0)) }))
                 .toggleStyle(SheetSwitch())
         }
     }
@@ -208,43 +208,6 @@ enum Permissions {
     static let halo = "halo"
     static let agent = "agent"
 
-    static func owner(_ settings: [String: SettingValue]) -> String? {
-        guard case .text(let owner) = settings[ownerKey] else { return nil }
-        return owner
-    }
-}
-
-/// Halo or Claude Code. Until the person picks one, neither shows as picked.
-struct OwnerChoice: View {
-    let owner: String?
-    let pick: @MainActor (String) -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            segment("Halo", Permissions.halo)
-            segment("Claude Code", Permissions.agent)
-        }
-        .padding(Metrics.Onboarding.lineGap)
-        .background(RoundedRectangle(cornerRadius: Metrics.controlRadius, style: .continuous).fill(Tokens.Onboarding.code.color))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Who notifies")
-    }
-
-    private func segment(_ title: String, _ value: String) -> some View {
-        let picked = owner == value
-        return Button { pick(value) } label: {
-            Text(title)
-                .haloFont(.ui(TypeScale.body, picked ? .semibold : .regular))
-                .foregroundStyle((picked ? Tokens.Text.primary : Tokens.Text.secondary).ink)
-                .padding(.horizontal, Metrics.Onboarding.rowPadding)
-                .frame(minHeight: Metrics.hitArea)
-                .background(RoundedRectangle(cornerRadius: Metrics.controlRadius - Metrics.Onboarding.lineGap, style: .continuous)
-                    .fill((picked ? Tokens.Onboarding.selected : Tokens.Onboarding.unselected).color))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(picked ? .isSelected : [])
-    }
 }
 
 /// Allow…, then the answer macOS gave. A denied ask offers the pane of System Settings that turns it on.

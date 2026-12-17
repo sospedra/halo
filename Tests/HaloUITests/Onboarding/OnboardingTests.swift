@@ -113,6 +113,44 @@ import XCTest
         XCTAssertFalse(screen.elements.contains { $0.name.contains("Terminal or iTerm2") })
     }
 
+    /// The sample card of step 6 answers Allow and Deny, by click and by key, shows the answer, and Try again
+    /// asks again. No answer leaves the sheet, and no key answers a real request behind the sheet.
+    func test_sampleCardAnswersAllowAndDeny() async throws {
+        let world = try Scenes.world("needs-you")
+        let rig = GuideRig(world)
+        let asking = try XCTUnwrap(world.permissions.values.first { $0.risk == .low }, "a request ⌘↩ may answer")
+        rig.model.handle(.click(asking.node))
+        let screen = try await rig.screen(OnboardingFlow.keys)
+        let shows = { (text: String) in screen.elements.contains { $0.role == "AXStaticText" && $0.name == text } }
+
+        let answers: [(press: @MainActor () -> Void, title: String, line: String)] = [
+            ({ _ = screen.button(startingWith: "Allow")?.press() }, "Allowed", "Claude Code runs the command."),
+            ({ _ = screen.button(startingWith: "Deny")?.press() }, "Denied", "Claude Code does not run the command."),
+            ({ screen.pressCommand("\r", code: 36) }, "Allowed", "Claude Code runs the command."),
+            ({ screen.pressCommand("\u{7F}", code: 51) }, "Denied", "Claude Code does not run the command."),
+        ]
+        for answer in answers {
+            XCTAssertFalse(shows("Allowed") || shows("Denied"), "the sample waits for its answer")
+            answer.press()
+            await ScreenAudit.settle { shows(answer.title) }
+            XCTAssertTrue(shows(answer.title) && shows(answer.line), "the card shows \(answer.title)")
+            XCTAssertNil(screen.button(startingWith: "Allow"), "an answered card offers no answer")
+            XCTAssertTrue(try XCTUnwrap(screen.control("AXButton", "Try again")).press())
+            await ScreenAudit.settle { screen.button(startingWith: "Allow") != nil }
+            XCTAssertNotNil(screen.button(startingWith: "Deny"), "Try again asks again")
+        }
+        XCTAssertEqual(rig.sent.filter { if case .set = $0 { false } else { true } }, [], "the sample never reaches Core")
+
+        var decided: [Intent] = []
+        let board = AskBoard(looks: ShellLooks(), world: world) { decided.append($0) }
+        let router = KeyRouter(model: rig.model, inspector: InspectorController(hub: FixedHub(fixed: world), world: world), board: board)
+        XCTAssertEqual(router.run(.allow), .unused, "behind the sheet, ⌘↩ answers no real request")
+        XCTAssertEqual(decided, [])
+        rig.guide.finish()
+        XCTAssertEqual(router.run(.allow), .done)
+        XCTAssertEqual(decided, [.decide(asking.id, .allow(confirmed: false))])
+    }
+
     func test_R19_switchFollowsChart13() throws {
         var world = Worlds.fresh(try Scenes.world("busy"))
         world.setup[Worlds.hooks] = "failed"
