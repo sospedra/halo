@@ -7,7 +7,12 @@ import XCTest
 
 /// M7: a daemonized dev server shows as a listening node of its session within 1 s.
 /// The real tracker reads the real process table, wired to the providers as the app wires it. No network.
+/// Each wait ends on its condition, with a deadline far past the budget. The 1 s budget itself is measured in
+/// release builds only (decision 21), where nothing else loads the Mac.
 final class ServerNodeTests: ProcessFeedTestCase {
+    static let deadline = Duration.seconds(15)
+    static let budget = Duration.seconds(1)
+
     /// A copy of nc with an ad-hoc signature. macOS shows its environment, as it does for a dev server.
     private static let server = Result { () throws -> URL in
         let folder = FileManager.default.temporaryDirectory.appending(path: "halo-2c-\(UUID().uuidString.prefix(8))")
@@ -29,7 +34,7 @@ final class ServerNodeTests: ProcessFeedTestCase {
         defer { tracker.stop() }
         try await start(owner: owner, tracker: tracker)
         await feed(Processes.agent(session, pid: 42424))
-        try await Task.sleep(for: .milliseconds(700))
+        await Processes.world(of: runtime, within: Self.deadline) { $0.nodes[session] != nil }
         let port = freePort()
         let nc = try Self.server.get()
 
@@ -38,20 +43,27 @@ final class ServerNodeTests: ProcessFeedTestCase {
         let pid = try XCTUnwrap(Int32(shell("/bin/sh", ["-c", script], environment: [SessionOwner.socketVariable: socket])))
         defer { kill(pid, SIGKILL) }
         let id = Processes.node(pid)
-        let world = await Processes.world(of: runtime, within: .seconds(1)) { Processes.look(id, in: $0) == .listening }
+        let world = await Processes.world(of: runtime, within: Self.deadline) { Processes.look(id, in: $0) == .listening }
         let elapsed = ContinuousClock.now - started
 
-        XCTAssertEqual(Processes.look(id, in: world), .listening, "no listening node within 1 s")
-        XCTAssertLessThanOrEqual(elapsed, .seconds(1))
+        XCTAssertEqual(Processes.look(id, in: world), .listening, "no listening node")
+        Self.assertWithinBudget(elapsed)
         XCTAssertEqual(world.nodes[id]?.owner, session)
         XCTAssertEqual(world.nodes[id]?.facts.ports, [port])
         XCTAssertEqual(world.nodes[id]?.name, "nc")
         XCTAssertNotNil(world.edges[EdgeID(from: session, to: id, kind: .owns)])
 
         kill(pid, SIGTERM)
-        let ended = await Processes.world(of: runtime, within: .seconds(1)) { $0.nodes[id]?.facts.exit != nil }
+        let ended = await Processes.world(of: runtime, within: Self.deadline) { $0.nodes[id]?.facts.exit != nil }
         XCTAssertEqual(Processes.look(id, in: ended), .exitedFailed)
         XCTAssertEqual(ended.nodes[id]?.facts.exit, 128 + SIGTERM)
+    }
+
+    /// M7's 1 s, from the shell's start to the listening node. A debug build under load proves the node, not the time.
+    static func assertWithinBudget(_ elapsed: Duration) {
+        #if !DEBUG
+        XCTAssertLessThanOrEqual(elapsed, budget, "no listening node within 1 s")
+        #endif
     }
 
     /// A process with no link to a session stays off the graph.
