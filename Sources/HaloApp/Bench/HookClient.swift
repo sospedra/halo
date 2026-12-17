@@ -88,7 +88,7 @@ struct HookClient: Sendable {
 /// Hook payloads of a bench session, shaped like the ones Claude Code sent in M0 (Fixtures/0b/hooks).
 struct HookPayloads {
     let session: String
-    let folder = "/Users/dev/code/lantern"
+    var folder = "/Users/dev/code/lantern"
 
     var transcript: String { "/Users/dev/.claude/projects/-Users-dev-code-lantern/\(session).jsonl" }
 

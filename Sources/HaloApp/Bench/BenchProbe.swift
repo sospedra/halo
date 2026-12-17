@@ -26,6 +26,10 @@ import Foundation
         "hooks": HookProbes.run,
         "core": CoreProbes.memoryAndIdle,
         "month": MonthProbes.run,
+        "reduce-cost": ReduceProbe.run,
+        "busy-day-core": BusyDayProbes.core,
+        "busy-day": BusyDayProbes.visible,
+        "hidden-cpu": BusyDayProbes.hidden,
     ]
 
     /// Runs the probe the arguments name and exits. Returns at once when they name none.
