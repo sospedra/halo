@@ -163,6 +163,30 @@ import XCTest
         }
     }
 
+    /// The busy world in the app window, fitted clear of the chrome: the top row, one or two banners under it, the usage
+    /// capsule and an open inspector. After the layout settles, no node and no text sits under any of them.
+    func test_aFitKeepsNodesAndLabelsClearOfTheChrome() throws {
+        let world = try Scenes.world("busy")
+        let usage = NSHostingView(rootView: UsageCapsuleView(world: world).fixedSize()).fittingSize
+        let size = Metrics.window
+        let capsule = CGRect(
+            x: ToolbarMetrics.margin, y: size.height - ToolbarMetrics.margin - usage.height, width: usage.width, height: usage.height
+        )
+        XCTAssertGreaterThan(usage.height, 30)
+        let inspector = InspectorMetrics.width + 2 * InspectorMetrics.margin
+        for chrome in [GraphChrome(), GraphChrome(banners: 1), GraphChrome(inspector: inspector, banners: 2)] {
+            let (scene, _) = try Scenes.appSettled([world], events: try Scenes.recentEvents(before: world.at), chrome: chrome)
+            let view = ViewSpace(scene: scene)
+            let covered = chrome.frames(in: size) + [capsule]
+            for mark in scene.marks() {
+                let frame = view.rect(mark.frame)
+                let name = mark.node.flatMap { world.nodes[$0]?.name } ?? mark.project?.raw ?? "?"
+                XCTAssertTrue(CGRect(origin: .zero, size: size).contains(frame), "\(name) \(mark.kind) leaves the window, \(chrome)")
+                XCTAssertFalse(covered.contains { $0.intersects(frame) }, "\(name) \(mark.kind) sits under the chrome, \(chrome)")
+            }
+        }
+    }
+
     /// The app once held a process under its session's caption: its label met the caption, its square met the name,
     /// and each pair pushed it another way. Two footprints part in one direction that clears every part at once.
     func test_aProcessUnderItsSessionsCaptionMovesClear() throws {

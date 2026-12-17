@@ -46,8 +46,9 @@ import HaloUI
 
     /// A scene as the window settles it: 1280 by 800 with the inspector closed. The Worlds of `stream` arrive a
     /// quarter second apart. The layout ticks at 120 Hz beside 60 frames a second, and, as the shell does in fit,
-    /// the camera eases to a fit one second after nodes came or went, at most once a second. The scene is read 10 s in.
-    static func appSettled(_ stream: [World], events: [Event] = []) throws -> (GraphScene, Headless) {
+    /// the camera eases to a fit clear of `chrome` one second after nodes came or went, at most once a second,
+    /// and the scene holds that fit. The scene is read 10 s in.
+    static func appSettled(_ stream: [World], events: [Event] = [], chrome: GraphChrome = GraphChrome()) throws -> (GraphScene, Headless) {
         let scene = GraphScene(size: Metrics.window, looks: ChartLooks(), layout: ForceLayout(runsInBackground: false))
         scene.textureScale = 1
         let frozen = Date(timeIntervalSinceReferenceDate: 0)
@@ -63,8 +64,8 @@ import HaloUI
                 scene.show(next)
             }
             scene.layout.advance(ticks: 1)
-            if tick == fitAt, let bounds = scene.contentBounds() {
-                scene.move(to: CameraPlan.fit(bounds, in: scene.size, inset: 0))
+            if tick == fitAt {
+                scene.fit(clearOf: chrome)
                 fitAt = nil
             }
             if tick.isMultiple(of: 2) { headless.frame(at: Double(tick) / Double(rate)) }
