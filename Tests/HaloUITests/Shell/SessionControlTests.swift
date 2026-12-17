@@ -239,6 +239,31 @@ import XCTest
         XCTAssertFalse(offer.isOpen, "the sheet belongs to the launch")
     }
 
+    /// The sheet as VoiceOver reads it: its title, one tick box per session, Not now and Resume.
+    func test_theLaunchSheetShowsATickBoxPerSessionAndItsTwoButtons() throws {
+        let core = parked()
+        core.launch()
+        let offer = offer(core)
+        let size = CGSize(width: 900, height: 600)
+        let sky = try XCTUnwrap(DisplayTests.render(Tokens.Sky.base.color, size: size))
+        let screen = ScreenAudit("resume", backdrop: Backdrop(size: size, sky: sky), content: ResumeOverlay(offer: offer))
+        let names = screen.elements.map(\.name)
+        XCTAssertTrue(names.contains("Resume 3 sessions"))
+        for row in ["auth, lantern", "docs, lantern, hidden", "web-perf, lantern"] {
+            XCTAssertTrue(names.contains(row), "no tick box for \(row) in \(names)")
+        }
+        let hidden = try XCTUnwrap(screen.elements.first { $0.name == "docs, lantern, hidden" })
+        XCTAssertEqual(hidden.value, "not ticked")
+        XCTAssertTrue(hidden.press())
+        XCTAssertEqual(offer.ticked, [a, b, c], "a tick on the hidden session")
+
+        let buttons = screen.elements.filter { $0.role == "AXButton" }.map(\.name)
+        XCTAssertTrue(buttons.contains("Not now") && buttons.contains("Resume"), "\(buttons)")
+        let resume = try XCTUnwrap(screen.elements.first { $0.role == "AXButton" && $0.name == "Resume" })
+        XCTAssertTrue(resume.press())
+        XCTAssertEqual(core.commands, [.resume(a, prompt: nil), .resume(b, prompt: nil), .resume(c, prompt: nil)])
+    }
+
     func test_aTickResumesAHiddenSessionAndNotNowResumesNone() {
         let ticked = parked()
         ticked.launch()
