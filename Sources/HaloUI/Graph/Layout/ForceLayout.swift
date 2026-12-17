@@ -28,6 +28,8 @@ public final class ForceLayout: Sendable {
     public func change(_ change: LayoutChange) { post(.change(change)) }
     public func pin(_ id: NodeID, at point: CGPoint, dragging: Bool) { post(.pin(id, Vector(point.x, point.y), dragging: dragging)) }
     public func free(_ id: NodeID) { post(.free(id)) }
+    /// Holds the layout while no window shows the graph, and lets it run again. A held layout runs no tick.
+    public func hold(_ held: Bool) { post(.hold(held)) }
     /// Owned things that orbit their working owner, keyed by the owned node. An empty map stops every orbit.
     public func orbit(_ orbits: [NodeID: NodeID]) { post(.orbits(orbits)) }
 
@@ -63,6 +65,7 @@ enum LayoutCommand {
     case change(LayoutChange)
     case pin(NodeID, Vector, dragging: Bool)
     case free(NodeID)
+    case hold(Bool)
     case orbits([NodeID: NodeID])
 }
 
@@ -90,6 +93,7 @@ final class LayoutCore: @unchecked Sendable {
         case .change(let change): model.apply(change)
         case .pin(let id, let point, let dragging): model.pin(id, at: point, dragging: dragging)
         case .free(let id): model.free(id)
+        case .hold(let held): model.hold(held)
         case .orbits(let orbits): model.orbit(orbits)
         }
     }

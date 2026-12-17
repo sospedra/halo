@@ -16,20 +16,22 @@ import XCTest
         return (world, scene, headless)
     }
 
-    private func toolCall(_ id: String, in world: World, at seconds: TimeInterval, summary: String = "swift build") throws -> WorldPatch {
+    /// A session starts a tool call, `seconds` after the World's time.
+    private func toolCall(_ id: String, in world: World, at seconds: TimeInterval) throws -> WorldPatch {
         var session = try XCTUnwrap(world.nodes[NodeID(id)])
         session.state = "live.working.tool"
-        session.facts.tool = ToolCall(id: ToolCallID(raw: "call-\(seconds)"), tool: "Bash", verb: .run, summary: summary)
+        session.facts.tool = ToolCall(id: ToolCallID(raw: "call-\(seconds)"), tool: "Bash", verb: .run, summary: "swift build \(seconds)")
         var patch = WorldPatch(at: world.at.addingTimeInterval(seconds))
         patch.nodes = [session]
         return patch
     }
 
-    private func start(_ name: String, under owner: String, in world: World, at seconds: TimeInterval) throws -> WorldPatch {
+    /// A process named vite starts under a session, `seconds` after the World's time.
+    private func start(under owner: String, in world: World, at seconds: TimeInterval) throws -> WorldPatch {
         let session = try XCTUnwrap(world.nodes[NodeID(owner)])
         var process = Node(
-            id: NodeID("\(owner)/\(name)"), kind: .process, provider: session.provider, owner: session.id,
-            project: session.project, name: name, state: "running", since: world.at
+            id: NodeID("\(owner)/vite"), kind: .process, provider: session.provider, owner: session.id,
+            project: session.project, name: "vite", state: "running", since: world.at
         )
         process.facts.pid = 4_242
         var patch = WorldPatch(at: world.at.addingTimeInterval(seconds))
@@ -53,7 +55,7 @@ import XCTest
         XCTAssertEqual(scene.drawing(of: NodeID("session/3"))?.captions.first?.text.hasPrefix("Running swift build"), true)
 
         before = scene.work
-        let patch = try start("vite", under: "session/7", in: world, at: 0.4)
+        let patch = try start(under: "session/7", in: world, at: 0.4)
         scene.apply(patch)
         headless.frame(at: 10.1)
         headless.frame(at: 10.2)
@@ -70,16 +72,16 @@ import XCTest
         let before = scene.work
         scene.apply(try toolCall("session/1", in: world, at: 0.1))
         scene.apply(try toolCall("session/2", in: world, at: 0.2))
-        scene.apply(try start("vite", under: "session/4", in: world, at: 0.3))
+        scene.apply(try start(under: "session/4", in: world, at: 0.3))
         scene.apply(try toolCall("session/5", in: world, at: 0.4))
-        scene.apply(try toolCall("session/1", in: world, at: 0.5, summary: "swift test"))
+        scene.apply(try toolCall("session/1", in: world, at: 0.5))
         XCTAssertEqual(scene.patchCount, 5)
-        XCTAssertEqual(scene.world.nodes[NodeID("session/1")]?.facts.tool?.summary, "swift test", "the World holds every patch at once")
+        XCTAssertEqual(scene.world.nodes[NodeID("session/1")]?.facts.tool?.summary, "swift build 0.5", "the World holds every patch at once")
         XCTAssertEqual(scene.work.passes, before.passes, "no sprite follows before the frame")
         headless.frame(at: 10)
         XCTAssertEqual(scene.work.passes - before.passes, 1, "one pass for five patches")
         XCTAssertEqual(scene.work.drawings - before.drawings, 4, "each touched node draws once")
-        XCTAssertEqual(scene.drawing(of: NodeID("session/1"))?.captions.first?.text.hasPrefix("Running swift test"), true)
+        XCTAssertEqual(scene.drawing(of: NodeID("session/1"))?.captions.first?.text.hasPrefix("Running swift build 0.5"), true)
         headless.frame(at: 10.1)
         XCTAssertEqual(scene.work.passes - before.passes, 1, "a frame with no patch does no pass")
     }
@@ -101,7 +103,7 @@ import XCTest
         XCTAssertTrue(view.isPaused)
         let before = (frames: scene.frameCount, work: scene.work)
         scene.apply(try toolCall("session/1", in: world, at: 0.2))
-        scene.apply(try start("vite", under: "session/2", in: world, at: 0.3))
+        scene.apply(try start(under: "session/2", in: world, at: 0.3))
         scene.apply(try toolCall("session/3", in: world, at: 0.4))
         XCTAssertFalse(scene.gate.isOpen, "a hidden scene asks for no frame")
         XCTAssertTrue(view.isPaused)

@@ -41,6 +41,7 @@ import SpriteKit
         didSet {
             guard isVisible != oldValue else { return }
             if isVisible { redraw(index.agents) }
+            layout.hold(!isVisible)
             gate.set(visible: isVisible)
         }
     }

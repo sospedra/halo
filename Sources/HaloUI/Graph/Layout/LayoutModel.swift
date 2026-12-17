@@ -25,7 +25,15 @@ final class LayoutModel {
     /// Ticks left for footprints to part after a change of text alone. The forces stay at rest meanwhile.
     private var parting = 0
 
-    var awake: Bool { motion == .lively && (cooling || !orbits.isEmpty || dragging || parting > 0) }
+    /// No window shows the graph. The layout keeps what it has and runs no tick until one does.
+    private var held = false
+
+    var awake: Bool { motion == .lively && !held && (cooling || !orbits.isEmpty || dragging || parting > 0) }
+
+    func hold(_ next: Bool) {
+        held = next
+        version += 1
+    }
 
     /// The forces still move things, or footprints still part after a change of text.
     var settling: Bool { cooling || (motion == .lively && parting > 0) }

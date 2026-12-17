@@ -47,12 +47,13 @@ import XCTest
         return node
     }
 
-    private func owned(_ name: String, _ kind: NodeKind, by owner: Node, state: StatePath) -> (Node, Edge) {
+    /// A subagent at work, or a server that listens, under an owner, with its line.
+    private func owned(_ name: String, _ kind: NodeKind, by owner: Node) -> (Node, Edge) {
         var node = Node(
             id: NodeID("\(owner.id.raw)/\(name)"), kind: kind, provider: owner.provider, owner: owner.id,
-            project: owner.project, name: name, state: state, since: owner.since
+            project: owner.project, name: name, state: kind == .process ? "listening" : "live.working.thinking", since: owner.since
         )
-        if state == "listening" { node.facts.ports = [5_173] }
+        if kind == .process { node.facts.ports = [5_173] }
         return (node, Edge(from: owner.id, to: node.id, kind: .owns, last: owner.since))
     }
 
@@ -69,8 +70,8 @@ import XCTest
         XCTAssertGreaterThan(before.count, 20)
 
         let owner = try XCTUnwrap(world.nodes[try world.named("halo-core")])
-        let helper = owned("helper", .subagent, by: owner, state: "live.working.thinking")
-        let server = owned("vite", .process, by: owner, state: "listening")
+        let helper = owned("helper", .subagent, by: owner)
+        let server = owned("vite", .process, by: owner)
         let peer = session("release-notes", in: owner.project.raw, world: world)
         let stranger = session("tax-letters", in: "/Users/dev/code/ledger", world: world)
         var patch = WorldPatch(at: world.at.addingTimeInterval(0.5))
@@ -132,7 +133,7 @@ import XCTest
         for (id, place) in before where id != dragged { XCTAssertEqual(scene.position(of: id), place, "\(world.nodes[id]?.name ?? id.raw) moved") }
 
         let owner = try XCTUnwrap(world.nodes[dragged])
-        let server = owned("vite", .process, by: owner, state: "listening")
+        let server = owned("vite", .process, by: owner)
         var patch = WorldPatch(at: world.at.addingTimeInterval(0.5))
         patch.nodes = [server.0]
         patch.edges = [server.1]
@@ -179,6 +180,14 @@ import XCTest
         XCTAssertTrue(lively.layout.current().asleep, "the footprints parted and the layout sleeps again")
         frames.frame(at: 2)
         XCTAssertEqual(LayoutTests.overlaps(lively.marks(), lively.world).filter { $0.contains("web-perf") }, [])
+
+        let turning = Scenes.scene(world)
+        turning.layout.settle()
+        XCTAssertFalse(turning.layout.current().asleep, "in lively motion, owned things orbit a working owner")
+        turning.isVisible = false
+        XCTAssertTrue(turning.layout.current().asleep, "with no window to show it, the lively layout rests too")
+        turning.isVisible = true
+        XCTAssertFalse(turning.layout.current().asleep)
     }
 
     /// A new person's graph: live sessions and what listens. Old sessions, what they own, and processes that

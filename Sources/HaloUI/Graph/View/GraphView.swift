@@ -44,6 +44,8 @@ public struct GraphSurface: NSViewRepresentable {
 public final class GraphSKView: SKView {
     private var tracking: NSTrackingArea?
     private var watches: [any NSObjectProtocol] = []
+    /// The view was in a window once. When it leaves, as when History takes the window, nobody sees its scene.
+    private var wasInWindow = false
 
     public override init(frame: NSRect) {
         super.init(frame: frame)
@@ -68,8 +70,9 @@ public final class GraphSKView: SKView {
         super.viewDidMoveToWindow()
         watch(window)
         guard let scene = scene as? GraphScene else { return }
-        scene.isVisible = WindowSight.shows(window)
+        scene.isVisible = window == nil && wasInWindow ? false : WindowSight.shows(window)
         guard let window else { return }
+        wasInWindow = true
         scene.textureScale = window.backingScaleFactor
         preferredFramesPerSecond = window.screen?.maximumFramesPerSecond ?? 60
         scene.accessibility.hosted(scene)
