@@ -26,35 +26,51 @@ struct ProcArgs: Equatable, Sendable {
     }
 
     /// The layout: argc, the executable path, zero padding, argc arguments, then environment strings up to an empty one.
+    /// The tracker reads every new process of the Mac, so the fields are cut straight from the bytes.
     static func parse(_ bytes: ArraySlice<UInt8>) -> ProcArgs? {
         guard bytes.count > 4 else { return nil }
-        let argc = bytes.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: Int32.self) }
-        var cursor = Cursor(rest: bytes.dropFirst(4))
-        guard let path = cursor.string() else { return nil }
-        cursor.skipZeros()
-        let arguments = (0..<max(0, Int(argc))).compactMap { _ in cursor.string() }
-        var environment: [String: String] = [:]
-        while let entry = cursor.string(), !entry.isEmpty {
-            let pair = entry.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            environment[String(pair[0])] = pair.count > 1 ? String(pair[1]) : ""
+        return bytes.withUnsafeBytes { raw in
+            let argc = raw.loadUnaligned(as: Int32.self)
+            var fields = Fields(rest: UnsafeRawBufferPointer(rebasing: raw.dropFirst(4)))
+            guard let path = fields.string() else { return nil }
+            fields.skipZeros()
+            let arguments = (0..<max(0, Int(argc))).compactMap { _ in fields.string() }
+            return ProcArgs(path: path, arguments: arguments, environment: fields.environment())
         }
-        return ProcArgs(path: path, arguments: arguments, environment: environment)
     }
 }
 
-/// Reads zero-terminated strings off a byte slice.
-private struct Cursor {
-    var rest: ArraySlice<UInt8>
+/// Reads zero-terminated fields off the bytes of KERN_PROCARGS2.
+private struct Fields {
+    static let equals = Int32(UInt8(ascii: "="))
+
+    var rest: UnsafeRawBufferPointer
+
+    /// The bytes up to the next zero, which it steps over. Nil at the end.
+    mutating func next() -> UnsafeRawBufferPointer? {
+        guard let base = rest.baseAddress, !rest.isEmpty else { return nil }
+        let length = memchr(base, 0, rest.count).map { base.distance(to: UnsafeRawPointer($0)) } ?? rest.count
+        let field = UnsafeRawBufferPointer(rebasing: rest[..<length])
+        rest = UnsafeRawBufferPointer(rebasing: rest[min(length + 1, rest.count)...])
+        return field
+    }
 
     mutating func string() -> String? {
-        guard !rest.isEmpty else { return nil }
-        let end = rest.firstIndex(of: 0) ?? rest.endIndex
-        let text = String(decoding: rest[rest.startIndex..<end], as: UTF8.self)
-        rest = end < rest.endIndex ? rest[(end + 1)...] : []
-        return text
+        next().map { String(decoding: $0, as: UTF8.self) }
     }
 
     mutating func skipZeros() {
-        rest = rest[(rest.firstIndex { $0 != 0 } ?? rest.endIndex)...]
+        rest = UnsafeRawBufferPointer(rebasing: rest[(rest.firstIndex { $0 != 0 } ?? rest.endIndex)...])
+    }
+
+    /// "NAME=value" strings up to an empty one. A string with no "=" is a name with an empty value.
+    mutating func environment() -> [String: String] {
+        var environment: [String: String] = [:]
+        while let entry = next(), let base = entry.baseAddress, !entry.isEmpty {
+            let name = memchr(base, Self.equals, entry.count).map { base.distance(to: UnsafeRawPointer($0)) } ?? entry.count
+            let value = entry[min(name + 1, entry.count)...]
+            environment[String(decoding: entry[..<name], as: UTF8.self)] = String(decoding: value, as: UTF8.self)
+        }
+        return environment
     }
 }
