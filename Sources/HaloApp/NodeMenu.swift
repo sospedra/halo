@@ -17,7 +17,7 @@ import HaloUI
         var items = [
             MenuAction.item("Open") { shell.handle(.click(node.id)) },
             MenuAction.item("Reply") { shell.inspector.reply(node.id) },
-            MenuAction.item("Focus terminal") { send(.focusTerminal(node.id)) },
+            focusItem(for: node.id, in: shell.model.world) { send(.focusTerminal(node.id)) },
             MenuAction.item("Copy name") { copy(node.name) },
         ]
         if let path = node.facts.path { items.append(MenuAction.item("Copy path") { copy(path) }) }

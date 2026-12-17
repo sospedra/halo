@@ -43,7 +43,7 @@ extension SQLiteStore: Journal {}
         let router = answers.map { NoticeRouter($0) }
         var parts = Runtime.Parts(reduce: HaloKit.reduce, journal: try SQLiteStore(at: place.database), scheduler: SystemScheduler())
         parts.providers = registry
-        parts.terminals = options.replay == nil ? AppleTerminals.bridges() : []
+        parts.terminals = options.replay == nil ? Terminals.bridges(probe: TerminalProbe(apps: WorkspaceApps())) : []
         if let router { parts.notifier = router }
         runtime = Runtime(parts)
         hub = LocalHub(runtime)
@@ -107,6 +107,9 @@ extension SQLiteStore: Journal {}
         let readings = Readings(source: Git()) { await runtime.feed($0) }
         let patches = runtime.patches()
         services.append(Task { await readings.run(world: await runtime.world, patches: patches) })
+        let finder = TerminalFinder(bridges: runtime.parts.terminals) { await runtime.feed($0) }
+        let changes = runtime.patches()
+        services.append(Task { await finder.run(world: await runtime.world, patches: changes) })
         let socket = HubSocket(hub: hub, path: place.folder.appending(path: "hub.sock").path)
         do {
             try socket.start()
