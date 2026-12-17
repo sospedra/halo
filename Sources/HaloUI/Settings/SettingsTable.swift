@@ -300,7 +300,7 @@ public enum SettingsTable {
         ]) + section(.sessions, "New sessions", [
             SettingRow(NewSessionFolder.setting, "Folder for new sessions", .text(.folder, "")),
         ]) + section(.sessions, "At launch", [
-            SettingRow(ResumeSettings.atLaunch, "Resume sessions that Halo ended",
+            SettingRow(ResumeAtLaunch.key, "Resume sessions that Halo ended",
                        .segments([.init("ask", "Ask"), .init("always", "Always"), .init("never", "Never")], .text("ask")))
                 .detail("Also the sessions that were running before a crash or a restart"),
         ]) + section(.sessions, "Hidden", [

@@ -4,6 +4,7 @@ extension Charts {
     /// Chart 15. One instance per session that may resume at the next launch. The instance is the node ID.
     /// At launch every live session of the restored World is a suspect: Halo last saw it running.
     /// A suspect that vanishes before the first scan ends died while Halo was off, so it is parked.
+    /// A parked session that still runs when the first scan ends leaves the list.
     /// When the first scan ends, the setting "sessions.resumeAtLaunch" decides: `ask` keeps the parked
     /// sessions for the sheet, `always` resumes them, `never` forgets them.
     public static let parked = Chart<Scope, Event>(id: "parked", initial: "suspect", states: [
@@ -14,6 +15,7 @@ extension Charts {
         ]),
         "parked": Row(on: [
             "lifecycle": [
+                Go(to: "left", when: Park.stillRuns),
                 Go(to: "left", when: Park.resumesAlone, run: [Park.resume]),
                 Go(to: "left", when: Park.forgets),
             ],
@@ -28,9 +30,14 @@ extension Charts {
     ])
 }
 
+/// The setting that chart 15 reads when the first scan ends: "ask" (the default), "always" or "never".
+public enum ResumeAtLaunch {
+    public static let key = "sessions.resumeAtLaunch"
+}
+
 /// The guards and actions of chart 15, and what the park intent and a launch do.
 enum Park {
-    static let key = "sessions.resumeAtLaunch"
+    static let key = ResumeAtLaunch.key
 
     static func target(_ node: NodeID) -> Target {
         Target(chart: Charts.parked, slot: .parked(node), lazy: true)
@@ -56,6 +63,11 @@ enum Park {
 
     static let answered: Test = { _, event in
         if case .resumeParked? = event.intent { true } else { false }
+    }
+
+    /// The first scan ended and the session still runs: its end never came, so there is nothing to resume.
+    static let stillRuns: Test = { scope, event in
+        event.lifecycle == .caughtUp && (scope.node.map(Session.isLive) ?? false)
     }
 
     /// A hidden session never resumes without a tick, so `always` forgets it.

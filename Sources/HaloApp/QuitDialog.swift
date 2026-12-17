@@ -31,7 +31,12 @@ import HaloUI
         NSApp.activate()
         let pressed = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
         let choice = QuitChoice.allCases.indices.contains(pressed) ? QuitChoice.allCases[pressed] : .cancel
-        return QuitAnswer(choice, doNotAskAgain: alert.suppressionButton?.state == .on)
+        return QuitAnswer(choice, doNotAskAgain: isTicked(alert.suppressionButton))
+    }
+
+    /// AppKit keeps a tick box as a number.
+    static func isTicked(_ box: NSButton?) -> Bool {
+        box?.integerValue == NSControl.StateValue.on.rawValue
     }
 
     static func confirms(_ confirm: SessionConfirm) -> Bool {

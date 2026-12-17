@@ -201,6 +201,15 @@ final class SessionControlTests: XCTestCase {
         XCTAssertEqual(after.parked, [:])
     }
 
+    func test_aParkedSessionThatStillRunsAtTheNextLaunchLeavesTheList() {
+        var world = play(twoSessions(), [(intent(.park), core)]).0
+        world = play(world, [(.vanished, Kit.s1)]).0
+        let (after, effects) = play(world, [(.lifecycle(.launched), core), (.lifecycle(.loaded), core), (.lifecycle(.caughtUp), core)])
+        XCTAssertEqual(after.parkedSessions, [Kit.s1], "the end of s2 never came: it still runs, so nothing is there to resume")
+        XCTAssertEqual(after.parked.count, 1)
+        XCTAssertEqual(effects.commands, [])
+    }
+
     func test_aParkedSessionResumedElsewhereLeavesTheList() {
         let (world, _) = launch("ask")
         let after = play(world, [(seed("web-perf"), Kit.s1)]).0

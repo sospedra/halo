@@ -18,11 +18,12 @@ public struct SessionAction: Identifiable, Sendable, Equatable {
 
 /// Hide from Halo, Hide project, End session… and Stop all sessions (round 1, items 1, 4 and 6).
 public enum SessionMenu {
-    /// The items for the node under the pointer. Only a session hides and ends. Any node hides its project.
+    /// The items for the node under the pointer. Only a session hides and ends. Any node with a project hides it.
     public static func actions(for node: Node, in world: World) -> [SessionAction] {
         let isSession = node.kind == .session && node.owner == nil
         let session = isSession ? [hide(.node(node.id), "Hide from Halo", "Unhide", world), end(node, world)] : []
-        return session + [hide(.project(node.project), "Hide project", "Unhide project", world)]
+        let project = node.project.raw.isEmpty ? [] : [hide(.project(node.project), "Hide project", "Unhide project", world)]
+        return session + project
     }
 
     static func hide(_ target: MuteTarget, _ title: String, _ undo: String, _ world: World) -> SessionAction {

@@ -76,7 +76,7 @@ public enum SettingReaders {
         Entry(GraphSettings.processes, .ui, "GraphFilter.hides"),
         Entry(GraphSettings.connections, .ui, "GraphFilter.hides"),
         Entry("sessions.pullRequestChecks", .runtime, "Readings.reviewsOn"),
-        Entry(ResumeSettings.atLaunch, .kit, "Park.resumesAlone and Park.forgets (chart 15)"),
+        Entry(ResumeAtLaunch.key, .kit, "Park.resumesAlone and Park.forgets (chart 15)"),
         Entry(NewSessionFolder.setting, .kit, "NewSessions.folder, for Intent.start with no folder, and NewSessionFolder.suggested"),
     ]
 

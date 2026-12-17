@@ -15,11 +15,6 @@ public struct HiddenRow: Identifiable, Sendable, Hashable {
     public var id: MuteTarget { target }
 }
 
-/// The setting the launch reads to resume parked sessions: ask, always or never.
-public enum ResumeSettings {
-    public static let atLaunch = "sessions.resumeAtLaunch"
-}
-
 /// The window's copy of the settings table. Settings and the KeyMap read it. Every change goes to the core
 /// as `Intent.set`, and shows at once: the patch that follows confirms it.
 @MainActor @Observable public final class SettingsStore {
