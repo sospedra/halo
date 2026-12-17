@@ -11,6 +11,7 @@ import HaloFixtures
 /// 6. `--onboarding <step>`: opens the onboarding at that step, also in a replay.
 /// 7. `--launch-agent`: launchd started this run from the agent plist.
 /// 8. `--history`: opens the window on History.
+/// 9. `--icon <folder>`: writes the files of the app icon into the folder and exits. Nothing else starts.
 struct LaunchOptions: Equatable {
     static let replaySpeed = 10.0
 
@@ -22,6 +23,7 @@ struct LaunchOptions: Equatable {
     var onboarding: Int?
     var launchAgent = false
     var history = false
+    var icon: URL?
 
     init(arguments: [String]) {
         var rest = arguments.dropFirst()
@@ -36,6 +38,7 @@ struct LaunchOptions: Equatable {
             case "--onboarding": onboarding = rest.popFirst().flatMap { Int($0) }
             case LaunchAgent.flag: launchAgent = true
             case "--history": history = true
+            case "--icon": icon = rest.popFirst().map(Self.file)
             default: continue
             }
         }

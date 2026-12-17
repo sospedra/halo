@@ -49,6 +49,14 @@ for bundle in "$BIN"/*.bundle; do
   [ -e "$bundle" ] && ditto "$bundle" "$APP/Contents/Resources/$(basename "$bundle")"
 done
 [ -d "$ROOT/Resources" ] && ditto "$ROOT/Resources" "$APP/Contents/Resources"
+
+# The app icon is the Halo mark. The build's own binary draws the iconset with CoreGraphics, with no window and
+# no screen, so no picture lives in the repository. The frameworks it links sit beside it in the build folder.
+ICONSET="$(mktemp -d)/Halo.iconset"
+DYLD_FRAMEWORK_PATH="$BIN" "$BIN/HaloApp" --icon "$ICONSET"
+iconutil --convert icns --output "$APP/Contents/Resources/Halo.icns" "$ICONSET"
+rm -rf "$(dirname "$ICONSET")"
+
 if ! otool -l "$APP/Contents/MacOS/Halo" | grep -q '@executable_path/../Frameworks'; then
   install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/Halo"
 fi
@@ -90,6 +98,7 @@ cat >"$APP/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleExecutable</key><string>Halo</string>
+  <key>CFBundleIconFile</key><string>Halo</string>
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>Halo</string>
