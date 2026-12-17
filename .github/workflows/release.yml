@@ -43,8 +43,9 @@ jobs:
       - name: Test IDs
         run: scripts/check-ids
 
+      # The runner is a shared virtual machine, so timing and CPU budgets warn here and hold on a quiet Mac.
       - name: Bench
-        run: swift run -c release Bench
+        run: swift run -c release Bench --ci
 
       # Only this step reads the signing secrets. scripts/release prints none of them.
       - name: Build, sign and notarize
@@ -69,3 +70,9 @@ jobs:
             .build/release/checksums.txt \
             .build/release/appcast.xml \
             .build/release/install.sh
+
+      # The files as a person downloads them: checksums, signature, notarization, appcast and an install.
+      - name: Check the published release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: scripts/verify-published "$TAG"
