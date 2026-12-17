@@ -72,13 +72,15 @@ fi
 #   4. SwiftUIMath keeps the one font Textual draws with by default, Latin Modern. Halo sets no other.
 #   5. Halo speaks English only, so each bundle keeps its English and Base strings.
 slim() {
-  local executable="$APP/Contents/MacOS/Halo" sparkle="$APP/Contents/Frameworks/Sparkle.framework" fonts archs file
+  local executable="$APP/Contents/MacOS/Halo" sparkle="$APP/Contents/Frameworks/Sparkle.framework" fonts archs arch file
+  local extract=()
   strip "$executable" "$APP/Contents/Helpers/halo"
   archs="$(lipo -archs "$executable")"
+  for arch in $archs; do extract+=(-extract "$arch"); done
   while IFS= read -r -d '' file; do
     lipo -archs "$file" >/dev/null 2>&1 || continue
     [ "$(lipo -archs "$file")" = "$archs" ] && continue
-    lipo "$file" $(printf -- '-extract %s ' $archs) -output "$file.thin" && mv "$file.thin" "$file"
+    lipo "$file" "${extract[@]}" -output "$file.thin" && mv "$file.thin" "$file"
   done < <(find "$APP/Contents/Frameworks" -type f -perm -u+x -print0)
   if [ -d "$sparkle" ]; then
     rm -rf "$sparkle/Headers" "$sparkle/PrivateHeaders" "$sparkle/Modules" "$sparkle/XPCServices"
