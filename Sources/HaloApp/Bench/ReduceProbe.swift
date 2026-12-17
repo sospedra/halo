@@ -2,8 +2,9 @@
 import Foundation
 import HaloKit
 
-/// The cost of one reduce in a World of 1,000 nodes, on the events of a busy day: turns, tool calls, status line
-/// readings, files, tool servers, and one process per turn that starts, reports and exits. Every name is made up.
+/// The cost of one reduce in a World of 1,000 nodes, on the events of a busy day: turns, tool calls of the session
+/// and of a subagent, status line readings, files, tool servers, and one process per turn that starts, reports
+/// and exits. Every name is made up.
 @MainActor enum ReduceProbe {
     typealias Result = BenchProbe.Result
 
@@ -64,13 +65,15 @@ import HaloKit
         }
 
         /// One turn: a Bash call whose process starts, reports and exits, a status line run, a written file,
-        /// and now and then a call to a tool server.
+        /// a search by a subagent, and now and then a call to a tool server.
         mutating func turn(_ round: Int) -> [Event] {
             let session = NodeID("session/\(round % ReduceProbe.sessions)")
             let folder = "/Users/dev/code/project-\(round % ReduceProbe.sessions % 8)"
             let bash = ToolCall(id: ToolCallID("bash-\(round)"), tool: "Bash", verb: .run, summary: "swift test")
             let file = "\(folder)/notes-\(round % 20).md"
             let write = ToolCall(id: ToolCallID("write-\(round)"), tool: "Write", verb: .write, summary: file, paths: [file])
+            let helper = NodeID("\(session.raw)/\(round % 4 * 5)")
+            let search = ToolCall(id: ToolCallID("grep-\(round)"), tool: "Grep", verb: .search, summary: "TODO", by: helper)
             var events = [
                 event(.turnStarted(TurnStart(summary: "Run the checks")), session),
                 event(.toolStarted(bash), session),
@@ -81,6 +84,8 @@ import HaloKit
                 event(.toolEnded(bash.id, .ok("passed")), session),
                 event(.toolStarted(write), session),
                 event(.toolEnded(write.id, .ok("written")), session),
+                event(.toolStarted(search), session),
+                event(.toolEnded(search.id, .ok("3 lines")), session),
             ]
             if round % 5 == 0 { events += serverCall(round, session) }
             events.append(event(.turnEnded(.ok), session))
