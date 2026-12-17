@@ -36,7 +36,8 @@ public enum HaloJSON {
         return whole.replacingOccurrences(of: "Z", with: fraction + "Z")
     }
 
-    /// A date from input data can be out of any range. Outside distantPast...distantFuture it takes the nearer end, NaN the first.
+    /// A date from input data can be out of any range. Outside distantPast...distantFuture it takes
+    /// the nearer end. NaN takes distantPast.
     static func millis(of date: Date) -> Int64 {
         let millis = (date.timeIntervalSince1970 * 1000).rounded()
         guard millis > earliest else { return Int64(earliest) }

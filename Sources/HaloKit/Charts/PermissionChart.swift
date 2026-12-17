@@ -79,7 +79,7 @@ enum Ask {
 
     static let coreDraining: Test = { scope, _ in Core.isDraining(scope.world) }
 
-    /// The runtime loaded the World after a crash. The held connection died with the old process.
+    /// The runtime loaded the World at a start. A request still pending outlived the process that held it.
     static let restarted: Test = { _, event in event.lifecycle == .loaded }
 
     static let handsOff: Test = { scope, _ in !answersInHalo(scope) }
