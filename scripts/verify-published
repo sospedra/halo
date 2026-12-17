@@ -67,7 +67,7 @@ check_files() {
   done
   step "checksums.txt holds for every file"
   local listed
-  listed="$(awk '{print $2}' "$FILES_DIR/checksums.txt" | sort | tr '\n' ' ')"
+  listed="$(awk '{print $2}' "$FILES_DIR/checksums.txt" | LC_ALL=C sort | tr '\n' ' ')"
   [ "$listed" = "Halo.dmg Halo.zip appcast.xml install.sh " ] || fail "checksums.txt lists '$listed'"
   (cd "$FILES_DIR" && shasum -a 256 -c checksums.txt >/dev/null) || fail "a file does not match checksums.txt"
 }
