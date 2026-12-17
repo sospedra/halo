@@ -13,6 +13,14 @@ Halo is in development. There is no release yet.
 1. macOS 15 or later, on Apple silicon or Intel.
 2. Claude Code.
 
+## Ports
+
+Halo's hook server listens on `127.0.0.1:4256`. A dev run, `scripts/run-dev --dev`, listens on 4257 and keeps its own data folder, so it runs beside an installed Halo.
+
+1. Settings, Advanced, Port sets another port. Halo keeps a port that `config.json` names.
+2. A second user of the same Mac gets the next free port.
+3. When the port changes, Halo moves its own hook entries in `~/.claude/settings.json` to the new port at its next launch. A session that runs keeps the old port until it restarts.
+
 ## Release
 
 A tag that starts with `v` starts the `release` workflow. The workflow runs the tests, the rule checks and Bench. On the CI runner, Bench enforces sizes, memory, disk and frame counts, and warns on timing and CPU budgets. `swift run -c release Bench` on a quiet Mac enforces every budget. Then `scripts/release --ci` builds a universal app, signs it with the Developer ID, notarizes it and writes the release files. Then the workflow publishes the GitHub release and checks the published files.
