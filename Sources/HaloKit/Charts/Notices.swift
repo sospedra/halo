@@ -1,7 +1,8 @@
 import Foundation
 
 /// Which notify effects the reducer keeps. Halo posts a notice only while Core is live, only for a provider
-/// whose notifications Halo owns (chart 8), only when the switch of its kind is on, and never for a muted node or project.
+/// whose notifications Halo owns (chart 8), only when the switch of its kind is on, and never for a muted or
+/// hidden node or project.
 enum Notices {
     /// The switches of the Notifications table: "notifications.<kind>". Process failed is off by default.
     static func isOn(_ kind: NoticeKind, in world: World) -> Bool {
@@ -21,7 +22,7 @@ enum Notices {
         let root = notice.node.map { world.root(of: $0) }
         let provider = root.flatMap { world.nodes[$0]?.provider } ?? event.provider
         guard owns(provider, in: world) else { return false }
-        return !isMuted(notice.node, root, in: world)
+        return !isMuted(notice.node, root, in: world) && !(notice.node.map(world.isHidden) ?? false)
     }
 
     /// Halo's own notices, such as the daily summary, need Halo to own the notices of one provider at least.

@@ -36,7 +36,7 @@ public struct ClaudeCodeProvider: AgentProvider {
         case let .deliver(node, text): await performDeliver(node, text: text)
         case let .start(project, prompt, name): await performStart(project, prompt: prompt, name: name)
         case let .resume(node, prompt): await performResume(node, prompt: prompt)
-        case .interrupt: .unsupported
+        case .interrupt, .end: .unsupported
         case let .ownNotifications(own): await performOwnNotifications(own)
         }
     }
