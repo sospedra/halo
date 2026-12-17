@@ -37,6 +37,19 @@ public enum InspectorMetrics {
     public static let typeaheadRows = 8
     /// Items of one transcript page.
     public static let transcriptPage = 50
+    /// The chat reads back until it has this many rows to show, about two panels of messages.
+    public static let transcriptFill = 20
+    /// The pages one read back takes at most. A scroll to the top reads on.
+    public static let transcriptFillPages = 40
+    /// A guess at one line of a transcript row, and at one character of it, for rows not measured yet.
+    public static let rowLine: CGFloat = 18
+    public static let rowCharacter: CGFloat = 7
+    /// The lines a thinking row shows.
+    public static let thinkingLines = 4
+    /// The row views the transcript keeps. Rows off screen beyond this count are built again when they come back.
+    public static let transcriptCells = 80
+    /// The passes one settle of the transcript takes at most. Each measures the rows that came into reach.
+    public static let transcriptSettlePasses = 8
     /// The Activity tab reads this far back.
     public static let activityWindow: TimeInterval = 24 * 3_600
 
