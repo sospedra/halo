@@ -1,6 +1,7 @@
 import Foundation
 import HaloClaudeCode
 import HaloKit
+import os
 import XCTest
 
 final class SetupTests: XCTestCase {
@@ -195,6 +196,29 @@ final class SetupTests: XCTestCase {
         try await harness.waitFor("the hook") { $0.contains { $0.kind.name == "turnEnded" } }
         let heard = await harness.provider.health()
         XCTAssertEqual(heard.first { $0.name == "recent hook" }?.passed, true)
+        await harness.stop()
+    }
+
+    /// § Doctor checks: the age of the last hook reads in s, then min, then h, then d, as the usage capsule does.
+    func test_doctorShowsTheHookAgeInLargerUnits() async throws {
+        let start = start
+        let clock = OSAllocatedUnfairLock(initialState: start)
+        var setup = ProviderHarness.Setup()
+        setup.now = { clock.withLock { $0 } }
+        let harness = try ProviderHarness(setup)
+        try await harness.start()
+        XCTAssertEqual(try harness.post(Fixture.hook("Stop")).status, 204)
+        try await harness.waitFor("the hook") { $0.contains { $0.kind.name == "turnEnded" } }
+
+        let ages: [(TimeInterval, String)] = [
+            (45, "45 s"), (59, "59 s"), (60, "1 min"), (5 * 60 + 20, "5 min"), (59 * 60 + 59, "59 min"),
+            (3_600, "1 h"), (5 * 3_600 + 1_800, "5 h"), (47 * 3_600, "47 h"), (48 * 3_600, "2 d"), (9 * 86_400, "9 d"),
+        ]
+        for (seconds, age) in ages {
+            clock.withLock { $0 = start.addingTimeInterval(seconds) }
+            let checks = await harness.provider.health()
+            XCTAssertEqual(checks.first { $0.name == "recent hook" }?.detail, "the last hook arrived \(age) ago")
+        }
         await harness.stop()
     }
 

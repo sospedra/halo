@@ -113,7 +113,7 @@ public struct ClaudeCodeProvider: AgentProvider {
     /// hooks, so the check fails only when a live session wrote to its transcript and no hook came within a minute.
     func recentHook() -> Check {
         let hook = shared.lastHook.read { $0 }
-        let ago = hook.map { "the last hook arrived \(Int(options.now().timeIntervalSince($0).rounded())) s ago" }
+        let ago = hook.map { "the last hook arrived \(HookAge.text(options.now().timeIntervalSince($0))) ago" }
         guard let written = shared.activity.read({ $0 }) else {
             return Check(name: "recent hook", passed: true, detail: ago ?? "no live session wrote since Halo started")
         }
@@ -164,6 +164,19 @@ extension ClaudeCodeProvider {
             ((try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
         }
         return projects.map { $0.appending(path: "\(session).jsonl") }.first { manager.fileExists(atPath: $0.path) }
+    }
+}
+
+/// The age of the last hook as doctor words it: 45 s, then 5 min, then 3 h, then 2 d, as the usage capsule
+/// words the age of a reading.
+enum HookAge {
+    static func text(_ seconds: TimeInterval) -> String {
+        let whole = Int(max(seconds, 0).rounded())
+        let minutes = whole / 60
+        if whole < 60 { return "\(whole) s" }
+        if minutes < 60 { return "\(minutes) min" }
+        if minutes < 48 * 60 { return "\(minutes / 60) h" }
+        return "\(minutes / (24 * 60)) d"
     }
 }
 
