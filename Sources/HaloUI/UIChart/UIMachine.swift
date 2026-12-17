@@ -32,7 +32,7 @@ public struct UIMachine: Sendable, Equatable {
         before.regions = states
         var after = before
         var effects: [Effect] = []
-        for chart in UICharts.regions {
+        for chart in UICharts.regions where !UICharts.holds(chart.id, event, in: before) {
             var local = before
             let (next, produced) = step(chart, from: states[chart.id] ?? chart.initial, &local, event)
             states[chart.id] = next

@@ -60,7 +60,7 @@ final class UIChartTests: XCTestCase {
         XCTAssertEqual(refit.camera, .fit)
         XCTAssertEqual(refit.fits, UIMachine().fits + 1)
         XCTAssertEqual(machine(.key(UIKeys.live)).camera, .following)
-        XCTAssertEqual(machine(.key(UIKeys.history), .camera, .key(UIKeys.live)).camera, .free)
+        XCTAssertEqual(machine(.key(UIKeys.history), .key(UIKeys.live)).camera, .fit)
         XCTAssertEqual(machine(.key(UIKeys.zoomIn)).camera, .free)
     }
 
