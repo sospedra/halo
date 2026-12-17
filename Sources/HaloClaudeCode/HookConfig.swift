@@ -18,33 +18,58 @@ public struct HookConfig: Codable, Equatable, Sendable {
         self.retired = retired
     }
 
-    /// The saved config. Without one, a new config with a free port of this user's own and a fresh 256-bit token,
-    /// saved first. A dev run always listens on the dev port, and its config says so, so `halo --dev` and the tap reach it.
-    public static func load(from file: URL, dev: Bool = false, user: uid_t = getuid()) throws -> HookConfig {
-        let wanted = dev ? devPort : nil
-        guard let data = try? Data(contentsOf: file), var saved = try? JSONDecoder().decode(HookConfig.self, from: data) else {
-            let fresh = HookConfig(port: wanted ?? HookPort.pick(user: user), token: newToken())
-            try fresh.save(to: file)
-            return fresh
-        }
-        guard let wanted, saved.port != wanted else { return saved }
-        saved.port = wanted
-        try saved.save(to: file)
-        return saved
+    /// The config one run uses. `problem` says why config.json stays as it is, such as text that does not parse:
+    /// Halo then runs on `config` in memory and writes nothing, so the saved status line command and notification
+    /// keys stay in the file.
+    public struct Loaded: Equatable, Sendable {
+        public var config: HookConfig
+        public var problem: String?
     }
 
-    /// Writes the port, the token and the retired tokens. The provider's keys in the same file stay:
-    /// the saved status line command and the saved notification keys.
+    /// The saved config. A missing port or token gets a free port of this user's own and a fresh 256-bit token,
+    /// saved first. A dev run always listens on the dev port, and its config says so, so `halo --dev` and the tap reach it.
+    public static func load(from file: URL, dev: Bool = false, user: uid_t = getuid()) -> Loaded {
+        let fields: [String: JSONValue]
+        do {
+            fields = try SettingsFile.fields(file)
+        } catch {
+            return Loaded(config: settled([:], dev: dev, user: user), problem: error.localizedDescription)
+        }
+        let config = settled(fields, dev: dev, user: user)
+        guard config.written(into: fields) != fields else { return Loaded(config: config) }
+        do {
+            try config.save(to: file)
+            return Loaded(config: config)
+        } catch {
+            return Loaded(config: config, problem: error.localizedDescription)
+        }
+    }
+
+    /// The saved values, with a fresh port or token where one is missing, and the dev port in a dev run.
+    static func settled(_ fields: [String: JSONValue], dev: Bool, user: uid_t) -> HookConfig {
+        let saved = fields[HaloConfig.portKey]?.number.flatMap { UInt16(exactly: $0) }
+        let token = fields[HaloConfig.tokenKey]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        let retired = fields["retired"]?.array.map { $0.compactMap(\.string) }
+        let port = dev ? devPort : saved ?? HookPort.pick(user: user)
+        return HookConfig(port: port, token: token ?? newToken(), retired: retired)
+    }
+
+    /// The fields of config.json with this port, token and retired tokens. Every other key stays.
+    func written(into fields: [String: JSONValue]) -> [String: JSONValue] {
+        var next = fields
+        next[HaloConfig.portKey] = .number(Double(port))
+        next[HaloConfig.tokenKey] = .string(token)
+        next["retired"] = retired.map { .array($0.map(JSONValue.string)) }
+        return next
+    }
+
+    /// Writes the port, the token and the retired tokens through the one safe writer. The provider's keys in the same
+    /// file stay: the saved status line command and the saved notification keys. A config.json that does not parse
+    /// is never written: the call throws the reason.
     public func save(to file: URL) throws {
         let folder = file.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        var fields = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
-        fields["port"] = Int(port)
-        fields["token"] = token
-        fields["retired"] = retired
-        let data = try JSONSerialization.data(withJSONObject: fields, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        let written = FileManager.default.createFile(atPath: file.path, contents: data, attributes: [.posixPermissions: 0o600])
-        guard written else { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: file.path]) }
+        try SettingsFile.edit(file, mode: 0o600) { $0 = written(into: $0) }
     }
 
     /// Settings › New token: a fresh token, and the old one retired.

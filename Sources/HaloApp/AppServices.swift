@@ -67,14 +67,15 @@ import Sparkle
         }
     }
 
+    /// A config.json that does not parse is never written: the change is refused, and the reason goes to the log.
     private func saveConfig(_ change: (inout AppConfig) -> Void) {
         guard options.replay == nil else { return }
+        var saved = AppConfig.load(from: config).config
+        change(&saved)
         do {
-            var saved = try AppConfig.load(from: config)
-            change(&saved)
             try saved.save(to: config)
         } catch {
-            Console.error("Halo could not save config.json: \(error)")
+            Console.error("Halo could not save config.json: \(error.localizedDescription)")
         }
     }
 

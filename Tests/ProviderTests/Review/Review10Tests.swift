@@ -39,16 +39,16 @@ final class Review10Tests: XCTestCase {
 
     /// First run: a free port of this user's own, never the shared 47600 or the dev port, kept at every later run.
     func test_review10_firstRunPicksAFreePortPerUserAndKeepsIt() throws {
-        let first = try HookConfig.load(from: config("first"), user: 501)
+        let first = HookConfig.load(from: config("first"), user: 501).config
         XCTAssertFalse([HookConfig.port, HookConfig.devPort].contains(first.port), "port \(first.port)")
-        XCTAssertEqual(try HookConfig.load(from: config("first"), user: 501), first)
+        XCTAssertEqual(HookConfig.load(from: config("first"), user: 501).config, first)
         let running = Self.listen(on: first.port)
         XCTAssertGreaterThanOrEqual(running, 0, "the picked port \(first.port) was not free")
         defer { close(running) }
 
-        let second = try HookConfig.load(from: config("second"), user: 502)
+        let second = HookConfig.load(from: config("second"), user: 502).config
         XCTAssertNotEqual(second.port, first.port)
-        let sameUser = try HookConfig.load(from: config("again"), user: 501)
+        let sameUser = HookConfig.load(from: config("again"), user: 501).config
         XCTAssertNotEqual(sameUser.port, first.port, "a taken port was picked")
         XCTAssertFalse([HookConfig.port, HookConfig.devPort].contains(second.port))
     }
@@ -57,15 +57,63 @@ final class Review10Tests: XCTestCase {
     func test_review10_savedPortStays() throws {
         let file = config("saved")
         try HookConfig(port: HookConfig.port, token: "abc").save(to: file)
-        XCTAssertEqual(try HookConfig.load(from: file, user: 502).port, HookConfig.port)
-        XCTAssertEqual(try HookConfig.load(from: file, user: 502).token, "abc")
+        XCTAssertEqual(HookConfig.load(from: file, user: 502).config.port, HookConfig.port)
+        XCTAssertEqual(HookConfig.load(from: file, user: 502).config.token, "abc")
+    }
+
+    /// A config.json that does not parse keeps every byte, with the saved status line command and notification keys.
+    /// Halo runs on values in memory, says why, and a New token or a new port is refused with the same reason.
+    func test_brokenConfigIsNeverOverwritten() throws {
+        let file = config("broken")
+        let whole = #"{"port": 47811, "token": "abc", "statusLine": {"command": "~/bin/line.sh"}, "notifications": {"preferredNotifChannel": "iterm2"},}"#
+        let cases = [
+            (whole, "comma before a closing bracket"), (String(whole.prefix(60)), "ends early"),
+            ("{\n  // mine\n  \"port\": 47811\n}", "has a comment"), ("[47811]", "does not hold one JSON object"),
+        ]
+        for (text, reason) in cases {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file)
+
+            let loaded = HookConfig.load(from: file, user: 501)
+            let dev = HookConfig.load(from: file, dev: true, user: 501)
+            var renewed = loaded.config
+            renewed.renew()
+            XCTAssertThrowsError(try renewed.save(to: file)) { error in
+                XCTAssertTrue(error.localizedDescription.contains(reason), error.localizedDescription)
+            }
+
+            XCTAssertEqual(String(decoding: try Data(contentsOf: file), as: UTF8.self), text, "config.json kept every byte")
+            XCTAssertTrue(loaded.problem?.contains(reason) == true, loaded.problem ?? "no reason")
+            XCTAssertTrue(loaded.problem?.contains("config.json") == true, loaded.problem ?? "no reason")
+            XCTAssertTrue((47602...47999).contains(loaded.config.port), "runs on a port of its own: \(loaded.config.port)")
+            XCTAssertEqual(loaded.config.token.count, 64, "runs on a fresh token in memory")
+            XCTAssertEqual(dev.config.port, HookConfig.devPort)
+            XCTAssertNotNil(dev.problem)
+        }
+    }
+
+    /// A config.json that parses keeps every key the app does not own when the app adds its port and token.
+    func test_configWithoutAPortKeepsTheSavedCommandWhenTheAppAddsOne() throws {
+        let file = config("statusline-only")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"statusLine": {"command": "~/bin/line.sh"}}"#.utf8).write(to: file)
+
+        let loaded = HookConfig.load(from: file, user: 501)
+
+        XCTAssertNil(loaded.problem)
+        let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        XCTAssertEqual((saved["statusLine"] as? [String: Any])?["command"] as? String, "~/bin/line.sh")
+        XCTAssertEqual(saved["port"] as? Int, Int(loaded.config.port))
+        XCTAssertEqual(saved["token"] as? String, loaded.config.token)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int, 0o600)
+        XCTAssertEqual(HookConfig.load(from: file, user: 502), loaded, "the next run reads the same values")
     }
 
     /// The dev run keeps its fixed port 47601.
     func test_review10_devPortStaysFixed() throws {
-        XCTAssertEqual(try HookConfig.load(from: config("dev"), dev: true, user: 501).port, HookConfig.devPort)
+        XCTAssertEqual(HookConfig.load(from: config("dev"), dev: true, user: 501).config.port, HookConfig.devPort)
         let file = config("was-normal")
-        _ = try HookConfig.load(from: file, user: 501)
-        XCTAssertEqual(try HookConfig.load(from: file, dev: true, user: 501).port, HookConfig.devPort)
+        _ = HookConfig.load(from: file, user: 501)
+        XCTAssertEqual(HookConfig.load(from: file, dev: true, user: 501).config.port, HookConfig.devPort)
     }
 }

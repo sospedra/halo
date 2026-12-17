@@ -23,6 +23,8 @@ extension SQLiteStore: Journal {}
     let system: UserNotifier?
     /// Each provider's answer to a start, for the new session sheet.
     let startAnswers: AsyncStream<CommandResult>
+    /// The hook port of this run, as config.json names it. Nil in a replay, which serves no hooks.
+    let hookPort: UInt16?
     private let registry: ProviderRegistry
     private let tracker: DarwinProcessTracker?
     private var socket: HubSocket?
@@ -31,7 +33,8 @@ extension SQLiteStore: Journal {}
     init(_ options: LaunchOptions) throws {
         let place = DataPlace.of(options)
         let (startAnswers, heard) = AsyncStream<CommandResult>.makeStream()
-        let watched = try Self.providers(options, place).map { provider -> any AgentProvider in
+        let claude = options.replay == nil ? Self.claudeOptions(options, place) : nil
+        let watched = Self.providers(options, claude).map { provider -> any AgentProvider in
             StartWatch(base: provider) { heard.yield($0) }
         }
         let registry = ProviderRegistry(watched)
@@ -52,20 +55,28 @@ extension SQLiteStore: Journal {}
         self.router = router
         self.startAnswers = startAnswers
         self.registry = registry
+        hookPort = claude?.port
         tracker = options.replay == nil ? DarwinProcessTracker { registry.owner(of: $0) != nil } : nil
     }
 
     /// A replay runs on FixtureProvider alone. Every other run reads Claude Code, hookless until a setup step is approved.
-    private static func providers(_ options: LaunchOptions, _ place: DataPlace) throws -> [any AgentProvider] {
+    private static func providers(_ options: LaunchOptions, _ claude: ClaudeCodeOptions?) -> [any AgentProvider] {
         if let log = options.replay { return [FixtureProvider(log: log, speed: options.speed)] }
-        let config = try AppConfig.load(from: place.config, dev: options.dev)
+        return claude.map { [ClaudeCodeProvider(options: $0)] } ?? []
+    }
+
+    /// The provider's options from config.json. A config.json that does not parse stays as it is, and the run
+    /// uses new values in memory.
+    private static func claudeOptions(_ options: LaunchOptions, _ place: DataPlace) -> ClaudeCodeOptions {
+        let loaded = AppConfig.load(from: place.config, dev: options.dev)
+        if let problem = loaded.problem { Console.error("Halo runs on values in memory and left config.json as it is: \(problem)") }
         TapPlace.current = TapPlace(helper: HelperCommand.url(), dataFolder: place.folder)
         var paths = ClaudePaths.standard(home: .homeDirectory)
         paths.offsetsFile = place.offsets
-        let port = options.dev ? AppConfig.devPort : config.port
-        var claude = ClaudeCodeOptions(paths: paths, port: port, token: config.token)
-        claude.retiredTokens = config.retired ?? []
-        return [ClaudeCodeProvider(options: claude)]
+        let port = options.dev ? AppConfig.devPort : loaded.config.port
+        var claude = ClaudeCodeOptions(paths: paths, port: port, token: loaded.config.token)
+        claude.retiredTokens = loaded.config.retired ?? []
+        return claude
     }
 
     /// What the providers can do now. The new session sheet offers Start only when one of them starts sessions.
