@@ -91,7 +91,6 @@ public enum SettingReaders {
 
     static let updates = [
         Entry(ShellSettings.install, .app, "AppServices.followUpdates with ShellSettings.updates"),
-        Entry(ShellSettings.channel, .app, "UpdateChannels.allowedChannels with ShellSettings.updates"),
         Entry(ShellSettings.checkNow, .app, "AppServices.react with SeenSettings.fresh"),
     ]
 

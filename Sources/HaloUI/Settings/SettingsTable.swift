@@ -331,7 +331,6 @@ public enum SettingsTable {
         section(.updates, "Updates", [
             SettingRow("updates.install", "Install updates",
                        .segments([.init("auto", "Automatically"), .init("ask", "Ask first")], .text("auto"))),
-            SettingRow("updates.channel", "Channel", .segments([.init("stable", "Stable"), .init("beta", "Beta")], .text("stable"))),
             SettingRow("updates.check", "Check for updates", .only(.buttons([.checkNow]))),
         ])
 

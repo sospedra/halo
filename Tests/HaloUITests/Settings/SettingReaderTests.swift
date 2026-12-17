@@ -163,9 +163,8 @@ import XCTest
         machine.handle(ShellSettings.opening(["general.openOn": .text("history")])!)
         XCTAssertTrue(machine.isHistory, "the window opens on History")
 
-        XCTAssertEqual(ShellSettings.updates([:]), .init(automatic: true, channels: []))
-        XCTAssertEqual(ShellSettings.updates(["updates.install": .text("ask"), "updates.channel": .text("beta")]),
-                       .init(automatic: false, channels: ["beta"]))
+        XCTAssertEqual(ShellSettings.updates([:]), .init(automatic: true))
+        XCTAssertEqual(ShellSettings.updates(["updates.install": .text("ask")]), .init(automatic: false))
         XCTAssertEqual(ShellSettings.hookPort(["advanced.port": .number(47700)]), 47700)
         XCTAssertNil(ShellSettings.hookPort(["advanced.port": .number(80)]), "no port under 1024")
 

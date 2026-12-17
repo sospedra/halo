@@ -38,7 +38,7 @@ import XCTest
             ("permissions.builtInRules", nil), ("permissions.riskRules", .text("")),
         ],
         .privacy: [("privacy.statement", nil), ("privacy.data", nil)],
-        .updates: [("updates.install", .text("auto")), ("updates.channel", .text("stable")), ("updates.check", nil)],
+        .updates: [("updates.install", .text("auto")), ("updates.check", nil)],
         .advanced: [
             ("advanced.port", .number(4256)), ("advanced.token", nil), ("advanced.setup", nil), ("advanced.data", nil),
             ("advanced.debugUnknown", .bool(false)), ("advanced.performanceOverlay", .bool(false)),
@@ -81,6 +81,21 @@ import XCTest
             XCTAssertNotEqual(setting.value, row.fallback, "\(row.id) changed")
             XCTAssertEqual(store.value(of: row), setting.value, "\(row.id) shows at once")
         }
+    }
+
+    /// There is one update feed. Updates holds Install updates and Check for updates, and a channel that an
+    /// older build stored changes nothing.
+    func test_updateSettingsHaveNoChannel() {
+        XCTAssertEqual(SettingsTable.rows(of: .updates, matching: "").map(\.id), ["updates.install", "updates.check"])
+        XCTAssertNil(SettingsTable.row("updates.channel"))
+        XCTAssertTrue(SettingsTable.rows(of: .updates, matching: "channel").isEmpty)
+        XCTAssertTrue(SettingsTable.rows(of: .updates, matching: "beta").isEmpty)
+        XCTAssertFalse(SettingReaders.all.contains { $0.key == "updates.channel" })
+
+        let stored: [String: SettingValue] = ["updates.channel": .text("beta")]
+        XCTAssertEqual(ShellSettings.updates(stored), ShellSettings.updates([:]))
+        XCTAssertEqual(ShellSettings.updates(stored), .init(automatic: true))
+        XCTAssertEqual(ShellSettings.updates(["updates.install": .text("ask")]), .init(automatic: false))
     }
 
     /// Advanced › Port names the release port until config.json names the port of this run.
