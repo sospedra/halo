@@ -76,8 +76,7 @@ enum Uninstall {
 
     /// One line per step that the revert changed.
     static func messages(_ settings: Fields, _ config: HaloConfig, _ file: String) -> [String] {
-        let token = config.address?.token
-        let hooks = token.map { ClaudeSetup.removingHooks(from: settings, token: $0) != settings } ?? false
+        let hooks = ClaudeSetup.removingHooks(from: settings, tokens: config.tokens) != settings
         let notifications = config.savedNotifications != nil && ClaudeSetup.notificationsOwned(settings)
         return [
             hooks ? "Removed Halo's hook entries from \(file)." : nil,

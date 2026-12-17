@@ -14,14 +14,22 @@ struct HaloConfig: Sendable, Equatable {
     var address: HookAddress?
     var savedStatusLine: JSONValue?          // the statusLine value before the tap. Absent or null: there was none
     var savedNotifications: Fields?          // the notification keys before Halo took them. An absent key was absent
+    var retired: [String] = []               // the tokens a New token replaced. Their entries may still be in settings.json
 
     static func read(_ url: URL) -> HaloConfig {
         let fields = JSONFile.read(url).fields
         return HaloConfig(
             address: address(fields),
             savedStatusLine: fields["statusLine"],
-            savedNotifications: fields["notifications"]?.object
+            savedNotifications: fields["notifications"]?.object,
+            retired: fields["retired"]?.array?.compactMap(\.string) ?? []
         )
+    }
+
+    /// Every token whose hook entries are Halo's: the current one and the retired ones. An empty token matches
+    /// every hook URL, so it never counts.
+    var tokens: [String] {
+        ([address?.token].compactMap { $0 } + retired).filter { !$0.isEmpty }
     }
 
     private static func address(_ fields: Fields) -> HookAddress? {
@@ -81,6 +89,11 @@ enum ClaudeSetup {
     static func isHalo(_ entry: JSONValue, token: String) -> Bool {
         let target = entry["url"]?.string ?? entry["command"]?.string ?? ""
         return target.contains("/h/\(token)") || target.contains("/s/\(token)")
+    }
+
+    /// The settings without the entries of any of the tokens.
+    static func removingHooks(from settings: Fields, tokens: [String]) -> Fields {
+        tokens.reduce(settings) { removingHooks(from: $0, token: $1) }
     }
 
     /// The settings without Halo's entries. A group or an event left empty goes too. Nothing else changes.
@@ -152,7 +165,7 @@ enum ClaudeSetup {
 
     /// The settings with all three steps reverted.
     static func reverted(_ settings: Fields, _ config: HaloConfig) -> Fields {
-        let unhooked = config.address.map { removingHooks(from: settings, token: $0.token) } ?? settings
+        let unhooked = removingHooks(from: settings, tokens: config.tokens)
         let untapped = removingTap(from: unhooked, saved: config.savedStatusLine)
         return restoringNotifications(in: untapped, saved: config.savedNotifications)
     }

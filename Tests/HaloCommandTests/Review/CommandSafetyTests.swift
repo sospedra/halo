@@ -4,8 +4,11 @@ import XCTest
 
 @testable import halo
 
-/// Review findings 01 and 04 on the halo command. Every test runs in a sandbox home folder.
+/// Review findings 01, 04 and 15 on the halo command. Every test runs in a sandbox home folder.
 final class CommandSafetyTests: XCTestCase {
+    static let retired = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    static let renewed = "9e8d7c6b5a4f30211203f4a5b6c7d8e99e8d7c6b5a4f30211203f4a5b6c7d8e9"
+
     /// A sandbox after setup: the three steps applied, the app installed.
     private func installed() throws -> Rig {
         let rig = try Rig()
@@ -17,6 +20,42 @@ final class CommandSafetyTests: XCTestCase {
 
     private func text(_ url: URL) throws -> String {
         String(decoding: try Data(contentsOf: url), as: UTF8.self)
+    }
+
+    // MARK: - 15
+
+    /// After New token and before the hooks step ran again, every entry carries the retired token.
+    func test_review15_uninstallRemovesTheEntriesOfRetiredTokens() throws {
+        let rig = try installed()
+        let paths = rig.sandbox.paths
+        let stale = try text(paths.claudeSettings).replacingOccurrences(of: Fixture.token, with: Self.retired)
+        try Data(stale.utf8).write(to: paths.claudeSettings)
+        var config = try Fixture.fields("2f/config.json")
+        config["token"] = .string(Self.renewed)
+        config["retired"] = .array([.string(Self.retired)])
+        try rig.sandbox.write(config, to: paths.config)
+
+        XCTAssertEqual(rig.run("uninstall"), 0)
+
+        XCTAssertFalse(try text(paths.claudeSettings).contains(Self.retired), "no entry of the retired token is left")
+        XCTAssertEqual(try rig.sandbox.settings(), try Fixture.fields("2f/settings-before.json"))
+        XCTAssertTrue(rig.captured.out.contains("Removed Halo's hook entries from ~/.claude/settings.json."))
+    }
+
+    func test_review15_anEmptyRetiredTokenRemovesNoEntryOfThePerson() throws {
+        let rig = try installed()
+        let paths = rig.sandbox.paths
+        var settings = try rig.sandbox.settings()
+        let mine = JSONValue.object(["type": .string("http"), "url": .string("http://127.0.0.1:9000/h/")])
+        settings["hooks"] = .object(["Stop": .array([.object(["hooks": .array([mine])])])])
+        try rig.sandbox.write(settings, to: paths.claudeSettings)
+        var config = try Fixture.fields("2f/config.json")
+        config["retired"] = .array([.string("")])
+        try rig.sandbox.write(config, to: paths.config)
+
+        XCTAssertEqual(rig.run("uninstall"), 0)
+
+        XCTAssertEqual(try rig.sandbox.settings()["hooks"], settings["hooks"])
     }
 
     // MARK: - 01 and 04: the halo command never writes over what it cannot read back
