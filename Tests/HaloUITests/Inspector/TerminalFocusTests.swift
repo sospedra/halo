@@ -38,6 +38,14 @@ final class TerminalFocusTests: XCTestCase {
         XCTAssertEqual(focus(Self.inTerminal), [.focus(TerminalRef(bridge: "rex", tty: "/dev/ttys004", handle: "pane"))])
     }
 
+    func test_focusTerminalTurnsOffWhenTheTerminalIsCleared() {
+        let cleared = Event(id: EventID("m1"), at: Self.at, provider: ProviderID("system"), subject: Self.inTerminal,
+                            kind: .measured(.terminal(nil)))
+        let next = reduce(world, cleared).0
+        XCTAssertEqual(TerminalFocus.blocked(Self.inTerminal, in: next), "This session has no terminal window")
+        XCTAssertNil(TerminalFocus.blocked(Self.inTerminal, in: world))
+    }
+
     func test_nodeTheWorldDoesNotHoldCannotFocusATerminal() {
         XCTAssertNotNil(TerminalFocus.blocked(NodeID("claude-code/session/gone"), in: world))
     }

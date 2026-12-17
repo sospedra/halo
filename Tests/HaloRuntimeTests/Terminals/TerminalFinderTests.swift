@@ -151,6 +151,21 @@ final class TerminalFinderTests: XCTestCase {
         XCTAssertTrue(fed.all.isEmpty)
     }
 
+    func test_sessionWhoseNewProcessNoBridgeKnowsLosesItsTerminal() async {
+        let rex = ScriptedTerminal("rex", knows: 4242)
+        let finder = finder([rex])
+
+        await finder.observe(patch([session(pid: 4242)]))
+        var resumed = session(pid: 5151)
+        resumed.facts.terminal = rex.ref(of: 4242)
+        await finder.observe(patch([resumed]))
+        resumed.facts.terminal = nil
+        await finder.observe(patch([resumed]))
+
+        XCTAssertEqual(rex.asked, [4242, 5151])
+        XCTAssertEqual(fed.readings, [.terminal(rex.ref(of: 4242)), .terminal(nil)], "the old tab is cleared once")
+    }
+
     func test_removedSessionIsAskedAgainWhenItReturns() async {
         let rex = ScriptedTerminal("rex", knows: 4242)
         let finder = finder([rex])
@@ -191,5 +206,39 @@ final class TerminalFocusFlowTests: RuntimeTestCase {
         let focused = await rex.focused.next()
         XCTAssertEqual(focused, [TerminalRef(bridge: "rex", tty: "/dev/ttys004", handle: "100")])
         XCTAssertEqual(rex.focused.all, [], "the session with no terminal focused nothing")
+    }
+
+    /// A session that ran in a terminal tab, stopped, and was resumed in the background: the tab is not its
+    /// terminal any more, so Focus terminal focuses nothing.
+    func test_sessionThatLosesItsTerminalClearsIt() async throws {
+        let rex = ScriptedTerminal("rex", knows: 100)
+        var parts = Runtime.Parts(reduce: HaloKit.reduce, journal: try journal(), scheduler: scheduler)
+        parts.flushDelay = nil
+        parts.terminals = [rex]
+        let runtime = Runtime(parts)
+        try await runtime.start()
+        let finder = TerminalFinder(bridges: parts.terminals) { await runtime.feed($0) }
+        let patches = runtime.patches()
+        let world = await runtime.world
+        let finding = Task { await finder.run(world: world, patches: patches) }
+        defer { finding.cancel() }
+        let session = Processes.session
+
+        for event in Processes.agent(session, pid: 100) { await runtime.feed(event) }
+        let found = await Processes.world(of: runtime) { $0.nodes[session]?.facts.terminal != nil }
+        XCTAssertEqual(found.nodes[session]?.facts.terminal, rex.ref(of: 100))
+
+        await runtime.feed(Processes.event("s1/vanished", about: session, .vanished))
+        await runtime.feed(Processes.event("s1/back", about: session, .appeared(NodeSeed(kind: .session, project: Processes.lantern))))
+        await runtime.feed(Processes.event("s1/pid/200", about: session, .measured(.pid(200))))
+        let resumed = await Processes.world(of: runtime) { $0.nodes[session]?.facts.terminal == nil }
+        XCTAssertEqual(rex.asked, [100, 200], "the new process is asked about once")
+        XCTAssertEqual(Processes.look(session, in: resumed), .idle, "the session runs again")
+        XCTAssertEqual(resumed.nodes[session]?.facts.pid, 200)
+        XCTAssertNil(resumed.nodes[session]?.facts.terminal, "no bridge knows the new process, so the old tab is cleared")
+
+        _ = await runtime.send(.focusTerminal(session), from: SurfaceID(raw: "window"))
+        await runtime.flush()
+        XCTAssertEqual(rex.focused.all, [], "Focus terminal focuses nothing")
     }
 }

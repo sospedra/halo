@@ -7,7 +7,8 @@ import HaloKit
 /// 2. It asks the bridges in order. The first that knows the process answers.
 /// 3. The answer returns as a measured event from provider "system". An answer the World holds sends nothing.
 ///
-/// A session whose process no bridge knows, such as a background session, keeps no terminal.
+/// A session whose process no bridge knows, such as a background session, keeps no terminal. One that had a
+/// terminal and was resumed in the background loses it: the answer for its new process clears it.
 public actor TerminalFinder {
     public struct Options: Sendable {
         public var now: @Sendable () -> Date = Date.init
@@ -49,7 +50,8 @@ public actor TerminalFinder {
     private func find(_ node: Node) async {
         guard let pid = unasked(node) else { return }
         asked[node.id] = pid
-        guard let terminal = await locate(pid), terminal != node.facts.terminal else { return }
+        let terminal = await locate(pid)
+        guard terminal != node.facts.terminal else { return }
         await feed(Event(
             id: EventID("system/terminal/\(options.newID())"), at: options.now(), provider: Readings.provider,
             subject: node.id, kind: .measured(.terminal(terminal))

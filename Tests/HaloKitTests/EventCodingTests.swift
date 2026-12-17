@@ -75,6 +75,17 @@ extension EventCodingTests {
         XCTAssertNil(try decoder.decode(Facts.self, from: Data("{}".utf8)).terminal)
     }
 
+    /// A terminal reading can clear the terminal. The shape stored before that change still decodes.
+    func test_terminalReadingDecodesFromItsOlderShapeAndCanBeEmpty() throws {
+        let stored = #"{"terminal": {"_0": {"bridge": "rex", "tty": "/dev/ttys004", "handle": "pane"}}}"#
+        let reading = try HaloJSON.decoder().decode(Reading.self, from: Data(stored.utf8))
+        XCTAssertEqual(reading, .terminal(TerminalRef(bridge: "rex", tty: "/dev/ttys004", handle: "pane")))
+        for reading in [Reading.terminal(nil), reading] {
+            let data = try HaloJSON.encoder().encode(reading)
+            XCTAssertEqual(try HaloJSON.decoder().decode(Reading.self, from: data), reading)
+        }
+    }
+
     func test_patchRoundTripsWithTheNewHomes() throws {
         var patch = WorldPatch(at: moment)
         patch.core = "live"
