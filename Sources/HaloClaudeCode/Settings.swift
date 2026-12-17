@@ -87,13 +87,13 @@ enum HookEntries {
         guard let list = groups.array else { return groups }
         return .array(list.map { group in
             guard var fields = group.object, let entries = fields["hooks"]?.array else { return group }
-            fields["hooks"] = .array(entries.map { entry($0, on: address) })
+            fields["hooks"] = .array(entries.map { placed($0, on: address) })
             return .object(fields)
         })
     }
 
     /// One entry. Halo's own takes the URL or the command of the address, and keeps its other fields.
-    private static func entry(_ entry: JSONValue, on address: HookAddress) -> JSONValue {
+    private static func placed(_ entry: JSONValue, on address: HookAddress) -> JSONValue {
         guard var fields = entry.object else { return entry }
         if entry.text("url")?.contains("/h/\(address.token)") == true {
             fields["url"] = .string(url(port: address.port, token: address.token))

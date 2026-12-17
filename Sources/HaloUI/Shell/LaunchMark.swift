@@ -43,40 +43,35 @@ public struct LaunchMark: Sendable, Equatable {
     }
 }
 
-/// One frame of the launch: the sky with the mark in its middle, over the whole window. It takes the clicks
-/// only while it hides the window, and VoiceOver reads the window under it.
+/// One frame of the launch: the sky with the mark in its middle, over the whole window, at the opacity of
+/// `LaunchMark.opacity(after:)`. It takes the clicks only while it hides the window, and VoiceOver reads the
+/// window under it.
 public struct LaunchMarkFrame: View {
-    let launch: LaunchMark
-    let elapsed: TimeInterval
+    let opacity: Double
     let picture: HaloMark.Picture?
     let sky: SkyLook
 
-    public init(launch: LaunchMark, elapsed: TimeInterval, picture: HaloMark.Picture?, sky: SkyLook = SkyLook()) {
-        self.launch = launch
-        self.elapsed = elapsed
+    public init(opacity: Double, picture: HaloMark.Picture?, sky: SkyLook = SkyLook()) {
+        self.opacity = opacity
         self.picture = picture
         self.sky = sky
     }
 
     public var body: some View {
-        let opacity = launch.opacity(after: elapsed)
         ZStack {
             SkyView(look: sky)
             GrainView(look: sky)
             if let picture { Image(decorative: picture.image, scale: picture.scale) }
         }
         .opacity(opacity)
-        .allowsHitTesting(opacity == LaunchMark.solid)
+        .allowsHitTesting(opacity >= 1)
         .accessibilityHidden(true)
     }
 }
 
-extension LaunchMark {
-    static let solid = 1.0
-}
-
 /// The launch over the window, from `since`, the moment of the launch. The mark is drawn after the first frame
-/// of the window, so it never holds that frame back. Once the launch is over, the layer draws nothing.
+/// of the window, so it never holds that frame back. Once the launch is over, the layer draws nothing,
+/// also in a window that opens later.
 public struct LaunchMarkLayer: View {
     let since: Date
     let sky: SkyLook
@@ -94,16 +89,21 @@ public struct LaunchMarkLayer: View {
         let launch = LaunchMark(reduceMotion: reduceMotion)
         if !over {
             TimelineView(.animation) { moment in
-                LaunchMarkFrame(
-                    launch: launch, elapsed: moment.date.timeIntervalSince(since), picture: picture ?? HaloMark.drawn, sky: sky
-                )
+                let opacity = launch.opacity(after: moment.date.timeIntervalSince(since))
+                LaunchMarkFrame(opacity: opacity, picture: picture ?? HaloMark.drawn, sky: sky)
             }
-            .task {
-                picture = HaloMark.launch(scale: displayScale)
-                try? await Task.sleep(for: .seconds(launch.length - Date().timeIntervalSince(since)))
-                over = true
-                HaloMark.forget()
-            }
+            .task { await run(launch) }
         }
+    }
+
+    /// Draws the mark, waits for the end of the launch, then lets the picture go.
+    private func run(_ launch: LaunchMark) async {
+        let left = launch.length - Date().timeIntervalSince(since)
+        if left > 0 {
+            picture = HaloMark.launch(scale: displayScale)
+            try? await Task.sleep(for: .seconds(left))
+        }
+        over = true
+        HaloMark.forget()
     }
 }

@@ -55,7 +55,8 @@ import Sparkle
     }
 
     /// Advanced › Port and New token. The hook server and the hooks keep the address they started with,
-    /// so a change applies at the next launch, where the hooks step asks to be applied again.
+    /// so a change applies at the next launch. There Halo moves its hook entries to a new port,
+    /// and the hooks step asks to be applied again for a new token.
     private func followAddress(_ patch: WorldPatch, model: ShellModel) {
         if seen.fresh(ShellSettings.port, in: patch) != nil, let port = ShellSettings.hookPort(model.world.settings) {
             saveConfig { $0.port = port }

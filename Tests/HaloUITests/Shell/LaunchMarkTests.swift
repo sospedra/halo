@@ -16,7 +16,7 @@ import XCTest
     /// One frame of the launch layer over a window of `size`, at one pixel per point.
     func frame(_ launch: LaunchMark, after seconds: TimeInterval) throws -> CGImage {
         let picture = try XCTUnwrap(HaloMark.launch(scale: 1))
-        let view = LaunchMarkFrame(launch: launch, elapsed: seconds, picture: picture)
+        let view = LaunchMarkFrame(opacity: launch.opacity(after: seconds), picture: picture)
         let renderer = ImageRenderer(content: view.frame(width: Self.size.width, height: Self.size.height))
         renderer.scale = 1
         return try XCTUnwrap(renderer.cgImage)
