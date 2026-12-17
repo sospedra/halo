@@ -57,7 +57,7 @@ enum JSONValue: Sendable, Hashable, Codable {
     }
 }
 
-/// What a JSON file holds: nothing, an object, or text that is not a JSON object.
+/// What a JSON file holds: nothing, an object, or text that is not one plain JSON object.
 enum JSONFile: Equatable {
     case missing
     case broken
@@ -68,23 +68,63 @@ enum JSONFile: Equatable {
         return fields
     }
 
+    /// A file with a comment, a trailing comma, a repeated key or a cut-short end is broken: the command never
+    /// writes it back, because it would lose a byte of it.
     static func read(_ url: URL) -> JSONFile {
         guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
-        guard let data = try? Data(contentsOf: url) else { return .broken }
+        guard let data = try? Data(contentsOf: url), (try? PlainJSON.check(data)) != nil else { return .broken }
         guard let fields = (try? JSONDecoder().decode(JSONValue.self, from: data))?.object else { return .broken }
         return .object(fields)
     }
 
-    /// Writes in one step and keeps the file mode, in the form the provider writes: sorted keys, two-space indent.
-    /// A linked file, as dotfile tools make, stays a link: the write goes to the file it points to.
+    /// The one writer of the halo command, in the form the provider writes: sorted keys, two-space indent.
+    /// 1. A linked file, as dotfile tools make, stays a link: the write goes to the file it points to.
+    /// 2. It writes only over a file that reads as plain JSON and is writable. The file keeps its mode and its byte order mark.
+    /// 3. The new text goes to a temporary file in the same folder, which then replaces the file in one rename.
     static func write(_ fields: [String: JSONValue], to link: URL) throws {
         let url = link.resolvingSymlinksInPath()
+        let current = try existing(url)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(JSONValue.object(fields)) + Data("\n".utf8)
-        let manager = FileManager.default
-        let mode = (try? manager.attributesOfItem(atPath: url.path))?[.posixPermissions]
-        try data.write(to: url, options: .atomic)
-        if let mode { try manager.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path) }
+        let mark = current?.starts(with: PlainJSON.byteOrderMark) == true ? PlainJSON.byteOrderMark : Data()
+        let data = try mark + encoder.encode(JSONValue.object(fields)) + Data("\n".utf8)
+        let mode = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? Int
+        try replace(url, with: data, mode: mode ?? 0o644)
+    }
+
+    /// The bytes of the file Halo may write over, or nil when there is none.
+    private static func existing(_ url: URL) throws -> Data? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data = try Data(contentsOf: url)
+        guard (try? PlainJSON.check(data)) != nil else { throw JSONFileError.notPlainJSON(url.lastPathComponent) }
+        guard FileManager.default.isWritableFile(atPath: url.path) else { throw JSONFileError.readOnly(url.lastPathComponent) }
+        return data
+    }
+
+    /// Writes a temporary file beside `url`, open only to its owner until it takes `mode`, then renames it over `url`.
+    private static func replace(_ url: URL, with data: Data, mode: Int) throws {
+        let temporary = url.deletingLastPathComponent().appending(path: ".\(url.lastPathComponent).halo-\(UUID().uuidString)")
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { unlink(temporary.path) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        try handle.write(contentsOf: data)
+        guard fchmod(descriptor, mode_t(mode)) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        try handle.synchronize()
+        try handle.close()
+        guard rename(temporary.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    }
+}
+
+/// Why the halo command wrote nothing to a JSON file.
+enum JSONFileError: Error, Equatable, LocalizedError {
+    case notPlainJSON(String)
+    case readOnly(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notPlainJSON(let name): "\(name) is not plain JSON, so Halo left it as it is"
+        case .readOnly(let name): "\(name) is read-only, so Halo left it as it is"
+        }
     }
 }

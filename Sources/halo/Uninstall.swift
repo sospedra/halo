@@ -7,10 +7,11 @@ enum Uninstall {
     static let bundleID = "me.sospedra.halo"
     static let loginItemKey = "general.openAtLogin"
 
-    /// A settings file that does not parse stops the uninstall before anything changes, so it can run again.
+    /// A settings file that does not parse, or a read-only one that holds Halo's changes, stops the uninstall
+    /// before anything changes, so it can run again.
     /// The settings are read again after the app stops, because the app may write them while it quits.
     static func run(_ env: Environment) -> Int32 {
-        guard readSettings(env) != nil else { return 1 }
+        guard let before = readSettings(env), writable(before, env) else { return 1 }
         let apps = env.paths.apps.filter(isHalo)
         stop(apps, env)
         guard let settings = readSettings(env), revert(settings, env) else { return 1 }
@@ -40,9 +41,19 @@ enum Uninstall {
         case .missing: return [:]
         case .object(let fields): return fields
         case .broken:
-            env.console.err("\(shown) does not parse, so Halo cannot take its changes out. Correct the JSON, then run halo uninstall again.")
+            env.console.err("\(shown) does not parse as plain JSON, so Halo cannot take its changes out. Correct the JSON, then run halo uninstall again.")
             return nil
         }
+    }
+
+    /// False, after one line that says why, when the settings hold Halo's changes and the file is read-only.
+    static func writable(_ settings: Fields, _ env: Environment) -> Bool {
+        let file = env.paths.claudeSettings.resolvingSymlinksInPath()
+        let unchanged = ClaudeSetup.reverted(settings, HaloConfig.read(env.paths.config)) == settings
+        guard !unchanged, !FileManager.default.isWritableFile(atPath: file.path) else { return true }
+        let shown = env.paths.display(env.paths.claudeSettings)
+        env.console.err("\(shown) is read-only, so Halo cannot take its changes out. Make it writable, then run halo uninstall again.")
+        return false
     }
 
     static func revert(_ settings: Fields, _ env: Environment) -> Bool {
