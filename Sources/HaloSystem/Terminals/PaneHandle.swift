@@ -17,19 +17,14 @@ struct PaneHandle: Codable, Equatable, Sendable {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? pane
     }
+}
 
+extension PaneHandle {
     /// Nil for a reference that another bridge found.
     init?(_ ref: TerminalRef, bridge: String) {
         guard ref.bridge == bridge, let text = ref.handle else { return nil }
         guard let handle = try? JSONDecoder().decode(PaneHandle.self, from: Data(text.utf8)) else { return nil }
         self = handle
-    }
-
-    init(pane: String, tool: String?, server: String?, app: String?) {
-        self.pane = pane
-        self.tool = tool
-        self.server = server
-        self.app = app
     }
 }
 
