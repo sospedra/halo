@@ -1,5 +1,8 @@
 #if HALO_BENCH
+import AppKit
 import Foundation
+import HaloUI
+import SwiftUI
 
 /// One measurement that `swift run -c release Bench` asks of a release build: `HaloApp --bench <probe>
 /// --fixtures <folder> --work <folder>`. The probe prints one JSON line per value it measured, then exits.
@@ -76,6 +79,40 @@ import Foundation
 
     private static func report(error: String) {
         FileHandle.standardError.write(Data("bench probe failed: \(error)\n".utf8))
+    }
+}
+
+/// What the window hosts under its chrome in a memory run of the probes' build, so the footprint splits by part:
+/// `HALO_BENCH_STAGE=chrome .build/bench/release/HaloApp --replay Fixtures/logs/busy-day.jsonl --replay-instant`,
+/// then `footprint <pid>`.
+///
+/// 1. `graph`: the graph, as the app ships.
+/// 2. `sky`: the sky and the grain, without the SpriteKit view.
+/// 3. `chrome`: nothing under the chrome. The scene still holds its sprites, and no view draws them.
+///
+/// The window floats over other windows in such a run. A covered window gives its drawables back, and its
+/// footprint is then that of a hidden window.
+@MainActor enum BenchStage: String {
+    case graph, sky, chrome
+
+    static let asked = ProcessInfo.processInfo.environment["HALO_BENCH_STAGE"].flatMap(BenchStage.init(rawValue:))
+
+    @ViewBuilder static func screen(of shell: Shell, sky: SkyLook) -> some View {
+        switch asked {
+        case .sky:
+            ZStack {
+                SkyView(look: sky)
+                GrainView(look: sky)
+            }
+        case .chrome:
+            Color.clear
+        case .graph, nil:
+            ScreenStage(model: shell.model, scene: shell.scene, history: shell.history, sky: sky)
+        }
+    }
+
+    static func place(_ window: NSWindow) {
+        if asked != nil { window.level = .floating }
     }
 }
 #endif

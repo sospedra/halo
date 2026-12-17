@@ -17,7 +17,7 @@ struct ShellWindow: View {
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            ScreenStage(model: shell.model, scene: shell.scene, history: shell.history, sky: sky)
+            screen
             ShellChrome(shell: shell)
             HistoryInspector(history: shell.history)
             if shell.inspector.isOpen, !shell.model.ui.isHistory {
@@ -46,7 +46,19 @@ struct ShellWindow: View {
 
     private var entrance: PanelEntrance { PanelEntrance.current(reduceMotion: reduceMotion) }
 
+    /// The graph or History. A memory run of the probes' build can leave parts of it out: see `BenchStage`.
+    @ViewBuilder private var screen: some View {
+        #if HALO_BENCH
+        BenchStage.screen(of: shell, sky: sky)
+        #else
+        ScreenStage(model: shell.model, scene: shell.scene, history: shell.history, sky: sky)
+        #endif
+    }
+
     private func attach(_ window: NSWindow) {
+        #if HALO_BENCH
+        BenchStage.place(window)
+        #endif
         shell.window = window
         shell.quickLookPanel.attach(to: window)
         keys.install(shell)
