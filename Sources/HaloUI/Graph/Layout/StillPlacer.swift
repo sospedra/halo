@@ -30,7 +30,6 @@ struct StillPlacer {
         grid.set(node.id, Self.bounds(node, at: place))
         guard old?.footprint != node.footprint else { return }
         makeRoom(for: node)
-        if let project = node.project { moveLabel(of: project) }
     }
 
     mutating func remove(_ id: NodeID) {
@@ -40,9 +39,9 @@ struct StillPlacer {
         places[id] = nil
         rings[id] = nil
         grid.remove(id)
-        guard let project else { return }
-        moveLabel(of: project)
-        if sessions[project]?.isEmpty ?? true { anchors[project] = nil }
+        guard let project, sessions[project]?.isEmpty ?? true else { return }
+        anchors[project] = nil
+        labelFrames[project] = nil
     }
 
     private mutating func forget(_ node: LayoutNode?) {
@@ -60,12 +59,18 @@ struct StillPlacer {
         for project in changed { moveLabel(of: project) }
     }
 
-    /// Takes a place as it is, such as one the forces gave or a drop. Nothing else moves for it.
+    /// Takes a place as it is, such as one the forces gave or a drop. Nothing else moves for it, not even a label.
     mutating func set(_ id: NodeID, at point: Vector) {
         places[id] = point
         guard let node = nodes[id] else { return }
         grid.set(id, Self.bounds(node, at: point))
-        if let project = node.project { labelFrames[project] = labelFrame(of: project) }
+        guard let project = node.project, labelFrames[project] == nil else { return }
+        labelFrames[project] = labelFrame(of: project)
+    }
+
+    /// Where each project's label stands: the middle of its bottom edge.
+    var labelOrigins: [ProjectID: Vector] {
+        labelFrames.mapValues { Vector(Double($0.midX), Double($0.minY)) }
     }
 
     // MARK: - Placing
@@ -244,19 +249,20 @@ struct StillPlacer {
         return sessions.keys.filter { $0 != project }.compactMap { box(of: $0)?.insetBy(dx: -gap, dy: -gap) }
     }
 
-    /// The label's frame over the project's placed sessions.
+    /// The label's frame over everything the project has placed: its sessions and what they own.
     private func labelFrame(of project: ProjectID) -> CGRect? {
-        guard let size = labels[project] else { return nil }
-        let bodies = (sessions[project] ?? []).compactMap { id in
-            places[id].flatMap { place in nodes[id].map { Self.parts($0, at: place)[0] } }
-        }
-        return ClusterLabel.frame(size, over: bodies)
+        guard let size = labels[project], let family = familyBox(of: project) else { return nil }
+        return ClusterLabel.frame(size, over: [family])
     }
 
     /// The box of a project: its placed sessions, what they own, and its label.
     private func box(of project: ProjectID) -> CGRect? {
-        var frames: [CGRect] = labelFrames[project].map { [$0] } ?? []
-        for id in sessions[project] ?? [] { frames += familyBounds(of: id) }
+        guard let family = familyBox(of: project) else { return nil }
+        return labelFrames[project].map { family.union($0) } ?? family
+    }
+
+    private func familyBox(of project: ProjectID) -> CGRect? {
+        let frames = (sessions[project] ?? []).flatMap { familyBounds(of: $0) }
         guard let first = frames.first else { return nil }
         return frames.dropFirst().reduce(first) { $0.union($1) }
     }
@@ -282,7 +288,9 @@ struct StillPlacer {
         for other in covered where nodes[other]?.project == nil { unplace(other) }
     }
 
-    /// Puts the project's label over its sessions as they stand, and sends the owned things under it to a new place.
+    /// Puts the project's label over everything the project has placed. It runs when a session joins the project
+    /// or the label's text changes, never when a node leaves, so a node that leaves moves nothing. The label
+    /// lands above its own project. An owned thing of another project under it takes a new place.
     private mutating func moveLabel(of project: ProjectID) {
         let frame = labelFrame(of: project)
         guard frame != labelFrames[project] else { return }

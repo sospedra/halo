@@ -318,6 +318,7 @@ final class LayoutModel {
             frame.points = ids.indices.map { SIMD2<Float>(buffers.position[$0]) }
         } else {
             frame.points = ids.map { SIMD2<Float>(still.places[$0] ?? .zero) }
+            frame.labels = still.labelOrigins.mapValues { SIMD2<Float>($0) }
         }
         return frame
     }

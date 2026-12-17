@@ -93,14 +93,15 @@ import SpriteKit
         return node
     }
 
-    /// Puts each label above the bodies of its project's sessions, as the layout keeps room for it.
-    /// A label with no session on the graph hides.
-    func place(_ body: (NodeID) -> CGRect?, scale: CGFloat) {
-        for (_, entry) in labels {
-            let origin = ClusterLabel.origin(over: entry.label.members.compactMap(body))
-            entry.node.isHidden = origin == nil
-            guard let origin else { continue }
-            entry.node.position = origin
+    /// Puts each label where `origin` has it, or above the bodies of its project's sessions.
+    /// A label with no session on the graph, or with no place yet, hides.
+    func place(_ body: (NodeID) -> CGRect?, origin: (ProjectID) -> CGPoint??, scale: CGFloat) {
+        for (project, entry) in labels {
+            let bodies = entry.label.members.compactMap(body)
+            let spot = bodies.isEmpty ? nil : origin(project) ?? ClusterLabel.origin(over: bodies)
+            entry.node.isHidden = spot == nil
+            guard let spot else { continue }
+            entry.node.position = spot
             entry.node.setScale(scale)
         }
     }

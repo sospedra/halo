@@ -218,7 +218,7 @@ extension GraphScene {
     /// The size of each project label, or nil when none differs from what the layout holds.
     private func labelSizes(_ text: LayoutText) -> [ProjectID: CGSize]? {
         var sizes: [ProjectID: CGSize] = [:]
-        let scale = options.motion == .still ? StillSlot.nameScale : text.scale
+        let scale = options.motion == .still ? StillSlot.labelScale : text.scale
         for label in projectLabels() { sizes[label.project] = footprints.label(label.drawn(options).lines, scale: scale) }
         guard sizes != layoutLabels else { return nil }
         layoutLabels = sizes

@@ -87,6 +87,9 @@ public struct LayoutFrame: Sendable {
     public var asleep = true
     /// The forces still move things. When they stop, only orbits turn.
     public var cooling = false
+    /// In still motion, where each project's label stands: the middle of its bottom edge. A label keeps its
+    /// place until a session joins its project. In lively motion the scene puts each label over its sessions.
+    public var labels: [ProjectID: SIMD2<Float>] = [:]
 
     public init() {}
 

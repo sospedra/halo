@@ -65,6 +65,8 @@ import SpriteKit
     var drawings: [NodeID: NodeDrawing] = [:]
     var lineLooks: [EdgeID: LineLook] = [:]
     var positions: [NodeID: CGPoint] = [:]
+    /// Where the still layout keeps each project's label: the middle of its bottom edge.
+    var labelOrigins: [ProjectID: CGPoint] = [:]
     var activity = ActivityMeter()
     var index = SceneIndex()
     var book = LabelBook()

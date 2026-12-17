@@ -174,13 +174,13 @@ import XCTest
         XCTAssertEqual(quiet, 60, "the scene came to rest after the fit")
         let before = (work: scene.work, pose: scene.pose, version: scene.layout.current().version)
         for step in 0..<90 {
-            if step.isMultiple(of: 3) { scene.pan(by: CGVector(dx: 4, dy: -2)) } else { scene.zoom(by: 0.99, at: CGPoint(x: 30, y: 20)) }
+            if step.isMultiple(of: 3) { scene.pan(by: CGVector(dx: 4, dy: -2)) } else { scene.zoom(by: 1.01, at: CGPoint(x: 30, y: 20)) }
             XCTAssertEqual(scene.work, before.work, "event \(step) did no work")
             time += 1.0 / 120
             headless.frame(at: time)
         }
         XCTAssertNotEqual(scene.pose, before.pose)
-        XCTAssertLessThan(scene.pose.zoom, before.pose.zoom * 0.6)
+        XCTAssertGreaterThan(scene.pose.zoom, before.pose.zoom * 1.5)
         XCTAssertEqual(scene.work, before.work, "the frames of the gesture did no work either")
         XCTAssertEqual(scene.layout.current().version, before.version, "the layout heard nothing")
         for _ in 0..<30 {

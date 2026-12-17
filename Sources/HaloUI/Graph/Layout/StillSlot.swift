@@ -7,15 +7,15 @@ import HaloKit
 enum StillSlot {
     /// The text block of a session, and the widest block of an owned thing, in scene points at text size 1.
     static let sessionText: CGFloat = 180
-    static let ownedText: CGFloat = 110
+    static let ownedText: CGFloat = 130
     /// A session's radius rounds up to this step, so its slot grows a few times in its life, not with every token.
     static let radiusStep = 8.0
     /// Captions keep their size on screen down to this zoom, so their lines reserve the height they have there.
     static var lineScale: CGFloat { 1 / Metrics.captionZoom }
-    /// A label reserves its width at this scale. Further out it is cut to the room it has.
-    static let widthScale: CGFloat = 1.25
     /// A name keeps its size on screen down to this zoom. Further out it hides, unless it has the pointer or the focus.
     static var nameScale: CGFloat { 1 / Metrics.farZoom }
+    /// A project label keeps its size on screen at every zoom, so it reserves the room it takes furthest out.
+    static var labelScale: CGFloat { 1 / Metrics.zoomRange.lowerBound }
     /// A line of text takes this many times its point size.
     static let lineHeight: CGFloat = 1.35
     /// A name cut to less than this share of its width hides instead.
@@ -54,12 +54,13 @@ enum StillSlot {
         return CGSize(width: sessionText * options.textSize, height: height)
     }
 
-    /// One line: the name of the thing, and the reason a failed process shows, no wider than the widest block.
+    /// One line: the name of the thing, and the reason a failed process shows, as wide as it draws at zoom 0.6
+    /// and no wider than the widest block. Only a longer name is ever cut.
     private static func ownedBlock(_ node: Node, _ drawing: NodeDrawing, _ options: GraphOptions) -> CGSize {
         let style = TextStyle.mono(TypeScale.caption, .regular).scaled(options.textSize)
         let reason = drawing.shape == .process && drawing.badge ? Captions.separator + "exit 000" : ""
         let natural = CGFloat(NameRoom.width(of: CaptionLine([TextRun(node.name + reason, Tokens.Text.secondary)], style)))
-        let width = min(max(natural * widthScale, Metrics.hitArea), ownedText * options.textSize)
+        let width = min(max(natural * lineScale, Metrics.hitArea), ownedText * options.textSize)
         return CGSize(width: width, height: TypeScale.caption * lineHeight * options.textSize * lineScale)
     }
 
@@ -87,19 +88,28 @@ enum StillSlot {
 
 extension Captions {
     /// The line cut to a width with an ellipsis. A line that ends in a time, after the separator, keeps the time.
+    /// A line of several words, such as a tool and its path, keeps its first word and its end: the file name.
     static func cut(_ line: CaptionLine, to width: CGFloat) -> CaptionLine {
         guard NameRoom.width(of: line) > Double(width), let run = line.runs.first else { return line }
         let parts = run.text.components(separatedBy: separator)
         let tail = parts.count > 1 ? separator + (parts.last ?? "") : ""
         let head = parts.count > 1 ? parts.dropLast().joined(separator: separator) : run.text
-        var kept = head.count
-        var low = 0
-        while low < kept {
-            let middle = (low + kept + 1) / 2
-            let fits = NameRoom.width(of: line.replacingFirst(head.prefix(middle) + "…" + tail)) <= Double(width)
-            if fits { low = middle } else { kept = middle - 1 }
+        let short = { (kept: Int) in line.replacingFirst(shortened(head, to: kept) + tail) }
+        var fits = 0
+        var over = head.count
+        while fits + 1 < over {
+            let middle = (fits + over) / 2
+            if NameRoom.width(of: short(middle)) <= Double(width) { fits = middle } else { over = middle }
         }
-        return line.replacingFirst(head.prefix(low) + "…" + tail)
+        return short(fits)
+    }
+
+    /// The text with `kept` of its characters and an ellipsis: its start, or its first word and its end.
+    static func shortened(_ text: String, to kept: Int) -> String {
+        guard kept < text.count else { return text }
+        guard let space = text.firstIndex(of: " ") else { return text.prefix(kept) + "…" }
+        let first = text[...space]
+        return first + "…" + text.suffix(max(0, kept - first.count))
     }
 }
 

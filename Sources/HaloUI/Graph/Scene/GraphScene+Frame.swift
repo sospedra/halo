@@ -33,6 +33,11 @@ extension GraphScene {
             moved.append(id)
         }
         place(moved)
+        let origins = frame.labels.mapValues { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) }
+        guard origins != labelOrigins else { return }
+        labelOrigins = origins
+        placeLabels()
+        boundsChanged = true
     }
 
     /// Moves the sprites of these nodes, their lines and their fields, and the labels when a session moved.
@@ -59,9 +64,17 @@ extension GraphScene {
         line.place(from: start, to: end)
     }
 
-    /// Puts each label above the bodies of its project's sessions.
+    /// Puts each label where the still layout keeps it, or above the bodies of its project's sessions in lively motion.
     func placeLabels() {
-        labels.place({ [self] id in body(of: id) }, scale: captionScale)
+        let still = options.motion == .still
+        labels.place({ [self] id in body(of: id) }, origin: { [labelOrigins] in still ? .some(labelOrigins[$0]) : nil }, scale: captionScale)
+    }
+
+    /// The frame of a project's label of a size, over the bodies of its sessions.
+    private func labelFrame(_ label: ProjectLabelLayer.Label, _ size: CGSize, over bodies: [CGRect]) -> CGRect? {
+        guard options.motion == .still else { return ClusterLabel.frame(size, over: bodies) }
+        guard !bodies.isEmpty, let origin = labelOrigins[label.project] else { return nil }
+        return CGRect(x: origin.x - size.width / 2, y: origin.y, width: size.width, height: size.height)
     }
 
     /// The box of a node's shape in the scene, never smaller than its hit area. Nil while it is off the graph.
@@ -89,7 +102,7 @@ extension GraphScene {
         }
         for label in projectLabels() {
             let size = footprints.label(label.drawn(options).lines, scale: captionScale)
-            if let box = ClusterLabel.frame(size, over: label.members.compactMap { bodies[$0] }) { frames.append(box) }
+            if let box = labelFrame(label, size, over: label.members.compactMap { bodies[$0] }) { frames.append(box) }
         }
         guard let first = frames.first else { return nil }
         return frames.dropFirst().reduce(first) { $0.union($1) }

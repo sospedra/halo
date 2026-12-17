@@ -98,6 +98,24 @@ import XCTest
         XCTAssertNil(scene.drawing(of: peer.id))
     }
 
+    /// In still motion a caption that outgrows the room of its node is cut, with its time kept, so it never
+    /// reaches a neighbour. The node with the focus shows all of it.
+    func test_aLongCaptionIsCutToItsRoom() throws {
+        var world = try Scenes.world("busy")
+        let id = try world.named("halo-core")
+        world.nodes[id]?.facts.tool?.summary = "Sources/HaloUI/Graph/Layout/StillPlacer.swift"
+        let (scene, headless) = try placed(world)
+        scene.move(to: CameraPose(center: try XCTUnwrap(scene.position(of: id)), zoom: 0.7), animated: false)
+        headless.frame(at: 10)
+        let cut = try XCTUnwrap(scene.drawing(of: id)?.captions.first?.text)
+        XCTAssertTrue(cut.contains("…") && cut.hasSuffix(" · 40s"), cut)
+        XCTAssertTrue(cut.hasPrefix("Running …") && cut.contains(".swift"), "the tool and the end of the path stay: \(cut)")
+        XCTAssertLessThan(cut.count, "Running …ph/Layout/StillPlacer.swift · 40s".count)
+        XCTAssertEqual(LayoutTests.overlaps(scene.marks(), world), [])
+        scene.focused = id
+        XCTAssertEqual(scene.drawing(of: id)?.captions.first?.text, "Running …ph/Layout/StillPlacer.swift · 40s", "the focus shows the whole line")
+    }
+
     /// A drag puts a node where the person drops it. It stays there when other nodes come, and nothing else
     /// moves for the drag. A fit then counts the node where it is.
     func test_aDraggedNodeStaysWhereItIsDropped() throws {
