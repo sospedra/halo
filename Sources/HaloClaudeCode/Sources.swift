@@ -89,11 +89,15 @@ final class Sources: @unchecked Sendable {
         }
     }
 
+    /// Watches every source, then reads the sockets and transcripts again from where the first scan left them,
+    /// so a line written between the scan and the watch is read now, not at the next write of its file.
     func start() {
         queue.async {
             self.live = true
             self.watchFiles()
             for folder in self.options.paths.socketFolders { self.watchSockets(folder) }
+            self.scanSockets()
+            for root in self.roots { self.index(root) }
         }
     }
 
