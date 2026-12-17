@@ -3,13 +3,16 @@ import SwiftUI
 
 /// The only chrome of the window: glass capsules over the sky (§ Screens › Toolbar).
 /// Each control sends the key of its action, so the UI chart decides what it does.
-/// History hides the usage capsule: its timeline shows usage.
+/// History hides the usage capsule and the zoom buttons: its timeline takes the bottom of the window.
 public struct Toolbar: View {
     let model: ShellModel
+    /// The width the open inspector covers on the right, with its margins. The zoom buttons keep left of it.
+    let inspector: CGFloat
     let key: @MainActor (String) -> Void
 
-    public init(model: ShellModel, key: @escaping @MainActor (String) -> Void) {
+    public init(model: ShellModel, inspector: CGFloat = 0, key: @escaping @MainActor (String) -> Void) {
         self.model = model
+        self.inspector = inspector
         self.key = key
     }
 
@@ -25,14 +28,29 @@ public struct Toolbar: View {
                 ViewSwitch(inHistory: model.ui.isHistory, key: key)
             }
             Spacer(minLength: 0)
-            if !model.ui.isHistory {
+            if !model.ui.isHistory { bottomRow }
+        }
+        .padding(ToolbarMetrics.margin)
+    }
+
+    /// The usage capsule on the left and the zoom buttons on the right, clear of the inspector.
+    /// In a window too narrow for both in one row, the zoom buttons sit above the usage capsule.
+    private var bottomRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: ToolbarMetrics.spacing) {
+                UsageCapsuleView(world: model.world)
+                Spacer(minLength: ToolbarMetrics.spacing)
+                ZoomButtons(key: key)
+            }
+            VStack(alignment: .trailing, spacing: ToolbarMetrics.spacing) {
+                ZoomButtons(key: key)
                 HStack {
                     UsageCapsuleView(world: model.world)
                     Spacer(minLength: 0)
                 }
             }
         }
-        .padding(ToolbarMetrics.margin)
+        .padding(.trailing, inspector)
     }
 }
 

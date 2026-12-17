@@ -74,7 +74,7 @@ struct ShellChrome: View {
                     openSetup: { shell.onboarding.open(at: SetupEntry.connectStep) },
                     choose: { row, on in shell.send(.set(Setting(key: row.setting, value: .bool(on)))) }
                 )
-                Toolbar(model: shell.model) { name in shell.perform(named: name) }
+                Toolbar(model: shell.model, inspector: shell.inspectorInset) { name in shell.perform(named: name) }
                 ShortcutOverlays(model: shell.model, actions: shell.overlayActions)
                 NewSessionOverlay(model: shell.model, controller: shell.newSession) { shell.perform(.close) }
                 ScanCapsule(guide: shell.onboarding)

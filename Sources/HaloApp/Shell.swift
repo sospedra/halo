@@ -136,8 +136,15 @@ import Observation
 
     /// A toolbar button names its command by its key in the default table.
     func perform(named name: String) {
+        if let control = ZoomControl.named(name) { return zoom(control) }
         guard let command = KeyCommand.named(name, in: router.view) else { return }
         perform(command)
+    }
+
+    /// A zoom button with no key of its own, such as Actual size: the camera leaves fit, as after a move by hand.
+    private func zoom(_ control: ZoomControl) {
+        handle(.camera)
+        control.perform(on: scene)
     }
 
     /// Brings the window in line with what a command did.
