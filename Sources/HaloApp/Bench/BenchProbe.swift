@@ -26,6 +26,9 @@ import Foundation
         "hooks": HookProbes.run,
         "core": CoreProbes.memoryAndIdle,
         "month": MonthProbes.run,
+        "patch-apply": SceneProbes.patchApply,
+        "zoom-frames": SceneProbes.zoomFrames,
+        "layout-churn": SceneProbes.layoutChurn,
     ]
 
     /// Runs the probe the arguments name and exits. Returns at once when they name none.
