@@ -53,7 +53,9 @@ fetch() {
   mkdir -p "$FILES_DIR"
   local name
   for name in "${FILES[@]}"; do
-    curl -fsSL --proto-redir =https -o "$FILES_DIR/$name" "$BASE_URL/$name" || fail "could not download $BASE_URL/$name"
+    # A release that was just published can take a few seconds to serve its files.
+    curl -fsSL --proto-redir =https --retry 6 --retry-delay 10 --retry-all-errors -o "$FILES_DIR/$name" "$BASE_URL/$name" ||
+      fail "could not download $BASE_URL/$name"
   done
 }
 
