@@ -18,6 +18,7 @@ enum Input: Sendable {
     case link(LinkFacts, at: Date)
     case caughtUp(at: Date)
     case status(Data, at: Date)          // POST /t/<token>, the status line tap (C8)
+    case decided(PermissionID, at: Date) // Halo's answer reached a held request
 }
 
 /// State the running loop shares with the provider's synchronous calls.
@@ -128,6 +129,7 @@ final class Engine: Sendable {
         case .link(let facts, let at): take(facts, at: at, &loop)
         case .caughtUp(let at): Mapping.caughtUp(at: at)
         case .status(let raw, let at): StatusTap.events(raw, at: at)
+        case .decided(let id, let at): Mapping.decided(id, at: at, &loop.ledger)
         }
     }
 
