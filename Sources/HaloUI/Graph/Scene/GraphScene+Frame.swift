@@ -14,7 +14,7 @@ extension GraphScene {
         }
         holdFit(frame)
         for sprite in animating { sprite.tick(currentTime) }
-        gate.set(open: wantsFrames(frame))
+        gate.set(open: !rests && wantsFrames(frame))
         if !gate.isOpen { scheduleRefresh() }
     }
 
@@ -137,7 +137,7 @@ extension GraphScene {
 
     /// While the gate is closed, captions still count time. A timer reopens it only when a caption would change.
     func scheduleRefresh() {
-        guard refreshTimer == nil else { return }
+        guard refreshTimer == nil, !rests else { return }
         let interval = drawings.values.contains { $0.wait != nil } ? 1.0 : 15.0
         refreshTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {

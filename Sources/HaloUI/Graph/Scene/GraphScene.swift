@@ -32,6 +32,14 @@ import SpriteKit
     /// The project filter: every other project draws at 25%. Nil shows every project in full.
     public var projectFilter: ProjectID? { didSet { if projectFilter != oldValue { redraw(changed: true) } } }
     public internal(set) var hovered: NodeID?
+    /// A scene that no view shows rests: it keeps the World it gets, redraws nothing and asks for no frames.
+    /// The window rests the live graph while History shows. It draws the World it holds when it wakes.
+    public var rests = false {
+        didSet {
+            guard rests != oldValue else { return }
+            if rests { rest() } else { redraw(changed: true) }
+        }
+    }
     /// A click, a hover of 400 ms, an Option click and a secondary click on a node, for the window to act on.
     public var onSelect: ((NodeID?) -> Void)?
     public var onHover: ((NodeID?) -> Void)?
@@ -154,6 +162,7 @@ import SpriteKit
 
     /// Rebuilds every drawing from the World. Opens the gate when anything changed.
     func redraw(changed: Bool, previous: World? = nil) {
+        guard !rests else { return }
         let context = context()
         var next: [NodeID: NodeDrawing] = [:]
         for node in world.nodes.values { next[node.id] = NodeDrawing.make(node, looks.look(of: node), in: context) }
@@ -195,9 +204,16 @@ import SpriteKit
     }
 
     func open() {
+        guard !rests else { return }
         refreshTimer?.invalidate()
         refreshTimer = nil
         gate.set(open: true)
+    }
+
+    private func rest() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+        gate.set(open: false)
     }
 
     // MARK: - Reading
