@@ -53,18 +53,27 @@ import XCTest
         XCTAssertNotNil(try swellHalfway(GraphOptions()), "without Reduce Motion the bulge travels")
     }
 
-    /// The swell of a talks line 300 ms after its message leaves.
+    /// The swell of a talks line 300 ms after its message leaves. The line rests first, whatever state the fixture
+    /// gives it, so the message under test is the one that starts the swell.
     private func swellHalfway(_ options: GraphOptions) throws -> (position: Double, gain: Double)? {
         let world = try Scenes.world("busy")
         let (scene, headless) = try settled(world, options)
-        var edge = try XCTUnwrap(world.edges.values.sorted { $0.id.raw < $1.id.raw }.first { $0.kind == .talks && $0.state == "steady" })
+        var edge = try XCTUnwrap(world.edges.values.sorted { $0.id.raw < $1.id.raw }.first { $0.kind == .talks })
+        edge.state = "steady"
+        scene.apply(Self.patch(edge, at: world.at.addingTimeInterval(1)))
+        headless.frame(at: AuditScreens.settled + 0.05)
+        XCTAssertNil(scene.swell(of: edge.id), "the line rests before the message leaves")
         edge.state = "travelling"
-        var patch = WorldPatch(at: world.at.addingTimeInterval(1))
-        patch.edges = [edge]
-        scene.apply(patch)
+        scene.apply(Self.patch(edge, at: world.at.addingTimeInterval(2)))
         headless.frame(at: AuditScreens.settled + 0.1)
         headless.frame(at: AuditScreens.settled + 0.4)
         return scene.swell(of: edge.id)
+    }
+
+    private static func patch(_ edge: HaloKit.Edge, at moment: Date) -> WorldPatch {
+        var patch = WorldPatch(at: moment)
+        patch.edges = [edge]
+        return patch
     }
 
     /// The four macOS settings reach the graph the moment they change, with no restart.
