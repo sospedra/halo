@@ -122,7 +122,7 @@ enum TranscriptReader {
     static let chunkSize = 64 * 1024
 
     struct Result {
-        let lines: [Data]
+        let lines: [TranscriptLine]
         let mark: FileMark
         let fromStart: Bool
     }
@@ -137,33 +137,22 @@ enum TranscriptReader {
         let size = UInt64(status.st_size)
         let kept = mark.flatMap { $0.inode == inode && $0.offset <= size ? $0.offset : nil }
         let start = kept ?? 0
-        let (lines, end) = readLines(descriptor, from: start, to: size)
-        return Result(lines: lines, mark: FileMark(inode: inode, offset: end), fromStart: start == 0)
+        let cutter = readLines(descriptor, from: start, to: size)
+        return Result(lines: cutter.parsed, mark: FileMark(inode: inode, offset: start + cutter.complete), fromStart: start == 0)
     }
 
-    /// Complete lines from `start` up to `size`. A line with no newline yet stays for the next read.
-    private static func readLines(_ descriptor: Int32, from start: UInt64, to size: UInt64) -> ([Data], UInt64) {
-        var lines: [Data] = []
-        var pending = Data()
+    /// The complete lines from `start` up to `size`. A line with no newline yet stays for the next read.
+    private static func readLines(_ descriptor: Int32, from start: UInt64, to size: UInt64) -> LineCutter {
+        var cutter = LineCutter()
         var offset = start
         var buffer = [UInt8](repeating: 0, count: chunkSize)
         while offset < size {
             let count = pread(descriptor, &buffer, chunkSize, off_t(offset))
             guard count > 0 else { break }
             offset += UInt64(count)
-            pending.append(contentsOf: buffer[0..<count])
-            lines += split(&pending)
+            buffer.withUnsafeBytes { cutter.take(UnsafeRawBufferPointer(rebasing: $0[0..<count])) }
         }
-        return (lines, offset - UInt64(pending.count))
-    }
-
-    /// Takes the complete lines out of `pending` and leaves the incomplete rest.
-    private static func split(_ pending: inout Data) -> [Data] {
-        guard let last = pending.lastIndex(of: Byte.newline) else { return [] }
-        let complete = pending[pending.startIndex..<last]
-        let lines = complete.split(separator: Byte.newline).map { Data($0) }
-        pending = Data(pending[(last + 1)...])
-        return lines
+        return cutter
     }
 }
 

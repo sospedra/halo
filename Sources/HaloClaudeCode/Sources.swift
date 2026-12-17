@@ -188,10 +188,10 @@ final class Sources: @unchecked Sendable {
     private func read(_ file: TranscriptPath) {
         guard let result = TranscriptReader.read(file.path, from: offsets.mark(file.path)) else { return }
         offsets.save(result.mark, for: file.path)
-        let lines = result.lines.compactMap(TranscriptLine.parse)
-        guard !lines.isEmpty else { return }
+        guard !result.lines.isEmpty else { return }
         let modified = Self.modified(URL(filePath: file.path)) ?? options.now()
-        feed.yield(.transcript(TranscriptBatch(file: file, lines: lines, fromStart: result.fromStart, live: live, modified: modified)))
+        let batch = TranscriptBatch(file: file, lines: result.lines, fromStart: result.fromStart, live: live, modified: modified)
+        feed.yield(.transcript(batch))
     }
 
     private func watchFiles() {

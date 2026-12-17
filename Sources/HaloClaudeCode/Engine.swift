@@ -75,14 +75,15 @@ final class Engine: Sendable {
         output.finish()
     }
 
-    /// The boot order of § Storage and restart: catch up on sockets and transcripts, newest first, read the
-    /// roster, then open the hook server, report the first scan done and watch every source.
+    /// The boot order of § Storage and restart, with the hook server first: a scan of a long transcript must not
+    /// leave hooks failing open. Then catch up on sockets and transcripts, newest first, read the roster,
+    /// report the first scan done and watch every source.
     private func boot(_ sources: Sources) async -> HookServer? {
-        await sources.catchUp()
-        if let entries = await rosterEntries() { feed.yield(.roster(entries, at: options.now())) }
-        guard !Task.isCancelled else { return nil }
         let server = await openServer()
         refreshLink()
+        await sources.catchUp()
+        if let entries = await rosterEntries() { feed.yield(.roster(entries, at: options.now())) }
+        guard !Task.isCancelled else { return server }
         feed.yield(.caughtUp(at: options.now()))
         sources.start()
         return server
