@@ -3,9 +3,10 @@ import HaloKit
 
 extension ClaudeCodeProvider {
     /// C7 with decision 9.7. The link then reports agentNotifies with the new value.
-    /// Without hooks Halo cannot post for Claude Code, so it leaves the settings alone.
+    /// Without hooks Halo cannot post for Claude Code, so it does not take the notices. It always gives them back,
+    /// whatever the link, so Claude Code never stays silent after Halo quits.
     func performOwnNotifications(_ own: Bool) async -> CommandResult {
-        guard capabilities.contains(.notifications) else { return .unsupported }
+        guard !own || capabilities.contains(.notifications) else { return .unsupported }
         do {
             try NotificationKeys.set(own: own, settings: options.paths.settingsFile, config: haloConfigFile)
         } catch {

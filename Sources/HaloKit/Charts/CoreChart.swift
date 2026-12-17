@@ -7,10 +7,10 @@ extension Charts {
     public static let core = Chart<Scope, Event>(id: "core", initial: "booting", states: [
         "booting": Row(initial: "booting.loading"),
         "booting.loading": Row(on: [
-            "lifecycle": [Core.launched, Go(to: "booting.catchingUp", when: Core.on(.loaded), run: [Core.rearm])],
+            "lifecycle": [Core.launched, Core.quit, Go(to: "booting.catchingUp", when: Core.on(.loaded), run: [Core.rearm])],
         ]),
         "booting.catchingUp": Row(on: [
-            "lifecycle": [Core.launched, Go(to: "live", when: Core.on(.caughtUp))],
+            "lifecycle": [Core.launched, Core.quit, Go(to: "live", when: Core.on(.caughtUp))],
         ]),
         "live": Row(on: [
             "timer": [
@@ -18,7 +18,7 @@ extension Charts {
                 Go(when: Core.fired("sweep"), run: [Core.restart("sweep"), Core.sweep]),
                 Go(when: Core.fired(DailySummary.timerName), run: [DailySummary.post]),
             ],
-            "lifecycle": [Core.launched, Go(to: "draining", when: Core.on(.quitRequested))],
+            "lifecycle": [Core.launched, Core.quit],
         ], entry: [Core.publishWorld, Core.restart("snapshot"), Core.restart("sweep")], exit: [Core.stopTimers]),
         "draining": Row(on: [
             "lifecycle": [Core.launched, Go(to: "stopped", when: Core.on(.drained))],
@@ -44,6 +44,10 @@ enum Core {
 
     /// From any state, a launch starts loading.
     static let launched = Go(to: "booting.loading", when: on(.launched))
+
+    /// A quit drains from booting as from live, so the requests drop and the notifications go back (charts 2 and 8)
+    /// even when the person quits before the first scan ends.
+    static let quit = Go(to: "draining", when: on(.quitRequested))
 
     /// The runtime lost its timers in the restart. Every active state starts its timers again with the time left.
     static let rearm: Act = { scope, event in Timers.rearm(scope.world, at: event.at) }

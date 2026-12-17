@@ -3,7 +3,7 @@ import HaloClaudeCode
 import HaloKit
 import XCTest
 
-/// Review findings 01 and 04: Halo never loses a byte of the person's settings.json or status line.
+/// Review findings 01, 04 and 07: Halo never loses a byte of the person's settings.json or status line.
 /// Every test runs on a temporary home folder.
 final class SettingsSafetyTests: XCTestCase {
     var harness: ProviderHarness!
@@ -155,5 +155,32 @@ final class SettingsSafetyTests: XCTestCase {
         }
         XCTAssertEqual(String(decoding: try Data(contentsOf: settingsFile), as: UTF8.self), text)
         XCTAssertEqual(try mode(settingsFile), 0o444)
+    }
+
+    // MARK: - 07: the give-back never depends on the link
+
+    func test_review07_aHooklessProviderStillGivesNotificationsBack() async throws {
+        try put(#"{"preferredNotifChannel": "notifications_disabled", "inputNeededNotifEnabled": false, "model": "opus"}"#, at: settingsFile)
+        try put(#"{"notifications": {"preferredNotifChannel": "iterm2", "inputNeededNotifEnabled": true}}"#, at: configFile)
+        XCTAssertFalse(harness.provider.capabilities.contains(.notifications), "no hooks")
+
+        let result = await harness.provider.perform(.ownNotifications(false))
+
+        XCTAssertEqual(result, .done)
+        let settings = try fields(Data(contentsOf: settingsFile))
+        XCTAssertEqual(settings["preferredNotifChannel"] as? String, "iterm2")
+        XCTAssertEqual(settings["inputNeededNotifEnabled"] as? Bool, true)
+        XCTAssertEqual(settings["model"] as? String, "opus")
+        XCTAssertNil(try fields(Data(contentsOf: configFile))["notifications"])
+    }
+
+    func test_review07_aHooklessProviderStillDoesNotTakeNotifications() async throws {
+        let text = #"{"preferredNotifChannel": "iterm2"}"#
+        try put(text, at: settingsFile)
+
+        let result = await harness.provider.perform(.ownNotifications(true))
+
+        XCTAssertEqual(result, .unsupported)
+        XCTAssertEqual(String(decoding: try Data(contentsOf: settingsFile), as: UTF8.self), text)
     }
 }
