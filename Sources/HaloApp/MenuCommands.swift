@@ -50,7 +50,7 @@ struct MenuSections: View {
         guard let shell = delegate.shell else { return }
         if command == .settings { return openWindow(id: HaloMain.settingsID) }
         let fromKey = NSApp.currentEvent?.type == .keyDown
-        let graphKey = NSApp.keyWindow === shell.scene.view?.window
+        let graphKey = NSApp.keyWindow === shell.window
         guard !fromKey || graphKey || command.spec.scope == .anyApp else { return }
         if command == .newSession { shell.show(nil) }
         shell.perform(command)
@@ -109,9 +109,9 @@ extension Shell {
         }
     }
 
-    /// K7: zooms around the middle of the window.
+    /// K7: zooms the graph the window shows around the middle of the window.
     func zoom(by factor: CGFloat) {
-        scene.zoom(by: factor, at: scene.pose.center)
+        shownScene.zoom(by: factor, at: shownScene.pose.center)
     }
 
     var overlayActions: OverlayActions {

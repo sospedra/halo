@@ -23,8 +23,17 @@ public enum HistoryKeys {
     public static let slower = KeyCommand.slower.name, faster = KeyCommand.faster.name
 }
 
+/// What the upper part of the History screen shows.
+public enum HistoryStage: Sendable, Equatable {
+    /// At now: the old sessions.
+    case sessions
+    /// At a past moment: the graph as it was.
+    case replay
+}
+
 /// The History screen of one window (§ Screens › History): the range and its tape, the playhead and the World
-/// at it, play and its speed, the event list filter, and the inspector of a replay.
+/// at it, play and its speed, the event list filter, the old sessions and the inspector.
+/// It never draws the live World: at now its graph is empty and rests, and the old sessions show in its place.
 /// Chart 12 owns the time region. The window steps it, then calls `follow`, `perform` and `react`.
 @MainActor @Observable
 public final class HistoryController {
@@ -42,8 +51,13 @@ public final class HistoryController {
     public var usageMode = UsageMode.window
     /// Cache tokens join the tokens per hour. Off by default, because they dwarf the rest.
     public var cacheTokens = false
-    /// The inspector of a replay: the node as it was at the playhead, read-only.
+    /// The inspector of History: an old session with its transcript, or in a replay the node as it was at the
+    /// playhead, read-only.
     public private(set) var inspector: InspectorController?
+    /// The old sessions that Resume asked for and the World has not shown live yet.
+    public private(set) var resuming: Set<NodeID> = []
+    /// The reason the hub refused the last Resume.
+    public private(set) var notice: String?
 
     /// Steps chart 12. The window passes its own handler, so everything in it follows the chart.
     @ObservationIgnored public var chart: @MainActor (UIEvent) -> Void = { _ in }
@@ -58,9 +72,13 @@ public final class HistoryController {
     @ObservationIgnored private var reloading: Task<Void, Never>?
     @ObservationIgnored private var playing: Task<Void, Never>?
     @ObservationIgnored private var fitting: Task<Void, Never>?
+    @ObservationIgnored private var asking: [NodeID: Task<Void, Never>] = [:]
+    /// Where History last put the camera. A zoom or a pan moves it away, and History then leaves it until ⌘0.
+    @ObservationIgnored private var fitted: CameraPose?
 
     /// Captions of a replay count from the moment shown, not from the wall clock.
     static let stopped = Date(timeIntervalSinceReferenceDate: 0)
+    static let surface = SurfaceID("window")
 
     public init(hub: any Hub, model: ShellModel, options: HistoryOptions = HistoryOptions()) {
         self.hub = hub
@@ -71,25 +89,33 @@ public final class HistoryController {
         let interval = HistoryRange.today.interval(now: now, calendar: options.calendar)
         tape = HistoryTape(range: .today, interval: interval, axis: interval)
         playhead = now
+        scene.wallClock = { HistoryController.stopped }
+        scene.rests = true
         scene.onSelect = { [weak self] node in self?.select(node) }
     }
 
     // MARK: - What the screen reads
 
-    /// Time is replay and the History view is up: cards, the composer and the live inspector hide.
+    /// Time is replay and the History view is up.
     public var isReplay: Bool { isShown && time != .live }
 
-    /// The inspector the window shows in a replay, while it is open.
-    public var replayInspector: InspectorController? {
-        guard isReplay, let inspector, inspector.isOpen else { return nil }
+    /// The old sessions at now, the graph as it was at a past moment.
+    public var stage: HistoryStage { time == .live ? .sessions : .replay }
+
+    /// The inspector the window shows in History, while it is open.
+    public var shownInspector: InspectorController? {
+        guard isShown, let inspector, inspector.isOpen else { return nil }
         return inspector
     }
+
+    /// The sessions that no longer run, the one that stopped last first.
+    public var sessions: [OldSession] { OldSession.list(model.world, looks: model.looks, resuming: resuming) }
 
     public var clock: HistoryClock { HistoryClock(calendar: options.calendar) }
 
     /// The caption at the top left: 14:32 · Tuesday 15 Dec · as it was.
     public var caption: (time: String, rest: String) {
-        (clock.time(playhead), " · \(clock.day(playhead)) · " + (time == .live ? "live" : "as it was"))
+        (clock.time(playhead), " · \(clock.day(playhead)) · " + (time == .live ? "now" : "as it was"))
     }
 
     /// The rows of the event list: the filter's rows at or before the playhead, newest first.
@@ -100,9 +126,8 @@ public final class HistoryController {
     // MARK: - Chart 12
 
     /// Follows the view and time regions after the window stepped chart 12.
-    public func follow(_ ui: UIMachine, from before: UIMachine) {
+    public func follow(_ ui: UIMachine, from _: UIMachine) {
         sync(ui)
-        if ui.fits != before.fits, isShown { fit(animated: true) }
     }
 
     /// Brings the screen in line with chart 12. It compares with what the screen last followed, so a second call changes nothing.
@@ -122,6 +147,8 @@ public final class HistoryController {
         stopPlaying()
         inspected = nil
         inspector = nil
+        resuming = []
+        notice = nil
     }
 
     private func set(_ next: UITime) {
@@ -137,23 +164,22 @@ public final class HistoryController {
         }
     }
 
-    /// ⌘L, the Back to live pill, or the end of play: the playhead goes to now and the graph to the live World.
+    /// ⌘L, the Back to live pill, or the end of play: the playhead goes to now. The graph empties and rests,
+    /// and the old sessions show in its place.
     private func goLive() {
         replayed = nil
         inspected = nil
         inspector = nil
+        fitted = nil
         playhead = options.now()
-        scene.wallClock = { Date() }
-        guard isShown else { return }
-        scene.show(model.world)
-        fitSoon()
+        scene.show(World(at: playhead))
+        scene.rests = true
     }
 
-    /// A replay starts where the playhead stands, on the node the live inspector showed.
+    /// A replay starts where the playhead stands, on the session whose transcript History showed.
     private func freeze(from live: Bool) {
-        scene.wallClock = { HistoryController.stopped }
         guard live else { return refreshInspector() }
-        inspected = inspected ?? model.ui.inspected
+        scene.rests = false
         seek(to: playhead)
     }
 
@@ -174,6 +200,7 @@ public final class HistoryController {
         case HistoryKeys.slower, HistoryKeys.faster: return faster(key == HistoryKeys.faster ? 1 : -1)
         case HistoryKeys.play: return time == .live ? playFromStart() : false
         case UIKeys.escape: return closeInspector()
+        case UIKeys.fit: return fitAgain()
         default: return false
         }
     }
@@ -214,9 +241,16 @@ public final class HistoryController {
     }
 
     private func closeInspector() -> Bool {
-        guard let inspector = replayInspector else { return false }
+        guard let inspector = shownInspector else { return false }
         inspector.close()
         inspected = nil
+        return true
+    }
+
+    /// K6 in a replay: the graph as it was fits its space again.
+    private func fitAgain() -> Bool {
+        guard time != .live else { return false }
+        fit(animated: true)
         return true
     }
 
@@ -254,10 +288,41 @@ public final class HistoryController {
         scrub(to: moment)
     }
 
-    /// A click on the replayed graph opens the replay inspector. While live, it is the live graph's click.
+    /// A click on the replayed graph opens the inspector on that node as it was.
     private func select(_ node: NodeID?) {
-        guard time != .live else { return chart(.click(node)) }
-        if let node { inspect(node) }
+        guard time != .live, let node else { return }
+        inspect(node)
+    }
+
+    // MARK: - Old sessions
+
+    /// Resume on a row: the hub starts the session again. The row leaves the list when the World shows it live.
+    public func resume(_ session: NodeID) {
+        guard !resuming.contains(session) else { return }
+        resuming.insert(session)
+        notice = nil
+        asking[session] = Task { [weak self, hub] in
+            let answer = await hub.send(.resume(session, prompt: nil), from: HistoryController.surface)
+            self?.heard(answer, about: session)
+        }
+    }
+
+    private func heard(_ answer: IntentResult, about session: NodeID) {
+        asking[session] = nil
+        guard isShown, case .refused(let reason) = answer else { return }
+        resuming.remove(session)
+        notice = reason
+    }
+
+    /// Open transcript on a row: the inspector on that session, at its Chat tab. It has no composer.
+    /// Its own Resume goes to the hub, as the row's does.
+    public func openTranscript(_ session: NodeID) {
+        guard isShown, time == .live else { return }
+        let next = InspectorController(hub: hub, world: model.world, readOnly: true)
+        next.resize(to: inspector?.width ?? inspectorWidth)
+        next.open(session, tab: .chat)
+        inspected = session
+        inspector = next
     }
 
     // MARK: - Seeking
@@ -333,12 +398,20 @@ public final class HistoryController {
 
     // MARK: - The live World and the range
 
-    /// A patch of the live World. While live, the graph follows it and the range reads again soon after.
+    /// A patch of the live World. At now, the old sessions and their inspector follow it, and the range reads
+    /// again soon after. History's graph never draws it.
     public func react(to patch: WorldPatch) {
         guard isShown, time == .live else { return }
-        scene.apply(patch)
         playhead = options.now()
+        forgetResumed()
+        inspector?.apply(patch)
         reloadSoon()
+    }
+
+    /// A session the World shows live again is no longer one History resumes.
+    private func forgetResumed() {
+        guard !resuming.isEmpty else { return }
+        resuming = resuming.filter { id in model.world.nodes[id].map { OldSession.isOld($0, model.looks) } ?? false }
     }
 
     private func reloadSoon() {
@@ -379,24 +452,28 @@ public final class HistoryController {
         fitting = Task { [weak self] in
             try? await Task.sleep(for: HistoryMetrics.fitDelay)
             self?.fitting = nil
-            self?.fitIfAsked()
+            self?.fitIfHeld()
         }
     }
 
-    private func fitIfAsked() {
-        guard model.ui.camera == .fit else { return }
+    /// The fit holds while the camera is where History last put it.
+    private func fitIfHeld() {
+        guard time != .live, fitted.map({ GraphScene.near($0, scene.pose) }) ?? true else { return }
         fit(animated: true)
     }
 
-    /// Fits the graph into the space the chrome leaves (⌘0, K6).
+    /// Fits the graph as it was into the space the chrome leaves (⌘0, K6).
     public func fit(animated: Bool) {
         guard let bounds = scene.contentBounds() else { return }
-        scene.move(to: HistoryLayout(size: scene.size).pose(fitting: bounds), animated: animated)
+        let pose = HistoryLayout(size: scene.size).pose(fitting: bounds)
+        fitted = pose
+        scene.move(to: pose, animated: animated)
     }
 
-    /// Waits for the range read and the seeks this controller started. Tests use it in place of a clock.
+    /// Waits for the range read, the seeks and the Resume answers this controller started.
+    /// Tests use it in place of a clock.
     public func settle() async {
-        while let task = loading ?? seeking {
+        while let task = loading ?? seeking ?? asking.values.first {
             await task.value
             if loading == task { loading = nil }
             if seeking == task { seeking = nil }

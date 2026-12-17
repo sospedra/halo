@@ -8,7 +8,7 @@ import XCTest
 /// A screen that another work package adds joins the list with one entry.
 @MainActor enum AuditScreens {
     /// The screens this checkout builds: the window's screens, History, each onboarding step and each Settings pane.
-    static let names = ["graph", "requests", "inspector", "menu bar", "empty sky", "read-only", "shortcuts", "search", "history"]
+    static let names = ["graph", "requests", "inspector", "menu bar", "empty sky", "read-only", "shortcuts", "search", "history", "old sessions"]
         + OnboardingFlow.steps.map { onboardingPrefix + "\($0)" }
         + SettingsPane.allCases.map { "settings " + $0.title }
 
@@ -25,6 +25,7 @@ import XCTest
         case "shortcuts": return try overlay(name, key: "⌘/")
         case "search": return try overlay(name, key: "⌘K")
         case "history": return try await history()
+        case "old sessions": return try await oldSessions()
         case let step where step.hasPrefix(onboardingPrefix): return try await onboarding(Int(step.dropFirst(onboardingPrefix.count)) ?? 1)
         default: return try settings(name)
         }
@@ -169,6 +170,19 @@ import XCTest
             HistoryChrome(history: window.history)
         }
         return ScreenAudit("history", backdrop: Backdrop(size: HistoryWindow.size, sky: sky, texts: texts), content: content)
+    }
+
+    /// History at now, with three old sessions: the toolbar, the caption, the old sessions, the event list and
+    /// the timeline over the sky. No graph draws.
+    static func oldSessions() async throws -> ScreenAudit {
+        let window = HistoryWindow(hub: try HistoryPicture.eveningHub())
+        await window.open()
+        let sky = try XCTUnwrap(Headless.render(SkyView(), HistoryWindow.size))
+        let content = ZStack {
+            Toolbar(model: window.model) { _ in }
+            HistoryChrome(history: window.history)
+        }
+        return ScreenAudit("old sessions", backdrop: Backdrop(size: HistoryWindow.size, sky: sky), content: content)
     }
 
     /// One step of the onboarding sheet over the sky it fills, as the onboarding render test stages it.

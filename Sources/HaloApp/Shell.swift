@@ -29,12 +29,16 @@ import Observation
     let requestPanel: RequestPanel
     var globalKeys: GlobalKeys?
     let history: HistoryController
+    let screens: ScreenSwitch
     let costDay: CostDay
     let newSession: NewSessionController
     /// Opens the window from outside a view, such as a notification or the menu bar. The views set it.
     var openWindow: () -> Void = {}
     /// Opens the Settings window. The views set it.
     var openSettings: () -> Void = {}
+    /// The window of the graph and History. The views set it. No view hosts the live graph while History shows,
+    /// so the keys find the window here.
+    weak var window: NSWindow?
     private(set) lazy var onboarding = makeOnboarding()
     private let launchedAt = ContinuousClock.now
     private var tasks: [Task<Void, Never>] = []
@@ -58,6 +62,7 @@ import Observation
         router = KeyRouter(model: model, inspector: inspector, board: board)
         requestPanel = RequestPanel(board: menuBoard)
         history = HistoryController(hub: core.hub, model: model, options: .app(options, model: model))
+        screens = ScreenSwitch(scene: scene)
         costDay = CostDay(hub: core.hub, follows: options.replay == nil)
         newSession = NewSessionController(hub: core.hub)
         history.chart = { [weak self] event in self?.handle(event) }
@@ -83,6 +88,7 @@ import Observation
         reconcile(from: UIMachine())
         openOnboarding()
         applySettingsAtLaunch()
+        openHistoryIfAsked()
         services.start(model: model, hub: core.hub)
         let hub = core.hub
         let board = board
@@ -172,9 +178,10 @@ import Observation
         }
         if inspector.composing != (ui.focus == .composer) { inspector.setComposing(ui.focus == .composer) }
         camera.follow(ui, from: before, inset: inspectorInset, newest: newestActive())
+        screens.follow(ui)
         history.follow(ui, from: before)
         newSession.follow(ui, from: before, in: model.world)
-        let watched = NSApp.isActive ? ui.inspected : nil
+        let watched = NSApp.isActive && !ui.isHistory ? ui.inspected : nil
         if let router = core.router { Task { await router.watch(watched) } }
     }
 

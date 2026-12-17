@@ -17,7 +17,7 @@ public struct Toolbar: View {
         VStack(spacing: 0) {
             ZStack {
                 HStack(spacing: ToolbarMetrics.spacing) {
-                    TitleCapsule(inHistory: model.ui.isHistory, key: key)
+                    TitleCapsule(inReplay: model.ui.isHistory && model.ui.time != .live, key: key)
                     Spacer(minLength: 0)
                     StatusCapsule(facts: model.facts, key: key)
                     SearchCapsule(key: key)
@@ -36,9 +36,9 @@ public struct Toolbar: View {
     }
 }
 
-/// The app name after the traffic lights. In History, the Back to live pill (K8).
+/// The app name after the traffic lights. In a replay of History, the Back to live pill (K8).
 struct TitleCapsule: View {
-    let inHistory: Bool
+    let inReplay: Bool
     let key: @MainActor (String) -> Void
     @Environment(\.keyMap) private var keyMap
 
@@ -47,7 +47,7 @@ struct TitleCapsule: View {
             Text("Halo")
                 .haloFont(.ui(TypeScale.title, .semibold))
                 .foregroundStyle(Tokens.Text.primary.ink)
-            if inHistory {
+            if inReplay {
                 Button { key(UIKeys.live) } label: {
                     Label("Back to live", systemImage: "dot.radiowaves.left.and.right")
                         .haloFont(.ui(TypeScale.body, .medium))

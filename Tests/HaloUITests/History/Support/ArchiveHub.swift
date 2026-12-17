@@ -13,6 +13,7 @@ final class ArchiveHub: Hub, @unchecked Sendable {
     private let lock = NSLock()
     private var pages: [NodeID: [TranscriptItem]] = [:]
     private var recorded: [Intent] = []
+    private var reason: String?
 
     init(events: [Event], snapshots: [World], live: World) {
         self.events = events
@@ -44,6 +45,16 @@ final class ArchiveHub: Hub, @unchecked Sendable {
 
     var intents: [Intent] { lock.withLock { recorded } }
 
+    /// The hub refuses every intent with this reason, until it is nil again.
+    func refuse(_ reason: String?) {
+        lock.withLock { self.reason = reason }
+    }
+
+    /// The same day with more events after it, such as sessions that stop.
+    func adding(_ more: [Event]) -> ArchiveHub {
+        ArchiveHub(events: events + more, snapshots: snapshots, live: more.reduce(live) { reduce($0, $1).0 })
+    }
+
     // MARK: - Hub
 
     func world() async -> World { live }
@@ -51,8 +62,11 @@ final class ArchiveHub: Hub, @unchecked Sendable {
     func patches() -> AsyncStream<WorldPatch> { AsyncStream { _ in } }
 
     func send(_ intent: Intent, from surface: SurfaceID) async -> IntentResult {
-        lock.withLock { recorded.append(intent) }
-        return .accepted
+        let reason = lock.withLock {
+            recorded.append(intent)
+            return self.reason
+        }
+        return reason.map(IntentResult.refused) ?? .accepted
     }
 
     func transcript(_ node: NodeID, _ page: Page) async throws -> [TranscriptItem] {

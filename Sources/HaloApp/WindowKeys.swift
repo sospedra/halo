@@ -12,7 +12,8 @@ import HaloUI
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .magnify]) { [weak shell] event in
             guard let shell else { return event }
-            let used = event.window === shell.scene.view?.window ? Self.route(event, shell) : Self.typeElsewhere(event, shell)
+            let ours = event.window != nil && event.window === shell.window
+            let used = ours ? Self.route(event, shell) : Self.typeElsewhere(event, shell)
             return used ? nil : event
         }
     }
