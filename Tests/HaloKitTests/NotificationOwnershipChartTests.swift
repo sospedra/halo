@@ -37,9 +37,9 @@ final class NotificationOwnershipChartTests: XCTestCase {
         }
     }
 
-    // Row 3: unknown, agentOwns | agentNotifies(true), choice is halo | same. command(ownNotifications(true))
+    // Row 3: unknown, agentOwns, haloOwns | agentNotifies(true), choice is halo | same. command(ownNotifications(true))
     func test_R4_haloChoiceTakesNotificationsOver() {
-        for from in ["unknown", "agentOwns"] {
+        for from in ["unknown", "agentOwns", "haloOwns"] {
             let result = run(notifies(true), from: from, choice: "halo")
             XCTAssertEqual(result.state, from)
             XCTAssertEqual(result.effects.commands, [.ownNotifications(true)])

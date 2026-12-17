@@ -19,7 +19,10 @@ extension Charts {
             "intent": [Go(when: Own.chosen("halo"), run: [Own.take])],
         ]),
         "haloOwns": Row(on: [
-            "agentNotifies": [Go(to: "agentOwns", when: Own.agent(true, choices: ["ask", "agent"]))],
+            "agentNotifies": [
+                Go(to: "agentOwns", when: Own.agent(true, choices: ["ask", "agent"])),
+                Go(when: Own.agent(true, choices: ["halo"]), run: [Own.take]),
+            ],
             "intent": [Go(when: Own.chosen("agent"), run: [Own.giveBack])],
             "lifecycle": [Go(when: Own.draining, run: [Own.giveBack])],
         ]),
