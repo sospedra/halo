@@ -78,7 +78,8 @@ public actor Runtime {
     }
 
     /// Quits the way chart 10 drains: quitRequested, the answers of the commands in flight, then drained.
-    /// Both lifecycle events save a snapshot. Then the timers and the providers stop.
+    /// Both lifecycle events save a snapshot. Then the timers and the providers stop. The loop reduces what
+    /// reached it behind the drained snapshot, and one last flush stores it, so the next start replays it.
     public func stop() async {
         guard phase == .running else { return }
         await submit(.lifecycle(.quitRequested))
@@ -88,6 +89,7 @@ public actor Runtime {
         for source in sources { source.cancel() }
         door.finish()
         await loop?.value
+        _ = await write()
     }
 
     // MARK: - Inputs
