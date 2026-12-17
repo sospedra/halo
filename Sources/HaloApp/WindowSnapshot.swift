@@ -23,8 +23,8 @@ import SwiftUI
     static func write(shell: Shell, to file: URL) throws {
         let sky = SkyLook(settings: shell.settings.values)
         let image = shell.model.ui.isHistory
-            ? try compose(Shot(scene: shell.history.scene, sky: sky), chrome: historyChrome(shell))
-            : try compose(Shot(scene: shell.scene, sky: sky), chrome: ShellChrome(shell: shell))
+            ? try compose(Shot(scene: shell.history.scene, sky: sky, window: shell.window), chrome: historyChrome(shell))
+            : try compose(Shot(scene: shell.scene, sky: sky, window: shell.window), chrome: ShellChrome(shell: shell))
         guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { throw Failure.noPNG }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: file)
@@ -40,7 +40,7 @@ import SwiftUI
     }
 
     private static func compose(_ shot: Shot, chrome: some View) throws -> CGImage {
-        let frames = Frames(shot.scene)
+        let frames = Frames(shot.scene, in: shot.window)
         let look = shot.sky
         let canvas = frames.pixels(CGRect(origin: .zero, size: frames.content))
         let graph = try SceneImage.render(shot.scene, pixels: frames.pixels(frames.graph).size)
@@ -83,23 +83,25 @@ import SwiftUI
     }
 }
 
-/// One picture: the scene under the chrome, and the sky behind it.
+/// One picture: the scene under the chrome, the sky behind it, and the window it is a picture of.
 @MainActor struct Shot {
     let scene: GraphScene
     let sky: SkyLook
+    let window: NSWindow?
 }
 
 /// The window content's size and the graph view's frame in it, in points from the bottom left.
+/// A scene that no view hosts, such as History's at now, fills the window.
 @MainActor struct Frames {
     let content: CGSize
     let graph: CGRect
     let scale: CGFloat
 
-    init(_ scene: GraphScene) {
+    init(_ scene: GraphScene, in window: NSWindow?) {
         scale = scene.textureScale
         guard let view = scene.view, let root = view.window?.contentView else {
-            content = scene.size
-            graph = CGRect(origin: .zero, size: scene.size)
+            content = window?.contentView?.bounds.size ?? scene.size
+            graph = CGRect(origin: .zero, size: content)
             return
         }
         let frame = view.convert(view.bounds, to: root)
