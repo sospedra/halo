@@ -1,3 +1,4 @@
+#if DEBUG
 import HaloKit
 import HaloUI
 import SwiftUI
@@ -177,3 +178,4 @@ import XCTest
         XCTAssertEqual(SessionMenu.stopAll(World(at: .distantPast)).reason, "No session is running")
     }
 }
+#endif
