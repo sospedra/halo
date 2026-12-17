@@ -86,6 +86,22 @@ final class SessionControlTests: XCTestCase {
         XCTAssertEqual(play(project, failing).1.notices, [])
     }
 
+    func test_aRequestOfAHiddenSessionPassesToTheAgentsOwnDialog() {
+        let id = PermissionID("claude-code/permission/p1")
+        let ask: [(EventKind, NodeID)] = [
+            (.turnStarted(TurnStart(summary: "go")), Kit.s1),
+            (.blocked(.permission(PermissionRequest(id: id, call: Kit.call("t1")))), Kit.s1),
+        ]
+        let shown = play(twoSessions(), ask)
+        XCTAssertEqual(shown.0.permissions[id]?.state, "pending")
+        XCTAssertEqual(shown.1.notices.count, 1)
+
+        let hidden = play(twoSessions(), [(intent(.hide(.node(Kit.s1), true)), Kit.s1)] + ask)
+        XCTAssertEqual(hidden.0.permissions[id]?.state, "passed", "no card and no menu bar row")
+        XCTAssertEqual(hidden.1.commands, [.decide(id, .pass)])
+        XCTAssertEqual(hidden.1.notices, [])
+    }
+
     // MARK: - End
 
     func test_endNamesTheSessionsProcessAndTheProcessesItStarted() throws {
