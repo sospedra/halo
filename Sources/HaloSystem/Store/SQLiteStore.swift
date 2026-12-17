@@ -108,11 +108,19 @@ public final class SQLiteStore: Store, Sendable {
 
     /// Privacy › Erase history: every event, snapshot, projected node and edge, and the hourly usage go.
     /// Settings stay, and so do the transcript offsets, so the provider reads no old line again.
+    /// The files keep no trace: secure_delete zeroes the freed pages, VACUUM rebuilds the database,
+    /// and a truncating checkpoint empties the WAL.
     public func eraseHistory() async throws {
         try await pool.write { db in
+            try db.execute(sql: "PRAGMA secure_delete = ON")
             for table in ["events", "snapshots", "nodes", "edges", "usage_hourly"] {
                 try db.execute(sql: "DELETE FROM \(table)")
             }
+        }
+        try await pool.writeWithoutTransaction { db in
+            try db.execute(sql: "PRAGMA secure_delete = OFF")
+            try db.execute(sql: "VACUUM")
+            try db.checkpoint(.truncate)
         }
     }
 
