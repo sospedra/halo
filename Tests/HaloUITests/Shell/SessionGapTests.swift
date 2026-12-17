@@ -48,6 +48,7 @@ import XCTest
         XCTAssertEqual(Set(found("", core)), [a, b, c])
         XCTAssertEqual(found("web-perf", core), [a])
         XCTAssertEqual(projects(core).count, 2)
+        XCTAssertEqual(Asks.waits(core.model.world, ShellLooks()).map(\.node), [a], "the question shows as a card")
 
         core.send(.hide(.node(a), true))
         facts = core.model.facts
@@ -57,6 +58,7 @@ import XCTest
         XCTAssertEqual(Set(found("", core)), [b, c], "the search lists no hidden session")
         XCTAssertEqual(found("web-perf", core), [], "and finds none by name")
         XCTAssertEqual(found("lantern", core), [b], "nor by project")
+        XCTAssertEqual(Asks.waits(core.model.world, ShellLooks()).map(\.node), [], "its question waits on no card and no menu bar row")
 
         core.send(.hide(.project(meridian), true))
         facts = core.model.facts

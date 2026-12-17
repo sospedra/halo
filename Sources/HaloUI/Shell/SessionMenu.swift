@@ -17,8 +17,8 @@ public struct SessionAction: Identifiable, Sendable, Equatable {
     public var reason: String?
     public var id: String { title }
 
-    /// The item, off, with the reason when there is one.
-    func off(for reason: String?) -> SessionAction {
+    /// The item, off and with its reason when something blocks it.
+    func blocked(by reason: String?) -> SessionAction {
         var next = self
         next.isEnabled = reason == nil
         next.reason = reason
@@ -47,7 +47,7 @@ public enum SessionMenu {
             message: "Halo stops this session and the processes it started. The terminal tab stays open.",
             button: "End session"
         )
-        return SessionAction(title: "End session…", intent: .end(node.id), confirm: confirm).off(for: blocked(node.id, in: world))
+        return SessionAction(title: "End session…", intent: .end(node.id), confirm: confirm).blocked(by: blocked(node.id, in: world))
     }
 
     public static let notRunning = "This session is not running"
@@ -70,6 +70,6 @@ public enum SessionMenu {
             button: "Stop all sessions"
         )
         let nothing = world.liveSessions.isEmpty ? noSession : noKnownProcess
-        return SessionAction(title: "Stop all sessions", intent: .park, confirm: confirm).off(for: count > 0 ? nil : nothing)
+        return SessionAction(title: "Stop all sessions", intent: .park, confirm: confirm).blocked(by: count > 0 ? nil : nothing)
     }
 }
