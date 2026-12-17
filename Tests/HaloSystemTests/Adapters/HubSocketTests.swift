@@ -60,7 +60,7 @@ final class HubSocketTests: XCTestCase {
         let hub = StubHub(world: try busyWorld())
         let socket = try serve(hub)
         let client = try LineClient(path: socket.path)
-        let intent = Intent.decide(PermissionID(raw: "perm-1"), .allow(confirmed: true))
+        let intent = Intent.set(Setting(key: "updates.checkNow", value: .bool(true)))
         let request = try HaloJSON.encoder().encode(HubRequest.intent(intent, from: SurfaceID(raw: "cli")))
 
         try client.send(String(decoding: request, as: UTF8.self))
@@ -75,7 +75,7 @@ final class HubSocketTests: XCTestCase {
         let hub = StubHub(world: try busyWorld())
         let socket = try serve(hub)
         let client = try LineClient(path: socket.path)
-        let intent = Intent.rename(NodeID(raw: "claude-code/session/lantern"), "LANTERN")
+        let intent = Intent.set(Setting(key: "general.openAtLogin", value: .bool(false)))
         let request = try HaloJSON.encoder().encode(HubRequest.intent(intent, from: SurfaceID(raw: "cli")))
 
         try client.send(#"{"op":"world"}"# + "\n" + String(decoding: request, as: UTF8.self))

@@ -88,8 +88,10 @@ final class HubConnection: @unchecked Sendable {
         }
     }
 
+    /// The halo command needs only `set`. Any other intent could act for a person, such as allowing a request.
     private func forward(_ request: HubRequest) async {
         guard let intent = request.intent else { return send(.error("An intent request needs an intent.")) }
+        guard case .set = intent else { return send(.result(.refused("hub.sock takes only set intents."))) }
         let result = await hub.send(intent, from: request.from ?? HubSocket.surface)
         send(.result(result))
     }
