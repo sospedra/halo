@@ -52,8 +52,10 @@ enum LaunchArguments {
         return ["--bg"] + named + ["--", prompt]
     }
 
+    /// A prompt that starts with a dash would read as an option, and `--` starts a copy (M0 fact 10).
+    /// A leading space keeps it an argument.
     static func resume(_ session: String, prompt: String?) -> [String] {
-        ["--resume", session, "--bg"] + (prompt.map { [$0] } ?? [])
+        ["--resume", session, "--bg"] + (prompt.map { [$0.hasPrefix("-") ? " " + $0 : $0] } ?? [])
     }
 }
 
