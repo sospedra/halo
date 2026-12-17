@@ -184,6 +184,7 @@ public struct WaitCard: View {
                     .foregroundStyle(Tokens.Text.secondary.ink)
                 CardButton(title: AskText.focusTerminal, primary: true) { actions.send(.focusTerminal(row.node)) }
                     .disabled(!row.hasTerminal)
+                    .help(row.hasTerminal ? AskText.focusTerminal : TerminalFocus.noTerminal)
             }
         }
         .askCard()
