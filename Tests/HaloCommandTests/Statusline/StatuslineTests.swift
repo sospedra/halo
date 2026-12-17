@@ -52,6 +52,20 @@ final class StatuslineTests: XCTestCase {
         XCTAssertEqual(result.status, 0)
     }
 
+    /// A saved command that exits before it reads its input must not take the tap down with it.
+    /// main.swift ignores SIGPIPE, so the test does the same and expects the write to fail quietly.
+    func test_C8_statuslineSurvivesASavedCommandThatExitsEarly() throws {
+        signal(SIGPIPE, SIG_IGN)
+        let core = try FakeCore()
+        let input = Data(repeating: 0x20, count: 1 << 20)
+        let config = TapConfig(address: TapAddress(port: core.port, token: "t"), command: "printf 'early\\n'")
+
+        let result = try tap(input, config)
+
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(result.output, Data("early\n".utf8))
+    }
+
     func test_C8_statuslineWithNoSavedCommandPostsAndPrintsNothing() throws {
         let core = try FakeCore()
         let input = try Data(contentsOf: Self.payload)

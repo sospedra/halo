@@ -101,6 +101,7 @@ final class ProviderHarness: @unchecked Sendable {
     }
 
     init(_ setup: Setup = Setup(), prepare: (ClaudePaths) throws -> Void = { _ in }) throws {
+        signal(SIGPIPE, SIG_IGN)  // as the app does, so a closed pipe fails a write instead of the test process
         folder = setup.folder ?? FileManager.default.temporaryDirectory.appending(path: "halo-1c-\(UUID().uuidString)")
         let claude = folder.appending(path: ".claude")
         paths = ClaudePaths(

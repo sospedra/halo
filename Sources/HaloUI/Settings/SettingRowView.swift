@@ -114,6 +114,7 @@ struct NumberRow: View {
             TextField(row.title, text: binding, axis: .vertical)
                 .labelsHidden()
                 .textFieldStyle(.plain)
+                .foregroundStyle(Tokens.Text.primary.ink)
                 .lineLimit(1)
                 .multilineTextAlignment(.trailing)
                 .padding(.horizontal, SettingsMetrics.recorderSpacing)
