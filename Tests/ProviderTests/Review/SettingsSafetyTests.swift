@@ -3,7 +3,7 @@ import HaloClaudeCode
 import HaloKit
 import XCTest
 
-/// Review findings 01, 04, 07 and 14: Halo never loses a byte of the person's settings.json or status line.
+/// Review findings 01, 04, 07, 14 and 17: Halo never loses a byte of the person's settings.json or status line.
 /// Every test runs on a temporary home folder.
 final class SettingsSafetyTests: XCTestCase {
     var harness: ProviderHarness!
@@ -185,7 +185,7 @@ final class SettingsSafetyTests: XCTestCase {
     }
 }
 
-/// Review finding 14: the status line step keeps the person's command.
+/// Review findings 14 and 17: the status line step keeps the person's command and writes only a tap that stays.
 final class StatusLineSafetyTests: XCTestCase {
     var folder: URL!
     var setup: StatusLineSetup!
@@ -217,6 +217,13 @@ final class StatusLineSafetyTests: XCTestCase {
         return (config?["statusLine"] as? [String: Any])?["command"] as? String
     }
 
+    /// A halo command at a path, as a copy of Halo.app carries it.
+    func helper(at url: URL) throws -> URL {
+        try ProviderHarness.write(Data("#!/bin/sh\nexit 0\n".utf8), to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url
+    }
+
     // MARK: - 14
 
     func test_review14_restoringTheTapAfterAHandRemovalKeepsTheSavedCommand() throws {
@@ -241,5 +248,43 @@ final class StatusLineSafetyTests: XCTestCase {
         try setup.apply(try XCTUnwrap(setup.step()))
 
         XCTAssertEqual(try savedCommand(), "~/bin/newer.sh")
+    }
+
+    // MARK: - 17
+
+    func test_review17_aTranslocatedCopyDoesNotWriteTheTap() throws {
+        let app = folder.appending(path: "private/var/folders/xy/T/AppTranslocation/5A1B/d/Halo.app")
+        setup.helper = try helper(at: app.appending(path: "Contents/Helpers/halo"))
+        try writeSettings(["statusLine": mine])
+        let before = try Data(contentsOf: setup.settingsFile)
+
+        XCTAssertThrowsError(try setup.apply(try XCTUnwrap(setup.step()))) { error in
+            XCTAssertTrue(error.localizedDescription.contains("Applications"), error.localizedDescription)
+            XCTAssertFalse(error.localizedDescription.contains("\n"))
+        }
+        XCTAssertEqual(try Data(contentsOf: setup.settingsFile), before)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: setup.configFile.path))
+    }
+
+    /// The system volume is read-only on every Mac this build supports, as a disk image is.
+    func test_review17_aCopyOnAReadOnlyVolumeDoesNotWriteTheTap() throws {
+        setup.helper = URL(filePath: "/usr/bin/true")
+        try writeSettings(["statusLine": mine])
+        let before = try Data(contentsOf: setup.settingsFile)
+
+        XCTAssertThrowsError(try setup.apply(try XCTUnwrap(setup.step()))) { error in
+            XCTAssertTrue(error.localizedDescription.contains("Applications"), error.localizedDescription)
+        }
+        XCTAssertEqual(try Data(contentsOf: setup.settingsFile), before)
+    }
+
+    func test_review17_anInstalledCopyWritesTheTap() throws {
+        setup.helper = try helper(at: folder.appending(path: "Applications/Halo.app/Contents/Helpers/halo"))
+        try writeSettings(["statusLine": mine])
+
+        try setup.apply(try XCTUnwrap(setup.step()))
+
+        XCTAssertEqual(try statusLine()?["command"] as? String, setup.command)
+        XCTAssertEqual(try savedCommand(), "~/bin/my-line.sh")
     }
 }

@@ -307,6 +307,7 @@ public struct StatusLineSetup: Sendable {
 
     /// The config is written first, so the person's command is saved before settings.json changes.
     func install() throws {
+        try TapPlacement.check(helper)
         try SettingsFile.edit(settingsFile) { fields in
             let current = fields["statusLine"]
             try HaloConfig.edit(configFile) { config in
@@ -330,6 +331,41 @@ public struct StatusLineSetup: Sendable {
             fields["statusLine"] = saved?.object.map { JSONValue.object($0) }
         }
         try HaloConfig.edit(configFile) { $0[HaloConfig.statusLineKey] = nil }
+    }
+}
+
+/// Where the halo command of the tap lives. A copy of Halo that runs from a disk image, or from the read-only
+/// copy macOS makes of an app it translocates, goes away, and every status line would go blank with it.
+/// So the tap names only a copy that stays: not translocated, and not on a read-only volume.
+enum TapPlacement {
+    static func check(_ helper: URL?) throws {
+        guard let helper, isTranslocated(helper) || isReadOnly(helper) else { return }
+        throw TapRefusal.notInstalled
+    }
+
+    static func isTranslocated(_ url: URL) -> Bool {
+        url.pathComponents.contains("AppTranslocation")
+    }
+
+    /// True when the volume of the path, or of its nearest folder that exists, is mounted read-only.
+    static func isReadOnly(_ url: URL) -> Bool {
+        var place = url.standardizedFileURL
+        var volume = statfs()
+        while statfs(place.path, &volume) != 0 {
+            guard place.path != "/" else { return false }
+            place = place.deletingLastPathComponent()
+        }
+        return volume.f_flags & UInt32(MNT_RDONLY) != 0
+    }
+}
+
+/// Why the status line step wrote nothing. The setup step shows the line with Retry.
+enum TapRefusal: Error, Equatable, LocalizedError {
+    case notInstalled
+
+    var errorDescription: String? {
+        "Move Halo to the Applications folder and open it from there, then Retry. This copy runs from a disk image "
+            + "or a temporary place, and the status line would stop when it goes."
     }
 }
 
