@@ -41,22 +41,33 @@ extension GraphScene {
     }
 
     /// Moves the sprites of these nodes, their lines and their fields, and the labels when a session moved.
+    /// When most of the graph moved, as while the forces run, every line moves, with no search for the lines of each node.
     func place(_ moved: [NodeID]) {
         guard !moved.isEmpty else { return }
-        var edges = Set<EdgeID>()
         for id in moved {
-            if let sprite = sprites[id], let point = positions[id] {
-                sprite.position = point
-                sprite.isHidden = false
-            }
-            edges.formUnion(index.lines[id] ?? [])
+            guard let sprite = sprites[id], let point = positions[id] else { continue }
+            sprite.position = point
+            sprite.isHidden = false
         }
-        for id in edges { placeLine(id) }
+        placeLines(of: moved)
         fields.place(positions)
-        if moved.contains(where: { index.agents.contains($0) }) { placeLabels() }
+        if options.motion == .lively || moved.contains(where: { index.agents.contains($0) }) { placeLabels() }
         boundsChanged = true
         follow()
     }
+
+    private func placeLines(of moved: [NodeID]) {
+        guard moved.count * Self.mostMoved < sprites.count else {
+            for id in lines.keys { placeLine(id) }
+            return
+        }
+        var edges = Set<EdgeID>()
+        for id in moved { edges.formUnion(index.lines[id] ?? []) }
+        for id in edges { placeLine(id) }
+    }
+
+    /// A frame in which one node in this many moved counts as one where most of the graph moved.
+    static let mostMoved = 4
 
     func placeLine(_ id: EdgeID) {
         guard let line = lines[id], !line.isHidden, let edge = world.edges[id] else { return }
