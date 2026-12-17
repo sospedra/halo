@@ -69,16 +69,10 @@ extension GraphScene {
         return Footprint.body(of: drawing).offsetBy(dx: point.x, dy: point.y)
     }
 
-    /// The box of each node's shape in the scene.
-    func boxes() -> [NodeID: CGRect] {
-        var boxes: [NodeID: CGRect] = [:]
-        for id in drawings.keys { boxes[id] = body(of: id) }
-        return boxes
-    }
-
     /// The box of everything the graph draws: shapes, names, captions and project labels. It reads the layout's
     /// latest positions, not the sprites, so a fit holds the graph even before a frame has drawn them.
     /// A thing that orbits also counts with the ring its link holds it on, so a fit holds as it turns.
+    /// In still motion each node counts with the whole slot it keeps, so a caption that changes moves no fit.
     public func contentBounds() -> CGRect? {
         flush()
         let points = latestPoints()
@@ -87,8 +81,8 @@ extension GraphScene {
         var frames: [CGRect] = []
         for (id, drawing) in drawings where !drawing.isGone {
             guard let point = points[id] else { continue }
-            let footprint = footprints.footprint(drawing, captionScale: captionScale)
-            bodies[id] = footprint.body.offsetBy(dx: point.x, dy: point.y)
+            let footprint = slot(of: id) ?? footprints.footprint(drawing, captionScale: captionScale)
+            bodies[id] = Footprint.body(of: drawing).offsetBy(dx: point.x, dy: point.y)
             frames.append(footprint.bounds.offsetBy(dx: point.x, dy: point.y))
             if let ring = orbitRing(id, footprint, points, radius: rings[id]) { frames.append(ring) }
         }
@@ -98,6 +92,11 @@ extension GraphScene {
         }
         guard let first = frames.first else { return nil }
         return frames.dropFirst().reduce(first) { $0.union($1) }
+    }
+
+    /// The slot a node keeps in still motion, or nil in lively motion.
+    private func slot(of id: NodeID) -> Footprint? {
+        options.motion == .still ? layoutNodes[id]?.footprint : nil
     }
 
     /// The layout's latest positions, before a frame has read them.
@@ -135,7 +134,16 @@ extension GraphScene {
     /// for the overlays that must not cover the graph, such as the node cards.
     public func marksInView() -> [CGRect] {
         guard let view else { return [] }
-        return marks().map { mark in
+        flush()
+        let stamp = MarksStamp(passes: work.passes, layout: layoutVersion, text: work.textPasses, sharp: work.sharpened, pose: rig.pose, size: size)
+        if let kept = marksKept, kept.stamp == stamp, !timeline.isActive { return kept.frames }
+        let frames = viewFrames(of: marks(), in: view)
+        marksKept = (stamp, frames)
+        return frames
+    }
+
+    private func viewFrames(of marks: [GraphMark], in view: SKView) -> [CGRect] {
+        marks.map { mark in
             let a = convertPoint(toView: CGPoint(x: mark.frame.minX, y: mark.frame.minY))
             let b = convertPoint(toView: CGPoint(x: mark.frame.maxX, y: mark.frame.maxY))
             let ys = view.isFlipped ? (a.y, b.y) : (view.bounds.height - a.y, view.bounds.height - b.y)

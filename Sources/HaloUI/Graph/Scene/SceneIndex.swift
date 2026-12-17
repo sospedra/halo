@@ -115,6 +115,8 @@ struct SceneDebt {
     var everything = false
     /// The time of each line's last traffic before the patches of this frame, to tell a new tool call.
     var before: [EdgeID: Date] = [:]
+    /// A patch came while no window showed the scene. What it brought shows at once, with no fade and no swell.
+    var unseen = false
 
     var isEmpty: Bool { !everything && nodes.isEmpty && edges.isEmpty }
 }

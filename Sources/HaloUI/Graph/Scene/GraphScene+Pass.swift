@@ -20,6 +20,8 @@ extension GraphScene {
         guard !debt.isEmpty else { return false }
         let due = debt
         debt = SceneDebt()
+        catchingUp = due.unseen
+        defer { catchingUp = false }
         work.passes += 1
         var context = context()
         var ids = due.everything ? Set(world.nodes.keys).union(drawings.keys) : due.nodes

@@ -100,6 +100,13 @@ import SpriteKit
     var rest = CameraRest()
     /// Sprites that wait to draw again at the sharpness the zoom asks, the ones in view first.
     var blurred: [NodeID] = []
+    /// The frames of the marks in the view, kept while nothing that places them changed. The node cards ask
+    /// for them on every frame while a request waits.
+    var marksKept: (stamp: MarksStamp, frames: [CGRect])?
+    /// The pass that runs now draws what came while no window showed the scene.
+    var catchingUp = false
+    /// Changes show with their motion while a window shows the scene and the change came in its sight.
+    var animates: Bool { isVisible && !catchingUp }
 
     /// A scene of a size. Its textures draw at 2 pixels per point until the view sets `textureScale`.
     public init(size: CGSize, looks: any LookSource, layout: ForceLayout = ForceLayout()) {
@@ -149,6 +156,7 @@ import SpriteKit
     public func apply(_ patch: WorldPatch) {
         patchCount += 1
         let waiting = accessibility.waiting(self, before: patch)
+        debt.unseen = debt.unseen || !isVisible
         note(patch)
         world.apply(patch)
         receivedAt = wallClock()
@@ -286,6 +294,16 @@ import SpriteKit
     }
     /// The bytes of the textures the scene keeps beyond those its sprites show.
     public var textureBytes: Int { store.bytes }
+}
+
+/// What the frames of the marks depend on: the drawings, the layout, the text scale, the textures and the camera.
+struct MarksStamp: Equatable {
+    let passes: Int
+    let layout: Int
+    let text: Int
+    let sharp: Int
+    let pose: CameraPose
+    let size: CGSize
 }
 
 /// The camera as the scene last drew for it: the zoom of its captions and textures, and whether a gesture moved it since.

@@ -39,7 +39,7 @@ struct Sized {
     /// No crisp texture is wider than this many pixels, however close the zoom.
     static let widest: CGFloat = 1_024
     /// The steps the sharpness takes, so a zoom draws new textures a few times, not at every level.
-    static let steps: [CGFloat] = [0.5, 0.75, 1, 1.5, 2, 3, 4]
+    static let steps: [CGFloat] = [0.5, 1, 1.5, 2, 3, 4]
 
     /// The smallest step that draws sharp at a zoom.
     static func sharpness(for zoom: CGFloat) -> CGFloat { steps.first { $0 >= zoom } ?? steps[steps.count - 1] }

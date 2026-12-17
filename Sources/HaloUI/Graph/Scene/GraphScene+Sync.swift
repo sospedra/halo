@@ -13,7 +13,7 @@ extension GraphScene {
         sprite.sharpen(to: sharpness(at: sprite.position), store: store)
         sprites[id] = sprite
         nodeLayer.addChild(sprite)
-        if appearing, isVisible { appear(sprite) }
+        if appearing, animates { appear(sprite) }
         return sprite
     }
 
@@ -41,7 +41,7 @@ extension GraphScene {
         let timing = options.reduceMotion ? Motion.nodeAppearsReduced : Motion.nodeAppears
         let start = sprite.presence
         let fade = Tween(timing) { [weak sprite] progress in sprite?.presence = start * CGFloat(1 - progress) }
-        guard isVisible else { return sprite.removeFromParent() }
+        guard animates else { return sprite.removeFromParent() }
         timeline.run(AnimationKey.leave(id), fade.then { [weak sprite] in sprite?.removeFromParent() })
     }
 
@@ -96,7 +96,7 @@ extension GraphScene {
 
     /// The bulge runs from sender to receiver in 600 ms. With Reduce Motion the whole line brightens instead.
     func swell(_ id: EdgeID, gain: Double) {
-        guard isVisible else { return }
+        guard animates else { return }
         let reduced = options.reduceMotion
         let bulge = Tween(Motion.swell) { [weak self] progress in
             guard let line = self?.lines[id] else { return }
@@ -111,7 +111,7 @@ extension GraphScene {
 
     /// The receiver's glow rises once for 300 ms.
     func arrive(_ id: NodeID) {
-        guard isVisible else { return }
+        guard animates else { return }
         timeline.run(AnimationKey.arrive(id), Tween(Motion.deliveredGlow) { [weak self] progress in
             self?.sprites[id]?.arrival = sin(.pi * progress)
         })
