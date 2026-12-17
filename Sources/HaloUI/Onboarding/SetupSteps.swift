@@ -145,7 +145,8 @@ struct SheetSwitch: ToggleStyle {
 }
 
 /// Step 3: notifications, who notifies (chart 8), Open at login, the menu bar icon and terminal focus.
-/// Each row sends its intent when it changes. An Allow button shows the macOS prompt.
+/// Each row sends its intent when it changes. Allow shows the macOS prompt for notifications.
+/// Terminal focus asks nothing here: macOS asks by itself the first time Halo focuses a terminal.
 struct PermissionsStep: View {
     let guide: OnboardingGuide
 
@@ -164,13 +165,16 @@ struct PermissionsStep: View {
                 }
                 ForEach(SettingSwitch.rows, id: \.key) { row in flag(row) }
                 GroupRow(symbol: "apple.terminal", tint: Tokens.Onboarding.terminal, title: "Terminal focus",
-                         line: "Brings the exact tab of a session to the front, in Terminal and iTerm2.") {
-                    AllowButton(ask: .terminals, guide: guide)
+                         line: "Brings the terminal of a session to the front. macOS asks once, the first time.") {
+                    RowAnswer(text: "Automatic")
                 }
             }
             Text("Skip any of these. Halo asks again only when you first use the feature.")
                 .haloFont(.ui(TypeScale.body, .regular))
                 .foregroundStyle(Tokens.Text.secondary.ink)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await guide.readAnswers() }
         }
     }
 
@@ -243,7 +247,7 @@ struct OwnerChoice: View {
     }
 }
 
-/// Allow…, then the answer macOS gave.
+/// Allow…, then the answer macOS gave. A denied ask offers the pane of System Settings that turns it on.
 struct AllowButton: View {
     let ask: OnboardingAsk
     let guide: OnboardingGuide
@@ -251,9 +255,9 @@ struct AllowButton: View {
     var body: some View {
         switch (guide.grants[ask], guide.asking.contains(ask)) {
         case (_, true): ProgressRing(done: false)
-        case (.allowed?, _): answer("Allowed", symbol: "checkmark.circle.fill", tone: Tokens.Onboarding.done)
-        case (.denied?, _): answer("Off in System Settings", symbol: "xmark.circle", tone: Tokens.Text.secondary)
-        case (.unavailable?, _): VStack(alignment: .trailing) { button; hint }
+        case (.allowed?, _): RowAnswer(text: "Allowed", symbol: "checkmark.circle.fill", tone: Tokens.Onboarding.done)
+        case (.denied?, _): noted("Off in System Settings") { SheetButton(title: "Open System Settings") { guide.openSettings(ask) } }
+        case (.unavailable?, _): noted("Not available in this run") { button }
         case (nil, _): button
         }
     }
@@ -262,15 +266,27 @@ struct AllowButton: View {
         SheetButton(title: "Allow…") { Task { await guide.ask(ask) } }
     }
 
-    private var hint: some View {
-        Text(ask == .terminals ? "Open Terminal or iTerm2 first" : "Not available in this run")
-            .haloFont(.ui(TypeScale.caption, .regular))
-            .foregroundStyle(Tokens.Text.secondary.ink)
+    private func noted(_ note: String, @ViewBuilder button: () -> some View) -> some View {
+        VStack(alignment: .trailing, spacing: Metrics.Onboarding.lineGap) {
+            button()
+            Text(note).haloFont(.ui(TypeScale.caption, .regular)).foregroundStyle(Tokens.Text.secondary.ink)
+        }
     }
+}
 
-    private func answer(_ text: String, symbol: String, tone: Tone) -> some View {
-        Label(text, systemImage: symbol)
-            .haloFont(.ui(TypeScale.body, .regular))
-            .foregroundStyle(tone.color)
+/// A row that needs no control says so in a word, such as Allowed or Automatic.
+struct RowAnswer: View {
+    let text: String
+    var symbol: String?
+    var tone = Tokens.Text.secondary
+
+    var body: some View {
+        HStack(spacing: Metrics.Onboarding.dotGap) {
+            if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
+            Text(text)
+        }
+        .haloFont(.ui(TypeScale.body, .regular))
+        .foregroundStyle(tone.color)
+        .accessibilityElement(children: .combine)
     }
 }

@@ -132,6 +132,17 @@ import SwiftUI
         asking.remove(ask)
     }
 
+    /// Open System Settings, on a row macOS denied.
+    public func openSettings(_ ask: OnboardingAsk) {
+        system.openSettings(ask)
+    }
+
+    /// The person came back to Halo, maybe from System Settings. A denied row reads its answer again.
+    /// macOS shows no prompt for an ask it already holds an answer to.
+    public func readAnswers() async {
+        for ask in OnboardingAsk.allCases where grants[ask] == .denied { grants[ask] = await system.ask(ask) }
+    }
+
     // MARK: - The halo command
 
     /// Step 7's offer to link the halo command into ~/.local/bin. Settings › Advanced shows the same one.

@@ -16,11 +16,7 @@ import XCTest
         return ScreenAudit("onboarding \(step)", backdrop: Backdrop(size: Self.size, sky: sky), content: OnboardingLayer(guide: rig.guide))
     }
 
-    /// Lets the main actor run its tasks until the screen shows what it must. A busy machine gets a few seconds.
-    private func settle(until shows: () async -> Bool) async {
-        let end = ContinuousClock.now + .seconds(ScreenAudit.patience)
-        while await !shows(), ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(20)) }
-    }
+    private func settle(until shows: () async -> Bool) async { await ScreenAudit.settle(until: shows) }
 
     /// The first scan runs: Core stores each choice at once, and its patch reaches the window late.
     /// A switch of step 3, the Who notifies choice and a switch of step 2 each show the stored value before that.
@@ -127,12 +123,5 @@ import XCTest
         rig.guide.set("notifications.owner", .text("halo"))
         await settle { rig.model.world.settings["notifications.owner"] == nil }
         XCTAssertNil(rig.model.world.settings["notifications.owner"], "a setting Core never held is gone again")
-    }
-}
-
-extension ScreenAudit {
-    /// The element of a role that reads this name.
-    func control(_ role: String, _ name: String) -> AXItem? {
-        elements.first { $0.role == role && $0.name == name }
     }
 }

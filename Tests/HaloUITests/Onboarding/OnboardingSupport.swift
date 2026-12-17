@@ -1,5 +1,7 @@
 import HaloKit
 import HaloUI
+import SwiftUI
+import XCTest
 
 /// A guide over a shell model, with the intents it sends kept in order.
 @MainActor final class GuideRig {
@@ -8,15 +10,29 @@ import HaloUI
     var listed: [String: SetupStep] = [:]
     var grant = OnboardingGrant.allowed
     private(set) var shown: [NodeID] = []
+    /// The asks the guide made of macOS, and the panes of System Settings it opened, in order.
+    private(set) var asked: [OnboardingAsk] = []
+    private(set) var opened: [OnboardingAsk] = []
     private(set) lazy var guide = OnboardingGuide(
         model: model,
         window: OnboardingWindow(handle: { [weak self] in self?.model.handle($0) }, send: { [weak self] in self?.sent.append($0) }),
-        system: OnboardingSystem(
-            ask: { [weak self] _ in self?.grant ?? .unavailable },
+        system: system
+    )
+
+    private var system: OnboardingSystem {
+        var system = OnboardingSystem(
+            ask: { [weak self] in self?.answer($0) ?? .unavailable },
             steps: { [weak self] in self?.listed ?? [:] },
             showReadOnly: { [weak self] in self?.shown = $0 }
         )
-    )
+        system.openSettings = { [weak self] in self?.opened.append($0) }
+        return system
+    }
+
+    private func answer(_ ask: OnboardingAsk) -> OnboardingGrant {
+        asked.append(ask)
+        return grant
+    }
 
     init(_ world: World) {
         model.show(world)
@@ -39,6 +55,28 @@ import HaloUI
     }
 
     func clear() { sent = [] }
+
+    /// The sheet at a step in a window, over a plain sky.
+    func screen(_ step: Int) async throws -> ScreenAudit {
+        guide.open(at: step)
+        await guide.refreshSteps()
+        let size = CGSize(width: 900, height: 700)
+        let sky = try XCTUnwrap(DisplayTests.render(Tokens.Sky.base.color, size: size))
+        return ScreenAudit("onboarding \(step)", backdrop: Backdrop(size: size, sky: sky), content: OnboardingLayer(guide: guide))
+    }
+}
+
+extension ScreenAudit {
+    /// The element of a role that reads this name.
+    func control(_ role: String, _ name: String) -> AXItem? {
+        elements.first { $0.role == role && $0.name == name }
+    }
+
+    /// Lets the main actor run its tasks until the screen shows what it must. A busy machine gets a few seconds.
+    static func settle(until shows: () async -> Bool) async {
+        let end = ContinuousClock.now + .seconds(patience)
+        while await !shows(), ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(20)) }
+    }
 }
 
 /// The Worlds and setup steps of the onboarding tests, built on the busy fixture.

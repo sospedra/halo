@@ -69,6 +69,50 @@ import XCTest
         XCTAssertEqual(rig.guide.grants[.notifications], .allowed)
     }
 
+    /// macOS denied notifications: the row offers the Notifications pane of System Settings,
+    /// and reads the answer again when the person comes back.
+    func test_deniedNotificationsOfferSystemSettings() async throws {
+        let rig = GuideRig(try Scenes.world("busy"))
+        rig.grant = .denied
+        let screen = try await rig.screen(OnboardingFlow.permissions)
+        XCTAssertNil(screen.control("AXButton", "Open System Settings"), "nothing is denied before the person asks")
+        XCTAssertTrue(try XCTUnwrap(screen.control("AXButton", "Allow…")).press())
+        await ScreenAudit.settle { screen.control("AXButton", "Open System Settings") != nil }
+        let open = try XCTUnwrap(screen.control("AXButton", "Open System Settings"))
+        XCTAssertNil(screen.control("AXButton", "Allow…"))
+        XCTAssertTrue(open.press())
+        XCTAssertEqual(rig.opened, [.notifications])
+        XCTAssertEqual(
+            SystemSettings.pane(of: .notifications, bundle: "com.example.halo")?.absoluteString,
+            "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.example.halo"
+        )
+
+        rig.grant = .allowed
+        await rig.guide.readAnswers()
+        await ScreenAudit.settle { screen.control("AXButton", "Open System Settings") == nil }
+        XCTAssertNil(screen.control("AXButton", "Open System Settings"))
+        XCTAssertTrue(screen.elements.contains { $0.name == "Allowed" })
+    }
+
+    /// Terminal focus is automatic: its row has no Allow button, says so, and the sheet never asks macOS for it.
+    func test_terminalRowNeedsNoAllowButton() async throws {
+        let rig = GuideRig(try Scenes.world("busy"))
+        rig.grant = .unavailable
+        let screen = try await rig.screen(OnboardingFlow.permissions)
+        let texts = screen.elements.map(\.name)
+        let row = try XCTUnwrap(texts.first { $0.hasPrefix("Terminal focus") })
+        XCTAssertTrue(row.contains("macOS asks once, the first time"), row)
+        XCTAssertTrue(texts.contains("Automatic"))
+        XCTAssertFalse(texts.contains { $0.contains("Open Terminal or iTerm2 first") })
+
+        let allow = screen.elements.filter { $0.role == "AXButton" && $0.name == "Allow…" }
+        XCTAssertEqual(allow.count, 1, "only notifications ask")
+        XCTAssertTrue(try XCTUnwrap(allow.first).press())
+        await ScreenAudit.settle { !rig.asked.isEmpty && rig.guide.asking.isEmpty }
+        XCTAssertEqual(rig.asked, [.notifications])
+        XCTAssertFalse(screen.elements.contains { $0.name.contains("Terminal or iTerm2") })
+    }
+
     func test_R19_switchFollowsChart13() throws {
         var world = Worlds.fresh(try Scenes.world("busy"))
         world.setup[Worlds.hooks] = "failed"
