@@ -3,7 +3,7 @@ import HaloKit
 import HaloUI
 
 /// Moves the graph camera the way the camera region of chart 12 says: fit, free or following.
-/// While the inspector is open, fits and centers use the space left of the panel.
+/// A fit leaves the chrome clear, the inspector and the banners included, and the scene holds it as the layout moves.
 @MainActor final class CameraDirector {
     /// In fit, new nodes trigger a fit after this long, so a busy stream moves the camera once a second at most.
     static let refitDelay: Duration = .seconds(1)
@@ -11,9 +11,13 @@ import HaloUI
     private let scene: GraphScene
     private var mode = CameraMode.fit
     private var pending: Task<Void, Never>?
+    /// The banners the window shows under the top row now.
+    private let banners: @MainActor () -> Int
+    private var fitted = GraphChrome()
 
-    init(scene: GraphScene) {
+    init(scene: GraphScene, banners: @escaping @MainActor () -> Int = { 0 }) {
         self.scene = scene
+        self.banners = banners
     }
 
     func follow(_ ui: UIMachine, from before: UIMachine, inset: CGFloat, newest: NodeID?) {
@@ -24,8 +28,9 @@ import HaloUI
     }
 
     func react(to patch: WorldPatch, ui: UIMachine, inset: CGFloat, newest: NodeID?) {
+        let chrome = GraphChrome(inspector: inset, banners: banners())
         switch ui.camera {
-        case .fit where !patch.nodes.isEmpty || !patch.removedNodes.isEmpty: fitSoon(inset: inset)
+        case .fit where !patch.nodes.isEmpty || !patch.removedNodes.isEmpty || chrome != fitted: fitSoon(inset: inset)
         case .following: scene.follow(newest)
         default: break
         }
@@ -54,7 +59,7 @@ import HaloUI
     }
 
     private func fit(inset: CGFloat) {
-        guard let bounds = scene.contentBounds() else { return }
-        scene.move(to: CameraPlan.fit(bounds, in: scene.size, inset: inset))
+        fitted = GraphChrome(inspector: inset, banners: banners())
+        scene.fit(clearOf: fitted)
     }
 }

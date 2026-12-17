@@ -49,7 +49,9 @@ import Observation
         board = AskBoard(looks: looks)
         menuBoard = AskBoard(looks: looks)
         quickLook = QuickLook(hub: core.hub, panel: quickLookPanel)
-        camera = CameraDirector(scene: scene)
+        camera = CameraDirector(scene: scene) { [model] in
+            GraphChrome.banners(link: model.facts.link, removed: SetupRows.removed(model.world).count)
+        }
         services = AppServices(options: options, config: core.place.config)
         settings.commandLink = HelperCommand.offer(options)
         router = KeyRouter(model: model, inspector: inspector, board: board)
