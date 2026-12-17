@@ -73,6 +73,7 @@ import SwiftUI
         let next = min(max(step, OnboardingFlow.first), OnboardingFlow.last)
         window.handle(.onboarding(next))
         store(next)
+        if next == OnboardingFlow.permissions { Task { await readAnswers() } }
     }
 
     /// Step 7 ends. The onboarding opens again only from Help.
@@ -147,10 +148,13 @@ import SwiftUI
         system.openSettings(ask)
     }
 
-    /// The person came back to Halo, maybe from System Settings. A denied row reads its answer again.
-    /// macOS shows no prompt for an ask it already holds an answer to.
+    /// Step 3 opened, or the person came back to Halo, maybe from System Settings. Each row takes the answer
+    /// macOS holds now, with no prompt. A row with no answer yet keeps its Allow button.
     public func readAnswers() async {
-        for ask in OnboardingAsk.allCases where grants[ask] == .denied { grants[ask] = await system.ask(ask) }
+        for ask in OnboardingAsk.allCases {
+            guard let held = await system.read(ask) else { continue }
+            grants[ask] = held
+        }
     }
 
     // MARK: - The halo command

@@ -87,11 +87,48 @@ import XCTest
             "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.example.halo"
         )
 
-        rig.grant = .allowed
+        rig.held = .allowed
         await rig.guide.readAnswers()
         await ScreenAudit.settle { screen.control("AXButton", "Open System Settings") == nil }
         XCTAssertNil(screen.control("AXButton", "Open System Settings"))
         XCTAssertTrue(screen.elements.contains { $0.name == "Allowed" })
+        XCTAssertEqual(rig.asked, [.notifications], "the answer is read, with no second prompt")
+    }
+
+    /// macOS already holds a denial when step 3 opens: the row offers System Settings at once, with no click
+    /// on Allow and no prompt. The same holds when the person reaches the step from step 2.
+    func test_denialShowsWhenTheStepOpens() async throws {
+        let rig = GuideRig(try Scenes.world("busy"))
+        rig.held = .denied
+        let screen = try await rig.screen(OnboardingFlow.permissions)
+        await ScreenAudit.settle { screen.control("AXButton", "Open System Settings") != nil }
+        XCTAssertNotNil(screen.control("AXButton", "Open System Settings"), "the denial shows without a click on Allow")
+        XCTAssertNil(screen.control("AXButton", "Allow…"))
+        XCTAssertTrue(screen.elements.contains { $0.name == "Off in System Settings" })
+        XCTAssertEqual(rig.asked, [], "reading the answer shows no prompt")
+        XCTAssertEqual(rig.guide.grants[.notifications], .denied)
+
+        let walked = GuideRig(try Scenes.world("busy"))
+        walked.held = .denied
+        walked.guide.open(at: OnboardingFlow.connect)
+        XCTAssertNil(walked.guide.grants[.notifications], "step 2 reads nothing")
+        walked.guide.primary()
+        XCTAssertEqual(walked.guide.step, OnboardingFlow.permissions)
+        await ScreenAudit.settle { walked.guide.grants[.notifications] != nil }
+        XCTAssertEqual(walked.guide.grants[.notifications], .denied)
+        XCTAssertEqual(walked.asked, [])
+
+        let allowed = GuideRig(try Scenes.world("busy"))
+        allowed.held = .allowed
+        let granted = try await allowed.screen(OnboardingFlow.permissions)
+        await ScreenAudit.settle { granted.elements.contains { $0.name == "Allowed" } }
+        XCTAssertTrue(granted.elements.contains { $0.name == "Allowed" })
+        XCTAssertNil(granted.control("AXButton", "Allow…"))
+
+        let fresh = GuideRig(try Scenes.world("busy"))
+        let unasked = try await fresh.screen(OnboardingFlow.permissions)
+        await fresh.guide.readAnswers()
+        XCTAssertNotNil(unasked.control("AXButton", "Allow…"), "with no answer yet the row keeps its Allow button")
     }
 
     /// Terminal focus is automatic: its row has no Allow button, says so, and the sheet never asks macOS for it.

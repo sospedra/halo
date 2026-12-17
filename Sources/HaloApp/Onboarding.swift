@@ -14,6 +14,7 @@ extension Shell {
             showReadOnly: { [weak self] sessions in self?.frame(sessions) }
         )
         system.commandLink = settings.commandLink
+        system.read = { [weak self] ask in await self?.held(ask) }
         let window = OnboardingWindow(
             handle: { [weak self] event in self?.handle(event) },
             send: { [weak self] intent in self?.send(intent) }
@@ -45,6 +46,17 @@ extension Shell {
             return await system.authorize() ? .allowed : .denied
         case .terminals:
             return .allowed
+        }
+    }
+
+    /// The answer macOS holds to an ask of step 3, read with no prompt. Nil while the person has not answered,
+    /// and in a replay, which touches no permission of this Mac.
+    private func held(_ ask: OnboardingAsk) async -> OnboardingGrant? {
+        guard options.replay == nil, ask == .notifications, let system = core.system else { return nil }
+        switch await system.status() {
+        case .unasked: return nil
+        case .allowed: return .allowed
+        case .denied: return .denied
         }
     }
 

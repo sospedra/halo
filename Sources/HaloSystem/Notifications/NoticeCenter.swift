@@ -3,8 +3,10 @@ import Foundation
 /// The notification center behind UserNotifier. The real one needs an app bundle,
 /// so tests give UserNotifier a fake one. A test never posts a real notification.
 public protocol NoticeCenter: Sendable {
-    /// Asks the person for permission to post. True when granted.
+    /// Asks the person for permission to post. True when granted. macOS shows its prompt only the first time.
     func authorize() async -> Bool
+    /// What macOS holds for Halo now. It shows no prompt.
+    func status() async -> NoticeStatus
     /// Replaces every category, so each set of buttons has one.
     func register(_ categories: [NoticeCategory]) async
     /// Posts a request. A request with the identifier of a delivered one replaces it.
@@ -13,6 +15,11 @@ public protocol NoticeCenter: Sendable {
     func remove(_ identifiers: [String]) async
     /// Sets the one handler that receives each response: a button, a click, or a dismissal.
     func listen(_ handler: @escaping @Sendable (NoticeResponse) -> Void)
+}
+
+/// The answer macOS holds to the notifications prompt.
+public enum NoticeStatus: Sendable, Equatable {
+    case unasked, allowed, denied
 }
 
 /// One notification, in plain values.

@@ -69,6 +69,8 @@ public struct OnboardingWindow {
 public struct OnboardingSystem {
     /// Shows the macOS prompt and returns the answer.
     public var ask: @MainActor (OnboardingAsk) async -> OnboardingGrant
+    /// The answer macOS holds to an ask, read with no prompt. Nil when the person has not answered yet.
+    public var read: @MainActor (OnboardingAsk) async -> OnboardingGrant? = { _ in nil }
     /// The setup steps the providers list now, by World.setup key "<provider>/<step id>".
     public var steps: @MainActor () async -> [String: SetupStep]
     /// Shows the sessions that stay read-only until they restart.

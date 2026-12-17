@@ -110,10 +110,10 @@ extension SQLiteStore: Journal {}
     }
 
     /// Restores the World, then starts the processes, the readings and the hub socket of a live run.
+    /// It asks macOS for no permission: notifications ask on step 3 of the onboarding, or at the first notice.
     func start() async throws {
         try await runtime.start()
         services.append(Task { [setup] in await setup.run() })
-        if let system { _ = await system.authorize() }
         guard options.replay == nil else { return }
         startServices()
     }

@@ -9,6 +9,8 @@ import XCTest
     private(set) var sent: [Intent] = []
     var listed: [String: SetupStep] = [:]
     var grant = OnboardingGrant.allowed
+    /// What macOS holds for each ask before any prompt. Nil: the person has not answered yet.
+    var held: OnboardingGrant?
     private(set) var shown: [NodeID] = []
     /// The asks the guide made of macOS, and the panes of System Settings it opened, in order.
     private(set) var asked: [OnboardingAsk] = []
@@ -26,6 +28,7 @@ import XCTest
             showReadOnly: { [weak self] in self?.shown = $0 }
         )
         system.openSettings = { [weak self] in self?.opened.append($0) }
+        system.read = { [weak self] ask in ask == .notifications ? self?.held : nil }
         return system
     }
 
