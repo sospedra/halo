@@ -7,7 +7,8 @@ import SwiftUI
 /// The window content as a person sees it: the sky, the graph scene at its view's frame, the grain,
 /// then the chrome, at the screen's scale. The scene draws through Metal, which `cacheDisplay` leaves out,
 /// so it renders offscreen through SKRenderer, and the chrome renders through ImageRenderer.
-/// ImageRenderer draws no Liquid Glass, so the capsules show without it.
+/// ImageRenderer draws no Liquid Glass, so the capsules show without it, and the History panels draw opaque.
+/// In History the scene is the graph as it was, which is empty at now.
 @MainActor enum WindowSnapshot {
     static let sRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
@@ -20,17 +21,30 @@ import SwiftUI
     }
 
     static func write(shell: Shell, to file: URL) throws {
-        let image = try compose(shell.scene, Frames(shell.scene), chrome: ShellChrome(shell: shell))
+        let sky = SkyLook(settings: shell.settings.values)
+        let image = shell.model.ui.isHistory
+            ? try compose(Shot(scene: shell.history.scene, sky: sky), chrome: historyChrome(shell))
+            : try compose(Shot(scene: shell.scene, sky: sky), chrome: ShellChrome(shell: shell))
         guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { throw Failure.noPNG }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: file)
     }
 
-    private static func compose(_ scene: GraphScene, _ frames: Frames, chrome: some View) throws -> CGImage {
+    /// What the window shows over History's sky: its panels, the toolbar and the overlays, then its inspector.
+    private static func historyChrome(_ shell: Shell) -> some View {
+        ZStack(alignment: .trailing) {
+            HistoryChrome(history: shell.history).environment(\.historyOpaqueGlass, true)
+            ShellChrome(shell: shell)
+            HistoryInspector(history: shell.history)
+        }
+    }
+
+    private static func compose(_ shot: Shot, chrome: some View) throws -> CGImage {
+        let frames = Frames(shot.scene)
+        let look = shot.sky
         let canvas = frames.pixels(CGRect(origin: .zero, size: frames.content))
-        let graph = try SceneImage.render(scene, pixels: frames.pixels(frames.graph).size)
+        let graph = try SceneImage.render(shot.scene, pixels: frames.pixels(frames.graph).size)
         let overlay = render(chrome, frames)
-        let look = SkyLook(settings: scene.world.settings)
         let sky = ImageRenderer(content: SkyView(look: look).frame(width: frames.content.width, height: frames.content.height))
         sky.scale = frames.scale
         guard let background = sky.cgImage else { throw Failure.noSky }
@@ -67,6 +81,12 @@ import SwiftUI
         context.setAlpha(opacity)
         context.draw(Grain.tile, in: CGRect(x: 0, y: 0, width: tile, height: tile), byTiling: true)
     }
+}
+
+/// One picture: the scene under the chrome, and the sky behind it.
+@MainActor struct Shot {
+    let scene: GraphScene
+    let sky: SkyLook
 }
 
 /// The window content's size and the graph view's frame in it, in points from the bottom left.

@@ -10,6 +10,7 @@ import HaloFixtures
 /// 5. `--quit-after <seconds>`: quits that long after launch. A snapshot then waits for the quit.
 /// 6. `--onboarding <step>`: opens the onboarding at that step, also in a replay.
 /// 7. `--launch-agent`: launchd started this run from the agent plist.
+/// 8. `--history`: opens the window on History.
 struct LaunchOptions: Equatable {
     static let replaySpeed = 10.0
 
@@ -20,6 +21,7 @@ struct LaunchOptions: Equatable {
     var quitAfter: Duration?
     var onboarding: Int?
     var launchAgent = false
+    var history = false
 
     init(arguments: [String]) {
         var rest = arguments.dropFirst()
@@ -33,6 +35,7 @@ struct LaunchOptions: Equatable {
             case "--quit-after": quitAfter = rest.popFirst().flatMap(Double.init).map { .seconds($0) }
             case "--onboarding": onboarding = rest.popFirst().flatMap { Int($0) }
             case LaunchAgent.flag: launchAgent = true
+            case "--history": history = true
             default: continue
             }
         }
