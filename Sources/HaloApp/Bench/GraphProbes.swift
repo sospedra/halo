@@ -59,7 +59,7 @@ import HaloUI
     }
 
     /// The busy day loaded through the core with Reduce Motion, so nothing turns, breathes or orbits.
-    /// Once the layout sleeps and the gate shuts, the probe counts frames and process CPU for 5 s, with the clock held.
+    /// Once the graph is still for 1 s, the probe counts frames and process CPU for 5 s, with the clock held.
     static func still(_ context: BenchProbe.Context) async throws -> [Result] {
         let file = context.fixtures.appending(path: "logs/busy-day.jsonl")
         let last = try FixtureProvider.load(file).last?.at
@@ -74,17 +74,40 @@ import HaloUI
         // The clock holds, so no waiting caption turns over during the count. A caption that changes is a change.
         let held = Date()
         window.scene.wallClock = { held }
-        try await Measure.wait(for: "a still graph", limit: .seconds(30)) { !window.scene.gate.isOpen && window.scene.layout.current().asleep }
+        // Still means the gate shut, the layout asleep and no frame drawn for 1 s. A slow machine can take a
+        // late patch after the first shut, and that patch's frames belong to a change, not to a still graph.
+        var seen = window.scene.frameCount
+        var quietSince = ContinuousClock.now
+        try await Measure.wait(for: "a still graph", limit: .seconds(60)) {
+            let scene = window.scene
+            if scene.frameCount != seen || scene.gate.isOpen || !scene.layout.current().asleep {
+                seen = scene.frameCount
+                quietSince = ContinuousClock.now
+            }
+            return ContinuousClock.now - quietSince >= .seconds(1)
+        }
         let frames = window.scene.frameCount
+        let patches = window.scene.patchCount
         let cpu = Measure.cpuSeconds()
         let start = ContinuousClock.now
+        // The gate's own callback counts what reopened it, so the count costs no CPU while the graph is still.
+        var opens = 0
+        let loop = window.scene.gate.onChange
+        window.scene.gate.onChange = { open in
+            if open { opens += 1 }
+            loop?(open)
+        }
         try await Task.sleep(for: .seconds(5))
+        window.scene.gate.onChange = loop
         let seconds = Measure.milliseconds(ContinuousClock.now - start) / 1_000
         let drawn = window.scene.frameCount - frames
         let percent = (Measure.cpuSeconds() - cpu) / seconds * 100
         await window.stop()
         return [
-            Result(name: "still-frames", value: Double(drawn), detail: "frames in \(Int(seconds)) s once the gate shut, clock held"),
+            Result(
+                name: "still-frames", value: Double(drawn),
+                detail: "frames in \(Int(seconds)) s once the graph was still for 1 s, clock held. Meanwhile \(window.scene.patchCount - patches) patches and \(opens) gate opens"
+            ),
             Result(name: "still-cpu", value: percent, detail: String(format: "process CPU over %.0f s, window, core and layout", seconds)),
         ]
     }
