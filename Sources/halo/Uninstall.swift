@@ -14,7 +14,7 @@ enum Uninstall {
         guard let before = readSettings(env), writable(before, env) else { return 1 }
         let apps = env.paths.apps.filter(isHalo)
         stop(apps, env)
-        guard let settings = readSettings(env), revert(settings, env) else { return 1 }
+        guard readSettings(env) != nil, revert(env) else { return 1 }
         let removed = apps.map { remove($0, env) }.allSatisfy { $0 }
         removeLink(env)
         return removed ? 0 : 1
@@ -56,19 +56,20 @@ enum Uninstall {
         return false
     }
 
-    static func revert(_ settings: Fields, _ env: Environment) -> Bool {
+    /// Takes Halo's changes out in one edit, which reads the file again when another program wrote it meanwhile.
+    static func revert(_ env: Environment) -> Bool {
         let file = env.paths.claudeSettings
         let config = HaloConfig.read(env.paths.config)
-        let reverted = ClaudeSetup.reverted(settings, config)
-        guard reverted != settings else {
-            env.console.out("No setup step to revert in \(env.paths.display(file)).")
-            return true
-        }
+        let settings: Fields
         do {
-            try JSONFile.write(reverted, to: file)
+            settings = try JSONFile.edit(file) { ClaudeSetup.reverted($0, config) }
         } catch {
             env.console.err("Could not write \(env.paths.display(file)): \(error.localizedDescription)")
             return false
+        }
+        guard ClaudeSetup.reverted(settings, config) != settings else {
+            env.console.out("No setup step to revert in \(env.paths.display(file)).")
+            return true
         }
         messages(settings, config, env.paths.display(file)).forEach(env.console.out)
         return true

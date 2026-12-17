@@ -84,25 +84,76 @@ enum JSONFile: Equatable {
     static func write(_ fields: [String: JSONValue], to link: URL) throws {
         let url = link.resolvingSymlinksInPath()
         let current = try existing(url)
+        guard try save(fields, to: url, over: current, unless: { false }) else { throw JSONFileError.changed(url.lastPathComponent) }
+    }
+
+    /// The moment between the read and the write of `edit`. Nil in the command. A test changes the file here,
+    /// as another program can at that moment.
+    @TaskLocal static var afterRead: (@Sendable (URL) -> Void)?
+
+    static let attempts = 4
+
+    /// The one safe change: reads the file, lets `change` make the new fields, and renames the new text over the
+    /// file only while the file keeps the bytes of the read. A file that changed meanwhile is read and changed
+    /// again, `attempts` times at most. Returns the fields of the read that the change went into.
+    @discardableResult
+    static func edit(_ link: URL, _ change: ([String: JSONValue]) -> [String: JSONValue]) throws -> [String: JSONValue] {
+        let url = link.resolvingSymlinksInPath()
+        for _ in 1...attempts {
+            let current = try plain(url)
+            let fields = try current.map { try object($0, url) } ?? [:]
+            afterRead?(url)
+            let next = change(fields)
+            guard next != fields else { return fields }
+            guard current == nil || FileManager.default.isWritableFile(atPath: url.path) else {
+                throw JSONFileError.readOnly(url.lastPathComponent)
+            }
+            if try save(next, to: url, over: current, unless: { bytes(url) != current }) { return fields }
+        }
+        throw JSONFileError.changed(url.lastPathComponent)
+    }
+
+    /// The bytes of the file Halo may write over, or nil when there is none.
+    private static func existing(_ url: URL) throws -> Data? {
+        let data = try plain(url)
+        guard data == nil || FileManager.default.isWritableFile(atPath: url.path) else { throw JSONFileError.readOnly(url.lastPathComponent) }
+        return data
+    }
+
+    /// The bytes of a file that reads as plain JSON, or nil when there is none.
+    private static func plain(_ url: URL) throws -> Data? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data = try Data(contentsOf: url)
+        guard (try? PlainJSON.check(data)) != nil else { throw JSONFileError.notPlainJSON(url.lastPathComponent) }
+        return data
+    }
+
+    private static func object(_ data: Data, _ url: URL) throws -> [String: JSONValue] {
+        guard let fields = (try? JSONDecoder().decode(JSONValue.self, from: data))?.object else {
+            throw JSONFileError.notPlainJSON(url.lastPathComponent)
+        }
+        return fields
+    }
+
+    /// The file's bytes now, or nil when it does not exist.
+    private static func bytes(_ url: URL) -> Data? {
+        FileManager.default.fileExists(atPath: url.path) ? try? Data(contentsOf: url) : nil
+    }
+
+    /// Writes `fields` over `url`, which held `current` at the read. Returns false, and writes nothing, when
+    /// `moved` says the file changed after the read.
+    private static func save(_ fields: [String: JSONValue], to url: URL, over current: Data?, unless moved: () -> Bool) throws -> Bool {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let mark = current?.starts(with: PlainJSON.byteOrderMark) == true ? PlainJSON.byteOrderMark : Data()
         let data = try mark + encoder.encode(JSONValue.object(fields)) + Data("\n".utf8)
         let mode = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? Int
-        try replace(url, with: data, mode: mode ?? 0o644)
-    }
-
-    /// The bytes of the file Halo may write over, or nil when there is none.
-    private static func existing(_ url: URL) throws -> Data? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        let data = try Data(contentsOf: url)
-        guard (try? PlainJSON.check(data)) != nil else { throw JSONFileError.notPlainJSON(url.lastPathComponent) }
-        guard FileManager.default.isWritableFile(atPath: url.path) else { throw JSONFileError.readOnly(url.lastPathComponent) }
-        return data
+        return try replace(url, with: data, mode: mode ?? 0o644, unless: moved)
     }
 
     /// Writes a temporary file beside `url`, open only to its owner until it takes `mode`, then renames it over `url`.
-    private static func replace(_ url: URL, with data: Data, mode: Int) throws {
+    /// Returns false, and leaves `url` as it is, when `moved` says the file changed since the read.
+    private static func replace(_ url: URL, with data: Data, mode: Int, unless moved: () -> Bool) throws -> Bool {
         let temporary = url.deletingLastPathComponent().appending(path: ".\(url.lastPathComponent).halo-\(UUID().uuidString)")
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
@@ -112,7 +163,9 @@ enum JSONFile: Equatable {
         guard fchmod(descriptor, mode_t(mode)) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         try handle.synchronize()
         try handle.close()
+        guard !moved() else { return false }
         guard rename(temporary.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        return true
     }
 }
 
@@ -120,11 +173,13 @@ enum JSONFile: Equatable {
 enum JSONFileError: Error, Equatable, LocalizedError {
     case notPlainJSON(String)
     case readOnly(String)
+    case changed(String)
 
     var errorDescription: String? {
         switch self {
         case .notPlainJSON(let name): "\(name) is not plain JSON, so Halo left it as it is"
         case .readOnly(let name): "\(name) is read-only, so Halo left it as it is"
+        case .changed(let name): "\(name) kept changing while Halo wrote it, so Halo left it as it is"
         }
     }
 }

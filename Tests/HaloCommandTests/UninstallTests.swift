@@ -114,6 +114,47 @@ final class UninstallTests: XCTestCase {
         XCTAssertEqual(rig.fake.runs, [])
     }
 
+    /// Another program writes settings.json between the uninstall's read and its write.
+    private static func otherProgram(_ key: String, _ value: @escaping @Sendable (JSONValue?) -> JSONValue?) -> @Sendable (URL) -> Void {
+        { url in
+            guard let data = try? Data(contentsOf: url), var fields = (try? JSONDecoder().decode(JSONValue.self, from: data))?.object,
+                  let next = value(fields[key]) else { return }
+            fields[key] = next
+            try? JSONEncoder().encode(JSONValue.object(fields)).write(to: url)
+        }
+    }
+
+    func test_uninstallKeepsAChangeMadeDuringItsEdit() throws {
+        let rig = try installed()
+        let theme = Self.otherProgram("theme") { $0 == nil ? .string("dark") : nil }
+
+        let code = JSONFile.$afterRead.withValue(theme) { rig.run("uninstall") }
+
+        XCTAssertEqual(code, 0, rig.captured.err.joined(separator: "\n"))
+        var expected = try Fixture.fields("2f/settings-before.json")
+        expected["theme"] = .string("dark")
+        XCTAssertEqual(try rig.sandbox.settings(), expected, "the other program's change stays and Halo's changes are out")
+        XCTAssertTrue(rig.captured.out.contains("Removed Halo's hook entries from ~/.claude/settings.json."))
+    }
+
+    func test_uninstallStopsWhenSettingsKeepChangingAndKeepsTheApp() throws {
+        let rig = try installed()
+        let counter = Self.otherProgram("count") { value in
+            guard case .number(let count)? = value else { return .number(1) }
+            return .number(count + 1)
+        }
+
+        let code = JSONFile.$afterRead.withValue(counter) { rig.run("uninstall") }
+
+        XCTAssertEqual(code, 1)
+        let settings = try rig.sandbox.settings()
+        XCTAssertNotNil(settings["hooks"], "Halo wrote nothing over a file that kept changing")
+        guard case .number(let count)? = settings["count"] else { return XCTFail("the other program's writes are lost") }
+        XCTAssertGreaterThan(count, 1, "Halo read the file again after the first change")
+        XCTAssertTrue(rig.captured.err.contains { $0.contains("settings.json kept changing") }, "\(rig.captured.err)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: rig.sandbox.paths.apps[0].path), "the app stays, so uninstall can run again")
+    }
+
     func test_uninstallRevertsTheTapByTheHelperPathWithItsDataFolder() throws {
         let rig = try installed()
         var settings = try rig.sandbox.settings()
