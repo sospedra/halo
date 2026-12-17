@@ -19,6 +19,9 @@ enum Commands {
     /// The value changes on every request, so each one reaches the app as a new patch.
     static let updateKey = "updates.checkNow"
 
+    /// The owner of notifications (chart 8). No provider lists notifications as a setup step: the choice halo takes them.
+    static let ownerKey = "notifications.owner"
+
     /// The command line as the halo command gets it. `--dev` and `--data <folder>` name the data folder.
     static func main(_ arguments: [String]) -> Int32 {
         guard let invocation = Invocation.parse(arguments) else {
@@ -87,9 +90,14 @@ enum Commands {
     }
 
     /// Turns a setup step on through the running app (chart 13). Doctor names it as the fix of a missing step.
+    /// The notifications step sets the owner to halo (chart 8), which takes them while Halo runs.
     static func setup(_ step: String, _ env: Environment) -> Int32 {
         guard ClaudeSetup.steps.contains(step) else {
             return usage("setup \(step)", env)
+        }
+        guard step != "notifications" else {
+            let owner = Setting(key: ownerKey, value: .text("halo"))
+            return HubCall.send(.set(owner), env, done: "Halo takes Claude Code's notifications while it runs, and gives them back when it quits.")
         }
         let on = Setting(key: ClaudeSetup.switchKey(step), value: .bool(true))
         return HubCall.send(.set(on), env, done: "Halo applies the \(step) step now. Run halo doctor to check it.")

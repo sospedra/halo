@@ -4,7 +4,7 @@ import XCTest
 
 @testable import halo
 
-/// Review findings 01, 04 and 15 on the halo command. Every test runs in a sandbox home folder.
+/// Review findings 01, 04, 15 and 16 on the halo command. Every test runs in a sandbox home folder.
 final class CommandSafetyTests: XCTestCase {
     static let retired = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
     static let renewed = "9e8d7c6b5a4f30211203f4a5b6c7d8e99e8d7c6b5a4f30211203f4a5b6c7d8e9"
@@ -56,6 +56,31 @@ final class CommandSafetyTests: XCTestCase {
         XCTAssertEqual(rig.run("uninstall"), 0)
 
         XCTAssertEqual(try rig.sandbox.settings()["hooks"], settings["hooks"])
+    }
+
+    // MARK: - 16
+
+    func test_review16_setupNotificationsAsksHaloToOwnTheNotifications() throws {
+        let rig = try Rig()
+        let hub = try rig.serve(try Fixture.world("busy"))
+
+        XCTAssertEqual(rig.run("setup", "notifications"), 0)
+
+        XCTAssertEqual(hub.intents, [.set(Setting(key: "notifications.owner", value: .text("halo")))])
+        XCTAssertEqual(rig.captured.err, [])
+    }
+
+    func test_review16_setupOfTheOtherStepsStillTurnsTheirSwitchOn() throws {
+        let rig = try Rig()
+        let hub = try rig.serve(try Fixture.world("busy"))
+
+        XCTAssertEqual(rig.run("setup", "hooks"), 0)
+        XCTAssertEqual(rig.run("setup", "statusLine"), 0)
+
+        XCTAssertEqual(hub.intents, [
+            .set(Setting(key: "setup.claude-code/hooks", value: .bool(true))),
+            .set(Setting(key: "setup.claude-code/statusLine", value: .bool(true))),
+        ])
     }
 
     // MARK: - 01 and 04: the halo command never writes over what it cannot read back
