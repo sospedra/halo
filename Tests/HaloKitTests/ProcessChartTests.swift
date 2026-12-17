@@ -38,35 +38,136 @@ final class ProcessChartTests: XCTestCase {
         XCTAssertEqual(run(.vanished, from: "exited.ok").state, "exited.ok")
     }
 
-    // Row 4: running, listening | exited(0) | exited.ok. Timer 10 s
-    func test_R7_cleanExitStartsTheTenSecondTimer() {
+    // Row 4: running, listening | exited(0), or a status above 128 | gone. No timer
+    func test_R7_cleanExitAndSignalGoAtOnce() {
         for from in ["running", "listening"] {
-            let result = run(.exited(status: 0), from: from)
-            XCTAssertEqual(result.state, "exited.ok", from)
-            XCTAssertEqual(result.effects.started[Kit.afterTimer(chart, pid.raw, "exited.ok")], .seconds(10), from)
-            XCTAssertEqual(result.node?.flags, [], from)
+            for status: Int32 in [0, 129, 137, 143, 255] {
+                let result = run(.exited(status: status), from: from)
+                XCTAssertEqual(result.state, "gone", "\(from) \(status)")
+                XCTAssertEqual(result.effects, [], "\(from) \(status)")
+                XCTAssertEqual(result.node?.flags, [], "\(from) \(status)")
+            }
         }
     }
 
-    // Row 5: running, listening | exited(not 0) | exited.failed. Set facts.exit. Error mark. Timer 10 min
+    // Row 5: running, listening | exited(1...128) | exited.failed. Set facts.exit. Error mark. Timer 60 s
     func test_R7_failedExitMarksTheNode() {
-        let result = run(.exited(status: 1), from: "listening")
-        XCTAssertEqual(result.state, "exited.failed")
-        XCTAssertEqual(result.node?.facts.exit, 1)
-        XCTAssertEqual(result.node?.flags, [.error])
-        XCTAssertEqual(result.effects.started[Kit.afterTimer(chart, pid.raw, "exited.failed")], .seconds(600))
-        XCTAssertEqual(result.effects.notices.map(\.kind), [.processFailed])
+        for status: Int32 in [1, 2, 127, 128] {
+            let result = run(.exited(status: status), from: "listening")
+            XCTAssertEqual(result.state, "exited.failed", "\(status)")
+            XCTAssertEqual(result.node?.facts.exit, status)
+            XCTAssertEqual(result.node?.flags, [.error])
+            XCTAssertEqual(result.effects.started[Kit.afterTimer(chart, pid.raw, "exited.failed")], .seconds(60))
+            XCTAssertEqual(result.effects.notices.map(\.kind), [.processFailed])
+        }
     }
 
-    // Row 6: exited.ok | after 10 s | gone
-    func test_cleanExitIsGoneAfterTenSeconds() {
-        XCTAssertEqual(run(.timer(Kit.afterTimer(chart, pid.raw, "exited.ok")), from: "exited.ok").state, "gone")
-    }
-
-    // Row 7: exited.failed | after 10 min, or its owner's next turnStarted | gone
-    func test_failedExitIsGoneAfterTenMinutesOrTheNextTurn() {
+    // Row 6: exited.failed | after 60 s, or its owner's next turnStarted | gone
+    func test_failedExitIsGoneAfterSixtySecondsOrTheNextTurn() {
         XCTAssertEqual(run(.timer(Kit.afterTimer(chart, pid.raw, "exited.failed")), from: "exited.failed").state, "gone")
         XCTAssertEqual(run(.turnStarted(TurnStart(summary: "again")), from: "exited.failed").state, "gone")
         XCTAssertEqual(run(.exited(status: 0), from: "gone").state, "gone")
+    }
+
+    // A store from an earlier build holds nodes that wait 10 s after a clean exit. Their stored timer still ends them.
+    func test_nodeOfAnEarlierBuildStillGoesOnItsStoredTimer() {
+        XCTAssertEqual(run(.timer(Kit.afterTimer(chart, pid.raw, "exited.ok")), from: "exited.ok").state, "gone")
+    }
+}
+
+/// Chart 3 through the reducer: when a process node leaves the World.
+final class ProcessLeavingTests: XCTestCase {
+    let system = ProviderID("system")
+    let pid = NodeID("system/process/41201")
+    var owns: EdgeID { EdgeID(from: Kit.s1, to: pid, kind: .owns) }
+
+    /// A live World with a session and its running process, which listens when `ports` is not empty.
+    func running(ports: [UInt16] = []) -> World {
+        let session = NodeSeed(kind: .session, project: Kit.lantern, hints: NameHints(title: "web-perf"))
+        let process = NodeSeed(kind: .process, project: Kit.lantern, owner: Kit.s1, hints: NameHints(prompt: "next dev"))
+        var events = [
+            Kit.event(.appeared(session), Kit.s1, at: 1, id: "s"),
+            Kit.event(.appeared(process), pid, at: 2, provider: system, id: "p"),
+        ]
+        if !ports.isEmpty { events.append(Kit.event(.measured(.ports(ports)), pid, at: 3, provider: system, id: "ports")) }
+        return events.reduce(Kit.live()) { reduce($0, $1).0 }
+    }
+
+    func exit(_ status: Int32, from world: World, at seconds: TimeInterval = 4) -> (world: World, effects: [Effect]) {
+        let (next, effects) = reduce(world, Kit.event(.exited(status: status), pid, at: seconds, provider: system, id: "exit"))
+        return (next, effects)
+    }
+
+    func test_endedOrKilledProcessLeavesAtOnce() throws {
+        for ports: [UInt16] in [[], [3000]] {
+            for status: Int32 in [0, 137, 143] {
+                let before = running(ports: ports)
+                XCTAssertNotNil(before.nodes[pid])
+                XCTAssertNotNil(before.edges[owns])
+                let (world, effects) = exit(status, from: before)
+                let patch = try XCTUnwrap(effects.patches.first)
+
+                XCTAssertNil(world.nodes[pid], "status \(status): the node stayed")
+                XCTAssertNil(world.edges[owns], "status \(status): its line stayed")
+                XCTAssertEqual(patch.removedNodes, [pid])
+                XCTAssertEqual(patch.removedEdges, [owns])
+                XCTAssertEqual(patch.nodes, [], "status \(status): the patch still names a node")
+                XCTAssertEqual(effects.started, [:], "status \(status): a timer serves a node that is gone")
+                XCTAssertEqual(effects.notices, [])
+                XCTAssertNotNil(world.nodes[Kit.s1])
+            }
+        }
+    }
+
+    func test_onlyARealFailureStays() throws {
+        let chart = Charts.process
+        for status: Int32 in [1, 2, 127, 128] {
+            let (world, effects) = exit(status, from: running())
+            let node = try XCTUnwrap(world.nodes[pid], "status \(status): a real failure left")
+            XCTAssertEqual(ChartLooks().look(of: node), .exitedFailed)
+            XCTAssertEqual(node.flags, [.error])
+            XCTAssertEqual(node.facts.exit, status)
+            XCTAssertEqual(effects.started, [Kit.afterTimer(chart, pid.raw, "exited.failed"): .seconds(60)])
+        }
+        for status: Int32 in [0, 129, 137, 143, 255] {
+            XCTAssertNil(exit(status, from: running()).world.nodes[pid], "status \(status) is no failure")
+        }
+
+        let failed = exit(1, from: running()).world
+        let timer = Kit.event(.timer(Kit.afterTimer(chart, pid.raw, "exited.failed")), pid, at: 64, provider: Kit.halo, id: "t")
+        let (after, effects) = reduce(failed, timer)
+        XCTAssertNil(after.nodes[pid], "the failure stayed past 60 s")
+        XCTAssertNil(after.edges[owns])
+        XCTAssertEqual(effects.patches.first?.removedNodes, [pid])
+
+        let turn = Kit.event(.turnStarted(TurnStart(summary: "fix it")), Kit.s1, at: 10, id: "turn")
+        XCTAssertNil(reduce(failed, turn).0.nodes[pid], "a new turn of its session did not clear it")
+    }
+
+    /// A store from an earlier build: a node that waits after a clean exit, one that a signal ended, and an old
+    /// failure leave when the store loads, with no timer. A failure of 20 s ago stays for the 40 s it has left.
+    func test_loadDropsTheDeadProcessesOfAnEarlierBuild() {
+        var world = Kit.world(Kit.node(Kit.s1, .session, state: "live.idle"))
+        let states: [(String, StatePath, Int32?, TimeInterval)] = [
+            ("ok", "exited.ok", nil, -5), ("killed", "exited.failed", 143, -20), ("old", "exited.failed", 1, -300),
+            ("recent", "exited.failed", 1, -20), ("alive", "running", nil, -300),
+        ]
+        for (name, state, status, age) in states {
+            var node = Kit.node(NodeID("system/process/\(name)"), .process, state: state, owner: Kit.s1, name: name)
+            node.since = Kit.at(age)
+            node.facts.exit = status
+            world.nodes[node.id] = node
+            world.edges[EdgeID(from: Kit.s1, to: node.id, kind: .owns)] = Edge(from: Kit.s1, to: node.id, kind: .owns, last: Kit.t0)
+        }
+        let core = NodeID("halo/core")
+        world = reduce(world, Kit.event(.lifecycle(.launched), core, provider: Kit.halo, id: "l1")).0
+        let (loaded, effects) = reduce(world, Kit.event(.lifecycle(.loaded), core, provider: Kit.halo, id: "l2"))
+
+        let left = Set(loaded.nodes.values.filter { $0.kind == .process }.map(\.name))
+        XCTAssertEqual(left, ["recent", "alive"])
+        XCTAssertEqual(loaded.edges.count, 2)
+        let timers = effects.started.filter { $0.key.chart == "process" }
+        XCTAssertEqual(timers, [Kit.afterTimer(Charts.process, "system/process/recent", "exited.failed"): .seconds(40)])
+        XCTAssertEqual(effects.patches.first?.removedNodes.count, 3)
     }
 }

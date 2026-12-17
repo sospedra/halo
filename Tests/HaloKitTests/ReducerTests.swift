@@ -257,7 +257,7 @@ extension ReducerTests {
         world = reduce(world, Kit.event(.exited(status: 1), pid, at: 4, provider: ProviderID("system"), id: "p3")).0
         XCTAssertEqual(world.nodes[pid]?.state, "exited.failed")
         world = reduce(world, Kit.event(.turnStarted(TurnStart(summary: "fix it")), at: 5, id: "t2")).0
-        XCTAssertEqual(world.nodes[pid]?.state, "gone")
+        XCTAssertNil(world.nodes[pid])
     }
 
     func test_R15_firstGlanceReadingsLandInFacts() {
@@ -418,5 +418,175 @@ final class ContractC1Tests: XCTestCase {
         (world, effects) = reduce(world, Kit.intent(.send(Kit.s1, text: "hi", mentions: []), id: "send1"))
         XCTAssertEqual(effects.patches.first?.sends.map(\.id), [EventID("send1")])
         XCTAssertEqual(world.sends[EventID("send1")]?.state, "sending")
+    }
+}
+
+/// A patch holds what its event changed, all of it and nothing else, however large the World is.
+final class PatchTests: XCTestCase {
+    static let sessions = 400
+    static let jobs = 4
+    let system = ProviderID("system")
+
+    static func session(_ index: Int) -> NodeID { NodeID("claude-code/session/large-\(index)") }
+    static func job(_ index: Int, _ part: Int) -> NodeID { NodeID("system/process/\(10_000 + index * 10 + part)") }
+
+    /// A live World of 2,000 made-up nodes: 400 idle sessions with four running processes each.
+    static func largeWorld() -> World {
+        var world = Kit.live()
+        for index in 0..<sessions {
+            var session = Kit.node(session(index), state: "live.idle", name: "session-\(index)")
+            session.project = ProjectID("/Users/dev/code/project-\(index % 8)")
+            world.nodes[session.id] = session
+            for part in 0..<jobs {
+                let job = Kit.node(job(index, part), .process, state: "running", owner: session.id, name: "job-\(part)")
+                world.nodes[job.id] = job
+                world.edges[EdgeID(from: session.id, to: job.id, kind: .owns)] = Edge(from: session.id, to: job.id, kind: .owns, last: Kit.t0)
+            }
+        }
+        world.colors = Palette.assign(world.nodes, world.edges, previous: [:])
+        return world
+    }
+
+    func patch(_ world: World, _ event: Event) throws -> (World, WorldPatch) {
+        let (next, effects) = reduce(world, event)
+        return (next, try XCTUnwrap(effects.patches.first))
+    }
+
+    func test_patchHoldsOnlyWhatChanged() throws {
+        var world = Self.largeWorld()
+        XCTAssertEqual(world.nodes.count, 2_000)
+        let session = Self.session(7)
+        var patch: WorldPatch
+
+        (world, patch) = try self.patch(world, Kit.event(.measured(.cost(3)), session, at: 1, id: "cost"))
+        var expected = WorldPatch(at: Kit.at(1))
+        expected.nodes = [try XCTUnwrap(world.nodes[session])]
+        XCTAssertEqual(patch, expected, "one reading changed one node of 2,000")
+
+        (world, patch) = try self.patch(world, Kit.event(.measured(.cost(3)), session, at: 2, id: "same"))
+        XCTAssertEqual(patch, WorldPatch(at: Kit.at(2)), "the same reading changed nothing")
+
+        let job = Self.job(7, 0)
+        (world, patch) = try self.patch(world, Kit.event(.exited(status: 0), job, at: 3, provider: system, id: "exit"))
+        expected = WorldPatch(at: Kit.at(3))
+        expected.removedNodes = [job]
+        expected.removedEdges = [EdgeID(from: session, to: job, kind: .owns)]
+        XCTAssertEqual(patch, expected, "a process that ended took its node and its line, and nothing else")
+    }
+
+    /// Every patch of the busy day, and of a turn with every kind of record, on top of the large World:
+    /// a surface that applies the patches holds the reducer's World, and no patch names a record that did not change.
+    func test_patchesOfABusyDayRebuildTheWorldAndNameNoUnchangedRecord() throws {
+        let start = Self.largeWorld()
+        let events = try ReplayTests.load("Fixtures/logs/busy-day.jsonl") + turnWithEveryRecord()
+        var world = start
+        var copy = SurfaceCopy(world: start)
+        for event in events {
+            let (next, patch) = try self.patch(world, event)
+            if event.kind.name != "lifecycle" { assertNamesOnlyChanges(patch, since: world, event) }
+            copy.apply(patch)
+            assertSame(copy.world, next, event)
+            world = next
+        }
+        XCTAssertGreaterThan(world.nodes.count, 2_000)
+    }
+
+    /// Calls by a subagent through a tool server and on files, a turn stopped with a call open, a request,
+    /// processes that listen, fail and end, lines between sessions, sessions that vanish and end, and an hour of silence.
+    func turnWithEveryRecord() -> [Event] {
+        let (first, second, third, fourth) = (Self.session(1), Self.session(2), Self.session(3), Self.session(4))
+        let helper = NodeID("claude-code/subagent/large-helper")
+        let pid = NodeID("system/process/99001")
+        let search = Kit.call("c-search", "mcp__tracker__list", .call, "open items", server: "tracker", by: helper)
+        let write = Kit.call("c-write", "Write", .write, "notes.md", paths: ["/Users/dev/code/project-1/notes.md"], by: helper)
+        let read = Kit.call("c-read", "Read", .read, "notes.md", paths: ["/Users/dev/code/project-1/notes.md"])
+        let open = Kit.call("c-open", "mcp__tracker__get", .call, "item 4", server: "tracker")
+        let other = Kit.call("c-other", "mcp__tracker__get", .call, "item 5", server: "tracker")
+        let ask = PermissionRequest(id: PermissionID("large-ask"), call: Kit.call("c-ask", "Bash", .run, "rm -rf build"))
+        let seed = NodeSeed(kind: .process, project: ProjectID("/Users/dev/code/project-2"), owner: second, hints: NameHints(prompt: "vitest"))
+        let message = MessageEnd(hash: "h1", summary: "status?", peer: second)
+        let kinds: [(EventKind, NodeID, ProviderID)] = [
+            (.appeared(NodeSeed(kind: .subagent, project: ProjectID("/Users/dev/code/project-1"), owner: first)), helper, Kit.claude),
+            (.turnStarted(TurnStart(summary: "Check the tracker")), first, Kit.claude),
+            (.toolStarted(search), first, Kit.claude), (.toolEnded(search.id, .ok("4 items")), first, Kit.claude),
+            (.toolStarted(write), first, Kit.claude), (.toolEnded(write.id, .ok("written")), first, Kit.claude),
+            (.toolStarted(read), second, Kit.claude), (.toolEnded(read.id, .ok("read")), second, Kit.claude),
+            (.toolEnded(ToolCallID("c-never-started"), .failed("lost")), first, Kit.claude),
+            (.toolStarted(open), first, Kit.claude), (.toolStarted(other), Self.session(9), Kit.claude),
+            (.turnEnded(.interrupted), first, Kit.claude),
+            (.blocked(.permission(ask)), second, Kit.claude), (.unblocked, second, Kit.claude),
+            (.appeared(seed), pid, system), (.measured(.pid(99_001)), pid, system),
+            (.measured(.ports([5173])), pid, system), (.measured(.ports([])), pid, system),
+            (.exited(status: 1), pid, system), (.turnStarted(TurnStart(summary: "Fix it")), second, Kit.claude),
+            (.exited(status: 143), Self.job(2, 1), system), (.vanished, Self.job(2, 2), system),
+            (.linked(to: second, .becomes, note: "fork"), first, Kit.claude),
+            (.messageSent(message), first, Kit.claude),
+            (.messageReceived(MessageEnd(hash: "h1", summary: "status?", peer: first)), second, Kit.claude),
+            (.usageWindow(UsageWindow(name: "session", used: 0.4, resetsAt: Kit.at(9_000))), first, Kit.claude),
+            (.slept(Wake(at: Kit.at(8_000))), third, Kit.claude),
+            (.vanished, third, Kit.claude), (.ended, fourth, Kit.claude),
+            (.unknown(name: "later", payload: Data()), first, Kit.claude),
+        ]
+        let turn = kinds.enumerated().map { index, kind in
+            Event(id: EventID("turn-\(index)"), at: Kit.at(100_000 + Double(index) * 7), provider: kind.2, subject: kind.1, kind: kind.0)
+        }
+        let late = Event(id: EventID("turn-late"), at: Kit.at(110_000), provider: Kit.claude, subject: first, kind: .measured(.context(0.5)))
+        return turn + [late]
+    }
+
+    func assertNamesOnlyChanges(_ patch: WorldPatch, since world: World, _ event: Event, line: UInt = #line) {
+        let same = patch.nodes.filter { world.nodes[$0.id] == $0 }.map(\.id.raw)
+            + patch.edges.filter { world.edges[$0.id] == $0 }.map(\.id.raw)
+            + patch.permissions.filter { world.permissions[$0.id] == $0 }.map(\.id.raw)
+            + patch.removedNodes.filter { world.nodes[$0] == nil }.map(\.raw)
+            + patch.removedEdges.filter { world.edges[$0] == nil }.map(\.raw)
+        XCTAssertEqual(same, [], "\(event.id.raw) \(event.kind.name): the patch names records that did not change", line: line)
+    }
+
+    func assertSame(_ copy: World, _ world: World, _ event: Event, line: UInt = #line) {
+        let what = "\(event.id.raw) \(event.kind.name)"
+        let nodes = Set(copy.nodes.keys).union(world.nodes.keys).filter { copy.nodes[$0] != world.nodes[$0] }.map(\.raw)
+        let edges = Set(copy.edges.keys).union(world.edges.keys).filter { copy.edges[$0] != world.edges[$0] }.map(\.raw)
+        XCTAssertEqual(nodes.sorted(), [], "\(what): nodes the patch missed", line: line)
+        XCTAssertEqual(edges.sorted(), [], "\(what): edges the patch missed", line: line)
+        XCTAssertEqual(copy.permissions, world.permissions, what, line: line)
+        XCTAssertEqual(copy.usage, world.usage, what, line: line)
+        XCTAssertEqual(copy.sends, world.sends, what, line: line)
+        XCTAssertEqual(copy.settings, world.settings, what, line: line)
+        XCTAssertEqual(copy.muted, world.muted, what, line: line)
+        XCTAssertEqual(copy.core, world.core, what, line: line)
+        XCTAssertEqual(copy.providers, world.providers, what, line: line)
+        XCTAssertEqual(copy.notices, world.notices, what, line: line)
+        XCTAssertEqual(copy.setup, world.setup, what, line: line)
+        XCTAssertEqual(copy.setupReasons, world.setupReasons, what, line: line)
+        XCTAssertEqual(copy.at, world.at, what, line: line)
+        let colors = world.colors.filter { copy.colors[$0.key] != $0.value }.keys.map(\.raw)
+        XCTAssertEqual(colors.sorted(), [], "\(what): colors the patch missed", line: line)
+    }
+}
+
+/// A surface's copy of the World. It changes only as the patches say.
+struct SurfaceCopy {
+    var world: World
+
+    mutating func apply(_ patch: WorldPatch) {
+        world.at = patch.at
+        for node in patch.nodes { world.nodes[node.id] = node }
+        for edge in patch.edges { world.edges[edge.id] = edge }
+        for permission in patch.permissions { world.permissions[permission.id] = permission }
+        for send in patch.sends { world.sends[send.id] = send }
+        for id in patch.removedNodes { world.nodes[id] = nil }
+        for id in patch.removedEdges { world.edges[id] = nil }
+        for id in patch.removedPermissions { world.permissions[id] = nil }
+        for id in patch.removedSends { world.sends[id] = nil }
+        world.usage = patch.usage ?? world.usage
+        world.core = patch.core ?? world.core
+        world.muted = patch.muted ?? world.muted
+        world.colors.merge(patch.colors) { _, new in new }
+        world.providers.merge(patch.providers) { _, new in new }
+        world.notices.merge(patch.notices) { _, new in new }
+        world.setup.merge(patch.setup) { _, new in new }
+        world.setupReasons.merge(patch.setupReasons) { _, new in new }
+        world.settings.merge(patch.settings) { _, new in new }
     }
 }

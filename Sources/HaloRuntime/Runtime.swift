@@ -153,7 +153,7 @@ public actor Runtime {
     private func apply(_ event: Event) async {
         guard await isNew(event.id) else { return }
         guard !Absorbed.holds(event) else { return await absorb(event) }
-        let (next, effects) = parts.reduce(world, event)
+        let (next, effects) = parts.reduce(World.taken(from: &world), event)
         world = next
         runner.run(effects, into: &queue)
         armFlush()

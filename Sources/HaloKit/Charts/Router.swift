@@ -112,6 +112,7 @@ enum Router {
 
     static func run(_ target: Target?, _ event: Event, _ scope: inout Scope) -> [Effect] {
         guard let target, var state = target.slot.state(in: scope.world) else { return [] }
+        scope.touched?.save(target.slot, from: scope.world)
         scope.instance = target.slot.instance
         var effects: [Effect] = []
         if state.isEmpty && target.lazy {
@@ -145,9 +146,14 @@ enum Router {
         }
     }
 
+    /// Every turn start asks for its session's processes, so the scan reads each node in place and copies none.
     static func owned(_ owner: NodeID, _ kind: NodeKind, _ world: World) -> [Target] {
-        world.nodes.values.filter { $0.owner == owner && $0.kind == kind }.sorted { $0.id.raw < $1.id.raw }
-            .compactMap { Target.node($0.id, in: world) }
+        let nodes = world.nodes
+        var owned: [NodeID] = []
+        for index in nodes.indices where nodes.values[index].kind == kind && nodes.values[index].owner == owner {
+            owned.append(nodes.keys[index])
+        }
+        return owned.sorted { $0.raw < $1.raw }.compactMap { Target.node($0, in: world) }
     }
 
     static func sends(of node: NodeID, _ world: World) -> [Target] {

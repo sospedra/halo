@@ -34,10 +34,20 @@ extension World {
         edges[id]?.last = max(edge.last, at)
     }
 
+    /// The edges that count an event older than an hour.
+    func stale(at: Date) -> [EdgeID] {
+        var stale: [EdgeID] = []
+        for index in edges.indices {
+            guard let first = edges.values[index].beats.first, at.timeIntervalSince(first) >= Self.hour else { continue }
+            stale.append(edges.keys[index])
+        }
+        return stale
+    }
+
     /// Every edge drops the events older than an hour.
     mutating func fade(at: Date) {
-        for (id, edge) in edges where edge.beats.first.map({ at.timeIntervalSince($0) >= Self.hour }) ?? false {
-            recount(id, beats: edge.beats, at: at)
+        for id in stale(at: at) {
+            recount(id, beats: edges[id]?.beats ?? [], at: at)
         }
     }
 

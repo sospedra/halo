@@ -31,13 +31,14 @@ final class CoreChartTests: XCTestCase {
         world.nodes[Kit.s1]?.facts.wake = Wake(at: Kit.at(300))
         let pid = NodeID("system/process/9")
         world.nodes[pid] = Kit.node(pid, .process, state: "exited.failed", owner: Kit.s1, name: "vitest")
+        world.nodes[pid]?.since = Kit.at(80)
         let ask = PermissionID("p1")
         world.permissions[ask] = Permission(id: ask, node: Kit.s1, call: Kit.call("t1"), risk: .low, state: "pending", since: Kit.t0)
         world.usage = [UsageWindow(name: "session", used: 0.5, resetsAt: Kit.at(3600), state: "ok")]
         let loaded = Kit.step(chart, "core", from: "booting.loading", in: world, Kit.event(.lifecycle(.loaded), NodeID("halo/core"), at: 100, provider: Kit.halo))
         XCTAssertEqual(loaded.effects.started, [
             TimerID(chart: "session", instance: Kit.s1.raw, name: "wake"): .seconds(260),
-            Kit.afterTimer(Charts.process, pid.raw, "exited.failed"): .seconds(500),
+            Kit.afterTimer(Charts.process, pid.raw, "exited.failed"): .seconds(40),
             Kit.afterTimer(Charts.permission, ask.raw, "pending"): .seconds(500),
             TimerID(chart: "usageWindow", instance: "session", name: "reset"): .seconds(3500),
         ])

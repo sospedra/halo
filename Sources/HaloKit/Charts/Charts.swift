@@ -16,6 +16,7 @@ public struct Scope: ChartInstance, Sendable {
     public var world: World
     public var instance: String
     public var call: ToolCall?          // the call that the event ends. Charts 1, 4 and 5 read it
+    var touched: Touched?               // the records the event changes, as they were. The patch reads them (Reducer.swift)
 
     public init(world: World, instance: String = "", call: ToolCall? = nil) {
         self.world = world

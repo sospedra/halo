@@ -12,8 +12,9 @@ enum Timers {
         Interpreter(chart: chart).rearm(state, instance: instance, elapsed: .span(now.timeIntervalSince(since)))
     }
 
+    /// A process node that leaves the World with this load gets no timer (Proc.isLeftover).
     static func nodes(_ world: World, _ now: Date) -> [Effect] {
-        world.nodes.values.sorted { $0.id.raw < $1.id.raw }.flatMap { node in
+        world.nodes.values.filter { !Proc.isLeftover($0, at: now) }.sorted { $0.id.raw < $1.id.raw }.flatMap { node in
             let wake = node.facts.wake.map {
                 [Effect.startTimer(Session.timer(node.id.raw, "wake"), .span($0.at.timeIntervalSince(now) + Session.wakeGrace))]
             } ?? []
