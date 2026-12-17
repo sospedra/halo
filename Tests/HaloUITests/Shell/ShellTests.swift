@@ -1,4 +1,5 @@
 #if DEBUG
+import HaloFixtures
 import HaloKit
 import HaloUI
 import XCTest
@@ -105,6 +106,53 @@ final class ShellRuleTests: XCTestCase {
         XCTAssertTrue(model.flag(ShellSettings.dockIcon))
         XCTAssertTrue(model.facts.isLive)
         XCTAssertEqual(model.world.muted, [.project(ProjectID("halo"))])
+    }
+}
+
+/// The toolbar and the menu bar read the facts of the shell's model. The model keeps them in step with each patch.
+final class ShellFactsTests: XCTestCase {
+    /// The busy day through the reducer, then sessions that need you, fail, go dormant and leave.
+    /// After every patch the model's facts are the facts of its whole World.
+    @MainActor func test_factsFollowPatches() throws {
+        let model = ShellModel(looks: ShellLooks())
+        var world = World(at: .distantPast)
+        var seen: [WorldFacts] = []
+        for event in try FixtureProvider.load(Checkout.fixtures.appending(path: "logs/busy-day.jsonl")) + Self.lateDay() {
+            let (next, effects) = reduce(world, event)
+            world = next
+            for case .publish(let patch) in effects { model.apply(patch) }
+            XCTAssertEqual(model.facts, WorldFacts(model.world, looks: model.looks), "\(event.id.raw) \(event.kind.name)")
+            seen.append(model.facts)
+        }
+        XCTAssertTrue(seen.contains { $0.working > 0 && $0.idle > 0 })
+        XCTAssertTrue(seen.contains { $0.needsYou > 0 && $0.waiting > 0 })
+        XCTAssertTrue(seen.contains { $0.liveSessions.count >= 3 })
+        XCTAssertTrue(seen.contains { $0.isLive && $0.link == .hooked })
+        XCTAssertEqual(seen.last?.liveSessions, [], "every session ended, vanished or was swept")
+        XCTAssertEqual(seen.last?.hasRecentSession, false, "the last dormant session rested two days")
+
+        model.show(world)
+        XCTAssertEqual(model.facts, WorldFacts(world, looks: model.looks))
+    }
+
+    /// After the busy day: a request on one session, then each live session vanishes or ends, an hourly sweep,
+    /// and a reading two days later.
+    static func lateDay() throws -> [Event] {
+        let day = try FixtureProvider.load(Checkout.fixtures.appending(path: "logs/busy-day.jsonl"))
+        let end = try XCTUnwrap(day.last?.at)
+        let world = day.reduce(World(at: .distantPast)) { reduce($0, $1).0 }
+        let live = WorldFacts(world, looks: ShellLooks()).liveSessions.sorted { $0.raw < $1.raw }
+        let call = ToolCall(id: ToolCallID("late-call"), tool: "Bash", verb: .run, summary: "rm -rf build")
+        let ask = PermissionRequest(id: PermissionID("late-ask"), call: call)
+        var kinds: [(EventKind, NodeID)] = live.prefix(1).flatMap { [(.blocked(.permission(ask)), $0), (.unblocked, $0)] }
+        kinds += live.enumerated().map { index, id in (index % 2 == 0 ? EventKind.vanished : .ended, id) }
+        kinds.append((.timer(TimerID(chart: "core", instance: "core", name: "sweep")), NodeID("halo/core")))
+        var events = kinds.enumerated().map { index, kind in
+            Event(id: EventID("late-\(index)"), at: end.addingTimeInterval(Double(index + 1) * 30), provider: ProviderID("claude-code"), subject: kind.1, kind: kind.0)
+        }
+        let usage = UsageWindow(name: "session", used: 0.1, resetsAt: nil)
+        events.append(Event(id: EventID("late-usage"), at: end.addingTimeInterval(2 * 86_400), provider: ProviderID("claude-code"), subject: NodeID("halo/core"), kind: .usageWindow(usage)))
+        return events
     }
 }
 

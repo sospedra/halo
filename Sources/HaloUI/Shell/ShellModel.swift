@@ -28,24 +28,36 @@ public enum ShellSettings {
 @MainActor @Observable public final class ShellModel {
     public private(set) var world = World(at: .distantPast)
     public private(set) var ui = UIMachine()
+    /// What the toolbar and the menu bar show about the World. It follows each patch, and it changes only when
+    /// a fact changed, so a view that reads it draws again only then.
+    public private(set) var facts: WorldFacts
     @ObservationIgnored public let looks: any LookSource
+    @ObservationIgnored private var ledger: FactsLedger
 
     public init(looks: any LookSource) {
         self.looks = looks
+        ledger = FactsLedger(World(at: .distantPast), looks: looks)
+        facts = ledger.facts
     }
-
-    public var facts: WorldFacts { WorldFacts(world, looks: looks) }
 
     public func flag(_ key: String) -> Bool { ShellSettings.flag(key, in: world.settings) }
 
     public func show(_ next: World) {
         world = next
+        ledger = FactsLedger(next, looks: looks)
+        publishFacts()
     }
 
-    /// The whole copy: the graph's fields, plus Core, setup, settings, sends and mutes.
+    /// The whole copy, changed in place: the graph's fields, plus Core, setup, settings, sends and mutes.
     public func apply(_ patch: WorldPatch) {
-        world = Self.applying(patch, to: world)
+        Self.apply(patch, to: &world)
+        ledger.apply(patch, to: world, looks: looks)
+        publishFacts()
         ui.handle(.patch(patch))
+    }
+
+    private func publishFacts() {
+        if ledger.facts != facts { facts = ledger.facts }
     }
 
     @discardableResult
@@ -59,8 +71,8 @@ public enum ShellSettings {
         ui.update(map)
     }
 
-    static func applying(_ patch: WorldPatch, to world: World) -> World {
-        var next = world.applying(patch)
+    static func apply(_ patch: WorldPatch, to next: inout World) {
+        applyGraph(patch, to: &next)
         if let core = patch.core { next.core = core }
         next.setup.merge(patch.setup) { _, new in new }
         next.setupReasons.merge(patch.setupReasons) { _, new in new }
@@ -68,7 +80,21 @@ public enum ShellSettings {
         for send in patch.sends { next.sends[send.id] = send }
         for id in patch.removedSends { next.sends[id] = nil }
         if let muted = patch.muted { next.muted = muted }
-        return next
+    }
+
+    /// The fields `World.applying` sets, here with no copy of the World: a patch costs what it holds.
+    static func applyGraph(_ patch: WorldPatch, to next: inout World) {
+        next.at = patch.at
+        for node in patch.nodes { next.nodes[node.id] = node }
+        for edge in patch.edges { next.edges[edge.id] = edge }
+        for permission in patch.permissions { next.permissions[permission.id] = permission }
+        for id in patch.removedNodes { next.nodes[id] = nil }
+        for id in patch.removedEdges { next.edges[id] = nil }
+        for id in patch.removedPermissions { next.permissions[id] = nil }
+        if let usage = patch.usage { next.usage = usage }
+        next.colors.merge(patch.colors) { _, new in new }
+        next.providers.merge(patch.providers) { _, new in new }
+        next.notices.merge(patch.notices) { _, new in new }
     }
 }
 
