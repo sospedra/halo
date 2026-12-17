@@ -18,6 +18,9 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
     public private(set) var agentOwnsNotices = false
     public var pane = SettingsPane.general
     public var query = ""
+    /// Values a file outside the World owns, such as Advanced › Port in config.json. Each shows in place of the
+    /// World's copy and of the row's default, until the person changes the row here.
+    public var configured: [String: SettingValue] = [:]
     @ObservationIgnored public var send: @MainActor (Intent) -> Void
     /// The buttons the app runs itself, such as Open the data folder.
     @ObservationIgnored public var perform: @MainActor (SettingButton) -> Void = { _ in }
@@ -51,12 +54,13 @@ public struct MutedRow: Identifiable, Sendable, Hashable {
 
     /// The row's value, or its default.
     public func value(of row: SettingRow) -> SettingValue? {
-        row.key.flatMap { values[$0] } ?? row.fallback
+        row.key.flatMap { configured[$0] ?? values[$0] } ?? row.fallback
     }
 
     /// Writes one setting.
     public func set(_ key: String, _ value: SettingValue) {
         values[key] = value
+        configured[key] = nil
         if key.hasPrefix(KeyMap.settingPrefix) { keyMap = KeyMap(settings: values) }
         send(.set(Setting(key: key, value: value)))
     }

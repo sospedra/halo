@@ -83,6 +83,32 @@ import XCTest
         }
     }
 
+    /// Advanced › Port shows the port config.json names: not the table's default, not an older copy in the World.
+    /// A port the person types shows at once.
+    func test_settingsShowsTheConfiguredPort() throws {
+        let store = SettingsStore()
+        var sent: [Intent] = []
+        store.send = { sent.append($0) }
+        let row = try XCTUnwrap(SettingsTable.row("advanced.port"))
+        var world = try Scenes.world("busy")
+        store.configured = [row.id: .number(47812)]
+
+        store.show(world)
+        XCTAssertEqual(store.value(of: row), .number(47812))
+        XCTAssertEqual(store.number(row), 47812)
+
+        world.settings[row.id] = .number(47999)
+        store.show(world)
+        var patch = WorldPatch(at: world.at)
+        patch.settings = [row.id: .number(47999)]
+        store.apply(patch, to: world)
+        XCTAssertEqual(store.number(row), 47812, "the World's copy from an older run does not hide the real port")
+
+        store.set(row.id, .number(48000))
+        XCTAssertEqual(store.number(row), 48000)
+        XCTAssertEqual(sent.last, .set(Setting(key: row.id, value: .number(48000))))
+    }
+
     /// Changes a row the way its control does.
     private func change(_ row: SettingRow, in store: SettingsStore) {
         switch row.control {
