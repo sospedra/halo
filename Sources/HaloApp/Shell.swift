@@ -41,6 +41,8 @@ import Observation
     weak var window: NSWindow?
     private(set) lazy var onboarding = makeOnboarding()
     private let launchedAt = ContinuousClock.now
+    /// The moment of the launch, for the launch mark.
+    let launched = Date()
     private var tasks: [Task<Void, Never>] = []
 
     init(options: LaunchOptions) throws {

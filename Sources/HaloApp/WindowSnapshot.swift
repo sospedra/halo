@@ -24,7 +24,7 @@ import SwiftUI
         let sky = SkyLook(settings: shell.settings.values)
         let image = shell.model.ui.isHistory
             ? try compose(Shot(scene: shell.history.scene, sky: sky, window: shell.window), chrome: historyChrome(shell))
-            : try compose(Shot(scene: shell.scene, sky: sky, window: shell.window), chrome: ShellChrome(shell: shell))
+            : try compose(Shot(scene: shell.scene, sky: sky, window: shell.window), chrome: chrome(shell))
         guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { throw Failure.noPNG }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: file)
@@ -36,6 +36,14 @@ import SwiftUI
             HistoryChrome(history: shell.history).environment(\.historyOpaqueGlass, true)
             ShellChrome(shell: shell)
             HistoryInspector(history: shell.history)
+        }
+    }
+
+    /// The chrome, under the launch mark while the launch lasts.
+    private static func chrome(_ shell: Shell) -> some View {
+        ZStack {
+            ShellChrome(shell: shell)
+            LaunchMarkLayer(since: shell.launched, sky: SkyLook(settings: shell.settings.values))
         }
     }
 

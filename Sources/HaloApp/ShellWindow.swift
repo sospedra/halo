@@ -25,6 +25,7 @@ struct ShellWindow: View {
                     .padding(InspectorMetrics.margin)
                     .transition(entrance.transition)
             }
+            LaunchMarkLayer(since: shell.launched, sky: sky)
         }
         .ignoresSafeArea()
         .animation(entrance.animation, value: shell.inspector.isOpen)
