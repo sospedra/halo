@@ -5,7 +5,7 @@ import HaloSystem
 import XCTest
 
 /// A process table in memory. A signalled process leaves it, unless the test says it ignores that signal.
-final class FakeProcesses: @unchecked Sendable {
+final class SignalledProcesses: @unchecked Sendable {
     struct Entry {
         var parent: Int32
         var started: Date
@@ -48,8 +48,8 @@ final class ProcessEnderTests: XCTestCase {
     func mark(_ pid: Int32, agent: Bool = false) -> ProcessMark { ProcessMark(pid: pid, seen: seen, isAgent: agent) }
 
     /// Session 100 with a shell 110 that runs a server 111, an orphan 200 with a child 201, and another session 300.
-    func table() -> FakeProcesses {
-        let processes = FakeProcesses()
+    func table() -> SignalledProcesses {
+        let processes = SignalledProcesses()
         let before = seen.addingTimeInterval(-60)
         for (pid, parent) in [(100, 50), (110, 100), (111, 110), (200, 1), (201, 200), (300, 50), (310, 300)] as [(Int32, Int32)] {
             processes.add(pid, parent: parent, started: before)
