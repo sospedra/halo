@@ -321,7 +321,6 @@ public final class InspectorController {
         let start = fresh.first?.at ?? .distantFuture
         let older = (transcripts[node] ?? []).filter { !ids.contains($0.id) && $0.at <= start }
         if older + fresh != transcripts[node] { transcripts[node] = older + fresh }
-        if page.count < InspectorMetrics.transcriptPage { readToStart.insert(node) }
         fill(node)
     }
 
@@ -341,22 +340,26 @@ public final class InspectorController {
     /// A busy turn can hold hundreds of steps and no message, so one page is often not enough.
     private func readOlder(_ node: NodeID) async {
         var gained = 0
-        for _ in 0..<InspectorMetrics.transcriptFillPages where gained < InspectorMetrics.transcriptFill && !readToStart.contains(node) {
+        for _ in 0..<InspectorMetrics.transcriptFillPages where gained < InspectorMetrics.transcriptFill {
             guard let older = await readPage(before: node) else { return }
             gained += ChatRows.shown(older, steps: showsSteps).count
         }
     }
 
-    /// Adds the page before the oldest row read. Returns its new rows, or nil when there is no page before.
+    /// Adds the page before the oldest row read. Returns its new rows, or nil when the read failed or the
+    /// page holds none: the transcript is then read back to its first row.
     private func readPage(before node: NodeID) async -> [TranscriptItem]? {
         guard let oldest = transcripts[node]?.first else { return nil }
         let before = Page(before: oldest.id, limit: InspectorMetrics.transcriptPage)
         guard let page = try? await hub.transcript(node, before) else { return nil }
         let known = Set((transcripts[node] ?? []).map(\.id))
         let older = page.reversed().filter { !known.contains($0.id) }
-        if !older.isEmpty { transcripts[node] = older + (transcripts[node] ?? []) }
-        if page.count < InspectorMetrics.transcriptPage { readToStart.insert(node) }
-        return page.count < InspectorMetrics.transcriptPage && older.isEmpty ? nil : older
+        guard !older.isEmpty else {
+            readToStart.insert(node)
+            return nil
+        }
+        transcripts[node] = older + (transcripts[node] ?? [])
+        return older
     }
 
     /// A connection's and an artifact's calls come from the sessions that make them, so they read every node.
