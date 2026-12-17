@@ -59,9 +59,12 @@ extension Scope {
 }
 
 extension Duration {
-    /// A timer span from seconds. A span in the past is zero.
+    /// No chart waits a year. A longer span comes from a wild input, such as a wake time of 1e19 ms.
+    static let longestSpan: TimeInterval = 365 * 24 * 3600
+
+    /// A timer span from seconds. A span in the past, or NaN, is zero. A span past a year is a year.
     static func span(_ seconds: TimeInterval) -> Duration {
-        .milliseconds(Int64((max(0, seconds) * 1000).rounded()))
+        .milliseconds(Int64((min(max(0, seconds), longestSpan) * 1000).rounded()))
     }
 }
 

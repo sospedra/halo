@@ -56,7 +56,7 @@ public enum Diagnostics {
 
     static func usage(_ world: World) -> [String] {
         ["Usage"] + world.usage.map { window in
-            "\(window.name): \(window.used.map { "\(Int(($0 * 100).rounded()))%" } ?? "unknown") · \(window.state)"
+            "\(window.name): \(window.used.flatMap { Int(exactly: ($0 * 100).rounded()) }.map { "\($0)%" } ?? "unknown") · \(window.state)"
         }
     }
 

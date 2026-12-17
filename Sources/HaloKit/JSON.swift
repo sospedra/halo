@@ -24,14 +24,23 @@ public enum HaloJSON {
         try container.encode(text(of: date))
     }
 
+    private static let earliest = Date.distantPast.timeIntervalSince1970 * 1000
+    private static let latest = Date.distantFuture.timeIntervalSince1970 * 1000
+
     /// Rounds to the nearest millisecond, then writes whole seconds and the milliseconds apart,
     /// so a binary fraction such as 0.1229999 never turns into .122.
     static func text(of date: Date) -> String {
-        let millis = Int64((date.timeIntervalSince1970 * 1000).rounded())
-        let seconds = millis.quotientAndRemainder(dividingBy: 1000)
+        let seconds = millis(of: date).quotientAndRemainder(dividingBy: 1000)
         let whole = Date(timeIntervalSince1970: TimeInterval(seconds.quotient)).formatted(withSeconds)
         let fraction = String(format: ".%03lld", seconds.remainder)
         return whole.replacingOccurrences(of: "Z", with: fraction + "Z")
+    }
+
+    /// A date from input data can be out of any range. Outside distantPast...distantFuture it takes the nearer end, NaN the first.
+    static func millis(of date: Date) -> Int64 {
+        let millis = (date.timeIntervalSince1970 * 1000).rounded()
+        guard millis > earliest else { return Int64(earliest) }
+        return Int64(min(millis, latest))
     }
 
     @Sendable private static func decodeDate(_ decoder: any Decoder) throws -> Date {

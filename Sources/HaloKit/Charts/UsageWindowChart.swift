@@ -89,10 +89,11 @@ enum Usage {
         }
     }
 
+    /// A reading out of range, which only a wild input makes, reads as 100% and a reset now.
     static func body(_ window: UsageWindow, _ level: Level, _ now: Date) -> String {
-        let used = Int(((window.used ?? 0) * 100).rounded())
+        let used = Int(exactly: ((window.used ?? 0) * 100).rounded()) ?? 100
         guard level.rank == 3, let resets = window.resetsAt else { return "The \(window.name) window is at \(used)%" }
-        let minutes = max(0, Int(resets.timeIntervalSince(now) / 60))
+        let minutes = max(0, Int(exactly: (resets.timeIntervalSince(now) / 60).rounded(.towardZero)) ?? 0)
         return "The \(window.name) window is used up. It resets in \(minutes / 60) h \(minutes % 60) min"
     }
 }
