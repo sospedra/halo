@@ -127,4 +127,12 @@ final class PermissionChartTests: XCTestCase {
         XCTAssertEqual(run(.providerChanged("hookless")).state, "dropped")
         XCTAssertEqual(run(.providerChanged("hooked")).state, "pending")
     }
+
+    // Row 12b: pending | lifecycle(.loaded): a restart lost the held connection | dropped. Retract
+    func test_requestDropsWhenARestartLoads() {
+        let loaded = run(.lifecycle(.loaded))
+        XCTAssertEqual(loaded.state, "dropped")
+        XCTAssertEqual(loaded.effects.retracted, [NoticeID(pid.raw)])
+        XCTAssertEqual(run(.lifecycle(.caughtUp)).state, "pending")
+    }
 }

@@ -193,9 +193,11 @@ enum Router {
     }
 
     /// Core first, so that requests and ownership see it draining. Then the setup step the event names.
+    /// On loaded the requests go first, so Core starts no timer again for a request the restart drops.
     static func lifecycle(_ step: Lifecycle, _ provider: ProviderID, _ world: World) -> [Target] {
         let core = Target(chart: Charts.core, slot: .core, lazy: true)
         switch step {
+        case .loaded: return asks(world) { _ in true } + [core]
         case .setupApplied(let id), .setupFailed(let id, _), .setupListed(let id):
             return [core, Target(chart: Charts.setupStep, slot: .setup("\(provider.raw)/\(id)"), lazy: true)]
         case .quitRequested:

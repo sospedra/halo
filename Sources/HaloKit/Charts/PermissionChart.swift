@@ -17,7 +17,7 @@ extension Charts {
             "blocked": [Go(to: "passed", when: Ask.handsOff, run: [Ask.pass])],
             "unblocked": [Go(to: "answeredElsewhere")],
             "toolEnded": [Go(to: "answeredElsewhere", when: Ask.sameCall)],
-            "lifecycle": [Go(to: "dropped", when: Ask.coreDraining)],
+            "lifecycle": [Go(to: "dropped", when: Ask.coreDraining), Go(to: "dropped", when: Ask.restarted)],
             "providerChanged": [Go(to: "dropped", when: Ask.leavesHooked)],
         ], after: [(.seconds(600), Go(to: "expired"))], entry: [Ask.post], exit: [Ask.retract]),
         "answered": Row(on: [
@@ -78,6 +78,9 @@ enum Ask {
     }
 
     static let coreDraining: Test = { scope, _ in Core.isDraining(scope.world) }
+
+    /// The runtime loaded the World after a crash. The held connection died with the old process.
+    static let restarted: Test = { _, event in event.lifecycle == .loaded }
 
     static let handsOff: Test = { scope, _ in !answersInHalo(scope) }
 
