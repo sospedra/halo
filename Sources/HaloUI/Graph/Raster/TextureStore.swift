@@ -12,23 +12,41 @@ struct Sized {
 @MainActor final class TextureStore {
     /// Pixels per point of crisp textures: the screen scale.
     var scale: CGFloat {
-        didSet { if scale != oldValue { cache.removeAll() } }
+        didSet {
+            guard scale != oldValue else { return }
+            recent.removeAll()
+            older.removeAll()
+        }
     }
     /// Soft textures hold little detail, so they draw at a fraction of the scale.
     static let softScale: CGFloat = 0.5
     static let fieldScale: CGFloat = 0.125
-    static let limit = 4_096
+    /// The textures of one generation. The busy day draws with about 300.
+    static let limit = 256
 
-    private var cache: [AnyHashable: Sized] = [:]
+    /// Two generations. When `recent` fills it becomes `older`, and the generation before goes. A texture asked
+    /// for again moves back to `recent`. A busy day changes captions and rings all day, and without this the
+    /// store kept every old one: SpriteKit holds each texture's pixels in memory as well as on the GPU.
+    /// A sprite keeps its own texture, so nothing on screen changes when the store lets one go.
+    private var recent: [AnyHashable: Sized] = [:]
+    private var older: [AnyHashable: Sized] = [:]
 
     init(scale: CGFloat) { self.scale = scale }
 
     func cached(_ key: AnyHashable, _ make: () -> Sized?) -> Sized? {
-        if let hit = cache[key] { return hit }
+        if let hit = recent[key] { return hit }
+        if let kept = older.removeValue(forKey: key) { return keep(kept, for: key) }
         guard let made = make() else { return nil }
-        if cache.count >= Self.limit { cache.removeAll() }
-        cache[key] = made
-        return made
+        return keep(made, for: key)
+    }
+
+    private func keep(_ sized: Sized, for key: AnyHashable) -> Sized {
+        if recent.count >= Self.limit {
+            older = recent
+            recent = [:]
+        }
+        recent[key] = sized
+        return sized
     }
 
     func sized(_ image: CGImage?, _ size: CGSize) -> Sized? {
