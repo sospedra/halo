@@ -26,6 +26,7 @@ import Foundation
         "hooks": HookProbes.run,
         "core": CoreProbes.memoryAndIdle,
         "month": MonthProbes.run,
+        "chat-open": ChatProbes.open,
     ]
 
     /// Runs the probe the arguments name and exits. Returns at once when they name none.

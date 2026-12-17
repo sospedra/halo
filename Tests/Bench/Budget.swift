@@ -16,7 +16,7 @@ struct Budget {
 
     static let timedKeys: Set<String> = [
         "event-to-pixel", "hook-answer", "permission-notice", "core-cpu-idle", "core-cpu-working",
-        "frames-1000", "frames-5000", "still-cpu", "cold-launch", "catch-up", "seek-24h", "seek-older",
+        "frames-1000", "frames-5000", "still-cpu", "cold-launch", "catch-up", "seek-24h", "seek-older", "chat-open",
     ]
 
     static let all = [
@@ -41,6 +41,7 @@ struct Budget {
         Budget(key: "seek-24h", title: "History seek in the last 24 hours", limit: 100, unit: "ms"),
         Budget(key: "seek-older", title: "History seek before the last 24 hours", limit: 300, unit: "ms"),
         Budget(key: "disk-30-days", title: "Disk for 30 days of events", limit: 200, unit: "MB"),
+        Budget(key: "chat-open", title: "Chat tab click to the first rows", limit: 100, unit: "ms"),
     ]
 }
 
