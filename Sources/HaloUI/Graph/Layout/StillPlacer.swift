@@ -71,18 +71,14 @@ struct StillPlacer {
     // MARK: - Placing
 
     /// Gives a place to every node that has none: each session with all it owns, then the rest.
-    /// Returns the nodes it placed.
-    @discardableResult
-    mutating func settle() -> Set<NodeID> {
-        var placed = Set<NodeID>()
+    /// A label that moved may send owned things to a new place, so it runs a few rounds.
+    mutating func settle() {
         for _ in 0..<LayoutTuning.stillRounds {
             let missing = nodes.keys.filter { places[$0] == nil }
             guard !missing.isEmpty else { break }
-            placed.formUnion(missing)
             for project in projectsInOrder(missing) { seat(project) }
             for id in missing.sorted(by: { $0.raw < $1.raw }) { placeAfterOwner(id, depth: 0) }
         }
-        return placed
     }
 
     /// An owned thing takes its place once its owner has one.
@@ -166,8 +162,7 @@ struct StillPlacer {
         guard let anchor = node.project.flatMap({ anchors[$0] }) ?? middle(of: node.project) else {
             return projectPlace(node, others, sessions: waiting)
         }
-        let step = LayoutTuning.stillSessionStep
-        return spiral(from: anchor, step: step, aspect: LayoutTuning.stillAspect) { isFree(node, at: $0, clearOf: others) } ?? anchor
+        return spiral(from: anchor, .sessions) { isFree(node, at: $0, clearOf: others) } ?? anchor
     }
 
     /// The middle of a project's placed sessions, for one that the forces placed before the graph went still.
@@ -180,7 +175,7 @@ struct StillPlacer {
     private func projectPlace(_ node: LayoutNode, _ others: [CGRect], sessions count: Int) -> Vector {
         let tall = LayoutTuning.stillProjectReach * Double(max(count, 1)).squareRoot() + LayoutTuning.stillProjectMargin
         let wide = tall * LayoutTuning.stillAspect
-        let found = spiral(from: .zero, step: LayoutTuning.stillProjectStep, aspect: LayoutMetrics.aspect) { point in
+        let found = spiral(from: .zero, .projects) { point in
             let claim = CGRect(x: point.x - wide, y: point.y - tall, width: 2 * wide, height: 2 * tall)
             return !others.contains { $0.intersects(claim) } && isFree(node, at: point, clearOf: others)
         }
@@ -191,15 +186,23 @@ struct StillPlacer {
     private func strayPlace(_ node: LayoutNode) -> Vector {
         let peers = node.cluster.flatMap { sessions[$0] }?.compactMap { places[$0] } ?? []
         let middle = peers.isEmpty ? Vector.zero : peers.reduce(.zero, +) / Double(peers.count)
-        let step = LayoutTuning.stillSessionStep
-        return spiral(from: middle, step: step, aspect: LayoutTuning.stillAspect) { isFree(node, at: $0, clearOf: []) } ?? middle
+        return spiral(from: middle, .sessions) { isFree(node, at: $0, clearOf: []) } ?? middle
     }
 
-    /// The seats of a sunflower around a point, wider than tall, the nearest first. The first that passes wins.
-    private func spiral(from center: Vector, step: Double, aspect: Double, _ passes: (Vector) -> Bool) -> Vector? {
+    /// A sunflower of seats: how far apart they sit, and how much wider than tall it is.
+    struct Seats {
+        let step: Double
+        let aspect: Double
+
+        static let sessions = Seats(step: LayoutTuning.stillSessionStep, aspect: LayoutTuning.stillAspect)
+        static let projects = Seats(step: LayoutTuning.stillProjectStep, aspect: LayoutMetrics.aspect)
+    }
+
+    /// The seats of a sunflower around a point, the nearest first. The first that passes wins.
+    private func spiral(from center: Vector, _ seats: Seats, _ passes: (Vector) -> Bool) -> Vector? {
         for rank in 0..<LayoutTuning.stillSeats {
-            let seat = Seeds.sunflower(rank, step: step)
-            let point = center + Vector(seat.x * aspect, seat.y)
+            let seat = Seeds.sunflower(rank, step: seats.step)
+            let point = center + Vector(seat.x * seats.aspect, seat.y)
             if passes(point) { return point }
         }
         return nil
@@ -215,18 +218,17 @@ struct StillPlacer {
         let reach = node.project == nil ? LayoutTuning.gap : node.radius + LayoutTuning.stillReach
         for other in grid.near(bounds.insetBy(dx: -reach, dy: -reach)) where other != node.id {
             guard let neighbour = nodes[other], let place = places[other] else { continue }
-            if tooClose(node, point, neighbour, place) { return false }
-            if Self.meet(parts, Self.parts(neighbour, at: place)) { return false }
+            if tooClose(node, at: point, to: other) || Self.meet(parts, Self.parts(neighbour, at: place)) { return false }
         }
         if meetsLabel(parts, of: node) { return false }
         return !others.contains { $0.intersects(bounds) }
     }
 
     /// Two sessions keep room for one ring of owned things each.
-    private func tooClose(_ a: LayoutNode, _ pointA: Vector, _ b: LayoutNode, _ pointB: Vector) -> Bool {
-        guard a.project != nil, b.project != nil else { return false }
-        let delta = pointA - pointB
-        return (delta * delta).sum().squareRoot() < a.radius + b.radius + LayoutTuning.stillPitch
+    private func tooClose(_ node: LayoutNode, at point: Vector, to other: NodeID) -> Bool {
+        guard node.project != nil, let neighbour = nodes[other], neighbour.project != nil, let place = places[other] else { return false }
+        let delta = point - place
+        return (delta * delta).sum().squareRoot() < node.radius + neighbour.radius + LayoutTuning.stillPitch
     }
 
     /// A session moves its own project's label, so only the labels of other projects stop it.

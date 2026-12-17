@@ -120,20 +120,20 @@ struct OverlapResolver {
         guard !a.parts.isEmpty, !b.parts.isEmpty, meet(a, b) else { return nil }
         let boxes = (a.bounds, b.bounds)
         let center = Vector(Double(boxes.1.midX - boxes.0.midX), Double(boxes.1.midY - boxes.0.midY))
-        var best: (push: Vector, length: Double)?
+        var best: Vector?
         for direction in directions {
             let push = clearance(a, b, along: direction)
-            let length = (push * push).sum()
-            if let held = best, !shorter(push, length, than: held, toward: center) { continue }
-            best = (push, length)
+            if let held = best, !shorter(push, than: held, toward: center) { continue }
+            best = push
         }
-        return best?.push
+        return best
     }
 
     /// A push wins when it is shorter, or as short and more along the line between the two centers.
-    private static func shorter(_ push: Vector, _ length: Double, than held: (push: Vector, length: Double), toward center: Vector) -> Bool {
-        if abs(length - held.length) > 0.01 { return length < held.length }
-        return (push * center).sum() > (held.push * center).sum()
+    private static func shorter(_ push: Vector, than held: Vector, toward center: Vector) -> Bool {
+        let lengths = ((push * push).sum(), (held * held).sum())
+        if abs(lengths.0 - lengths.1) > 0.01 { return lengths.0 < lengths.1 }
+        return (push * center).sum() > (held * center).sum()
     }
 
     private static func meet(_ a: Placed, _ b: Placed) -> Bool {

@@ -26,21 +26,31 @@ extension GraphScene {
         work.passes += 1
         var context = context()
         var ids = due.everything ? Set(world.nodes.keys).union(drawings.keys) : due.nodes
-        if due.everything || ids.isSuperset(of: index.agents) { clockDrawn = context.now }
-        let relabelled = relabel(&ids)
+        if ids.isSuperset(of: index.agents) { clockDrawn = context.now }
+        let relabelled = relabel(&ids) || due.everything
         context.labelledBranches = book.branched
-        let deadline = due.inTurns && !due.everything ? budget.map { ContinuousClock.now + $0 } : nil
+        let deadline = due.drawsInTurns ? budget.map { ContinuousClock.now + $0 } : nil
         let result = draw(inOrder(ids, turns: deadline != nil), &context, until: deadline)
-        var edges = due.everything ? Set(world.edges.keys).union(lines.keys) : due.edges
-        for id in result.relinked { edges.formUnion(index.lines[id] ?? []) }
+        let edges = lines(of: due, with: result)
         for id in edges { syncLine(id, context, before: due.before[id]) }
-        if result.fields || due.everything { syncFields() }
-        if relabelled || due.everything { syncLabels() }
-        dim(due.everything ? Set(sprites.keys) : result.changed, everything: due.everything)
-        detail(due.everything ? Set(sprites.keys) : result.changed, lines: edges)
-        syncLayout(nodes: due.everything ? ids : result.changed, edges: edges, labels: relabelled || due.everything)
-        if !result.changed.isEmpty { boundsChanged = true }
+        let drawn = due.everything ? Set(sprites.keys) : result.changed
+        syncLayers(fields: result.fields || due.everything, labels: relabelled)
+        dim(drawn, everything: due.everything)
+        detail(drawn, lines: edges)
+        syncLayout(nodes: due.everything ? ids : result.changed, edges: edges, labels: relabelled)
+        boundsChanged = boundsChanged || !result.changed.isEmpty
         return !result.changed.isEmpty
+    }
+
+    /// The lines of a pass: the ones that wait, and every line of a node that came, went or changed its look.
+    private func lines(of due: SceneDebt, with result: PassResult) -> Set<EdgeID> {
+        guard !due.everything else { return Set(world.edges.keys).union(lines.keys) }
+        return result.relinked.reduce(into: due.edges) { edges, id in edges.formUnion(index.lines[id] ?? []) }
+    }
+
+    private func syncLayers(fields: Bool, labels: Bool) {
+        if fields { syncFields() }
+        if labels { syncLabels() }
     }
 
     // MARK: - Labels

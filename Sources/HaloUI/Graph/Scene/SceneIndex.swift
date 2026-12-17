@@ -122,4 +122,6 @@ struct SceneDebt {
     var unseen = false
 
     var isEmpty: Bool { !everything && nodes.isEmpty && edges.isEmpty }
+    /// The pass may stop at its deadline and leave nodes for the next frame.
+    var drawsInTurns: Bool { inTurns && !everything }
 }

@@ -188,18 +188,8 @@ extension GraphScene {
             layoutMotion = options.motion
             change.motion = options.motion
         }
-        for id in ids {
-            let next = world.nodes[id].flatMap { Topology.node(for: $0, layoutDrawing(of: id), text) }
-            guard next != layoutNodes[id] else { continue }
-            layoutNodes[id] = next
-            if let next { change.nodes.append(next) } else { change.removed.append(id) }
-        }
-        for id in edges {
-            let next = world.edges[id].flatMap { Topology.link(for: $0, drawings, still: options.motion == .still) }
-            guard next != layoutLinks[id] else { continue }
-            layoutLinks[id] = next
-            if let next { change.links[id] = next } else { change.removedLinks.append(id) }
-        }
+        for id in ids { note(layoutNode: id, text, in: &change) }
+        for id in edges { note(layoutLink: id, in: &change) }
         if labels || text.scale != layoutScale { change.labels = labelSizes(text) }
         layoutScale = text.scale
         syncOrbits(edges)
@@ -207,6 +197,22 @@ extension GraphScene {
         layout.change(change)
         awaitingLayout = true
         work.layouts += 1
+    }
+
+    private func note(layoutNode id: NodeID, _ text: LayoutText, in change: inout LayoutChange) {
+        let next = world.nodes[id].flatMap { Topology.node(for: $0, layoutDrawing(of: id), text) }
+        guard next != layoutNodes[id] else { return }
+        layoutNodes[id] = next
+        guard let next else { return change.removed.append(id) }
+        change.nodes.append(next)
+    }
+
+    private func note(layoutLink id: EdgeID, in change: inout LayoutChange) {
+        let next = world.edges[id].flatMap { Topology.link(for: $0, drawings, still: options.motion == .still) }
+        guard next != layoutLinks[id] else { return }
+        layoutLinks[id] = next
+        guard let next else { return change.removedLinks.append(id) }
+        change.links[id] = next
     }
 
     /// The size of each project label, or nil when none differs from what the layout holds.
