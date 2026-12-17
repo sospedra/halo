@@ -367,6 +367,7 @@ final class ChatTests: XCTestCase {
         await controller.settle()
         XCTAssertEqual(controller.rows(of: halo).map(\.id), Self.messages(rows))
         XCTAssertEqual(hub.pages.dropFirst().first?.before, rows.suffix(50).first?.id, "the page before starts at the oldest row read")
+        XCTAssertEqual(hub.pages.filter { $0.before == nil }.count, 1, "opening Chat reads the newest page once")
     }
 
     /// The list stays at its bottom when a message arrives, and at the row the person reads when older rows load.

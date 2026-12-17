@@ -301,13 +301,15 @@ public final class InspectorController {
     }
 
     private func readTranscript(_ node: NodeID) {
-        refresh("transcript:" + node.raw) { [weak self] in await self?.loadTranscript(node) }
+        refresh(Self.transcriptKey(node)) { [weak self] in await self?.loadTranscript(node) }
     }
 
+    private static func transcriptKey(_ node: NodeID) -> String { "transcript:" + node.raw }
+
     /// Reads the newest rows of a node that has a Chat or Transcript tab while another tab shows, so a click
-    /// on that tab finds its rows read.
+    /// on that tab finds its rows read. When that tab shows, its own read is under way, and one read is enough.
     private func readAhead(_ node: NodeID) {
-        guard let kind = world.nodes[node]?.kind, transcripts[node] == nil else { return }
+        guard let kind = world.nodes[node]?.kind, transcripts[node] == nil, !loading.contains(Self.transcriptKey(node)) else { return }
         let tabs = InspectorTab.tabs(for: kind)
         guard tabs.contains(.chat) || tabs.contains(.transcript) else { return }
         readTranscript(node)
