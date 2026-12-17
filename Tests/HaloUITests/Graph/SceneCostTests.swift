@@ -163,10 +163,15 @@ import XCTest
         let (_, scene, headless) = try crowd()
         scene.fit(animated: false)
         var time = 10.0
-        for _ in 0..<60 {
+        var quiet = 0
+        var last = scene.work
+        for _ in 0..<4_000 where quiet < 60 {
             time += 1.0 / 60
             headless.frame(at: time)
+            quiet = scene.work == last ? quiet + 1 : 0
+            last = scene.work
         }
+        XCTAssertEqual(quiet, 60, "the scene came to rest after the fit")
         let before = (work: scene.work, pose: scene.pose, version: scene.layout.current().version)
         for step in 0..<90 {
             if step.isMultiple(of: 3) { scene.pan(by: CGVector(dx: 4, dy: -2)) } else { scene.zoom(by: 0.99, at: CGPoint(x: 30, y: 20)) }

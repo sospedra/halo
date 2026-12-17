@@ -67,23 +67,11 @@ struct OverlapResolver {
     }
 
     private func part(_ a: Int, _ b: Int, _ buffers: KineticBuffers) -> Bool {
-        guard meet(a, b, buffers), let push = deepest(a, b, buffers) else { return false }
+        guard let push = deepest(a, b, buffers) else { return false }
         guard let shareB = share(a, b, buffers) else { return false }
         buffers.position[a] -= push * (1 - shareB)
         buffers.position[b] += push * shareB
         return true
-    }
-
-    /// True when a part of b comes within the gap of a part of a. Most pairs whose boxes meet fail this,
-    /// so it runs first and makes no array.
-    private func meet(_ a: Int, _ b: Int, _ buffers: KineticBuffers) -> Bool {
-        let shift = buffers.position[b] - buffers.position[a]
-        let gap = CGFloat(LayoutTuning.gap)
-        for partB in shapes[b].parts {
-            let moved = partB.offsetBy(dx: CGFloat(shift.x), dy: CGFloat(shift.y)).insetBy(dx: -gap, dy: -gap)
-            for partA in shapes[a].parts where partA.intersects(moved) { return true }
-        }
-        return false
     }
 
     /// The share of the push b takes: all of it when a is pinned, the link's share when a link holds them,
@@ -104,34 +92,73 @@ struct OverlapResolver {
     /// The shortest push, along one axis, that parts every part of b from every part of a at once.
     /// Parting the deepest pair alone can push b into another part of a, and the next pass pushes it back.
     private func deepest(_ a: Int, _ b: Int, _ buffers: KineticBuffers) -> Vector? {
-        let partsA = shapes[a].parts.map { Self.moved($0, by: buffers.position[a]) }
-        let partsB = shapes[b].parts.map { Self.moved($0, by: buffers.position[b]) }
-        return Self.parting(partsA, partsB)
+        Self.parting(Placed(parts: shapes[a].parts, at: buffers.position[a]), Placed(parts: shapes[b].parts, at: buffers.position[b]))
+    }
+
+    /// The parts of one footprint and where its node stands. Its rectangles are worked out as they are read,
+    /// so the pass that runs for every pair on every tick makes no array.
+    struct Placed {
+        let parts: [CGRect]
+        let at: Vector
+
+        func part(_ index: Int) -> CGRect { OverlapResolver.moved(parts[index], by: at) }
+
+        var bounds: CGRect {
+            var box = part(0)
+            for index in parts.indices.dropFirst() { box = box.union(part(index)) }
+            return box
+        }
     }
 
     /// The four directions b may move, in order of preference when two pushes are as short.
     static let directions = [Vector(1, 0), Vector(-1, 0), Vector(0, 1), Vector(0, -1)]
 
     /// The shortest of the four pushes that leave no part of b within the gap of a part of a, or nil when none is.
-    static func parting(_ a: [CGRect], _ b: [CGRect]) -> Vector? {
-        guard a.contains(where: { rect in b.contains { push(rect, $0, gap: LayoutTuning.gap) != nil } }) else { return nil }
-        let center = Vector(Double(bounds(b).midX - bounds(a).midX), Double(bounds(b).midY - bounds(a).midY))
-        let pushes = directions.map { clearance(a, b, along: $0) }
-        return pushes.min { first, second in
-            let lengths = ((first * first).sum(), (second * second).sum())
-            if abs(lengths.0 - lengths.1) > 0.01 { return lengths.0 < lengths.1 }
-            return (first * center).sum() > (second * center).sum()
+    static func parting(_ a: [CGRect], _ b: [CGRect]) -> Vector? { parting(Placed(parts: a, at: .zero), Placed(parts: b, at: .zero)) }
+
+    static func parting(_ a: Placed, _ b: Placed) -> Vector? {
+        guard !a.parts.isEmpty, !b.parts.isEmpty, meet(a, b) else { return nil }
+        let boxes = (a.bounds, b.bounds)
+        let center = Vector(Double(boxes.1.midX - boxes.0.midX), Double(boxes.1.midY - boxes.0.midY))
+        var best: (push: Vector, length: Double)?
+        for direction in directions {
+            let push = clearance(a, b, along: direction)
+            let length = (push * push).sum()
+            if let held = best, !shorter(push, length, than: held, toward: center) { continue }
+            best = (push, length)
         }
+        return best?.push
+    }
+
+    /// A push wins when it is shorter, or as short and more along the line between the two centers.
+    private static func shorter(_ push: Vector, _ length: Double, than held: (push: Vector, length: Double), toward center: Vector) -> Bool {
+        if abs(length - held.length) > 0.01 { return length < held.length }
+        return (push * center).sum() > (held.push * center).sum()
+    }
+
+    private static func meet(_ a: Placed, _ b: Placed) -> Bool {
+        for indexB in b.parts.indices {
+            let partB = b.part(indexB)
+            for indexA in a.parts.indices where push(a.part(indexA), partB, gap: LayoutTuning.gap) != nil { return true }
+        }
+        return false
     }
 
     /// How far b must move along a direction until no part of it meets a part of a. Each step clears the pairs
     /// that still meet, so b never stops inside another part on its way out.
-    static func clearance(_ a: [CGRect], _ b: [CGRect], along direction: Vector) -> Vector {
+    static func clearance(_ a: Placed, _ b: Placed, along direction: Vector) -> Vector {
         var shift = 0.0
-        for _ in 0...(a.count * b.count) {
+        for _ in 0...(a.parts.count * b.parts.count) {
             let offset = direction * shift
-            let moved = b.map { $0.offsetBy(dx: CGFloat(offset.x), dy: CGFloat(offset.y)) }
-            let needed = a.flatMap { rect in moved.compactMap { distance(rect, $0, along: direction) } }.max()
+            var needed: Double?
+            for indexA in a.parts.indices {
+                let partA = a.part(indexA)
+                for indexB in b.parts.indices {
+                    let moved = b.part(indexB).offsetBy(dx: CGFloat(offset.x), dy: CGFloat(offset.y))
+                    guard let step = distance(partA, moved, along: direction) else { continue }
+                    needed = max(needed ?? step, step)
+                }
+            }
             guard let needed else { break }
             shift += needed
         }
@@ -216,8 +243,8 @@ struct OverlapResolver {
     private func clear(_ index: Int, of label: CGRect, _ buffers: KineticBuffers) -> Bool {
         let gap = CGFloat(LayoutTuning.gap)
         guard Self.moved(shapes[index].bounds, by: buffers.position[index]).insetBy(dx: -gap, dy: -gap).intersects(label) else { return false }
-        let parts = shapes[index].parts.map { Self.moved($0, by: buffers.position[index]) }
-        guard let push = Self.parting([label], parts) else { return false }
+        let placed = Placed(parts: shapes[index].parts, at: buffers.position[index])
+        guard let push = Self.parting(Placed(parts: [label], at: .zero), placed) else { return false }
         buffers.position[index] += push
         return true
     }

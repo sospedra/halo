@@ -62,7 +62,9 @@ public enum Motion {
     /// A scroll or a pinch counts as over when the camera has not moved for this long. The graph then draws sharp.
     public static let cameraRest = 0.15
     /// Each frame spends this long at most on textures that draw again sharp, so the frame keeps its budget.
-    public static let sharpenBudget = 0.003
+    public static let sharpenBudget = 0.002
+    /// After a zoom past a caption mark every node draws again, for this long per frame at most.
+    public static let passBudget = 0.002
     /// A hover shows the tooltip after this delay.
     public static let hoverDelay = 0.4
     /// Reduce Motion replaces every spring with this fade.

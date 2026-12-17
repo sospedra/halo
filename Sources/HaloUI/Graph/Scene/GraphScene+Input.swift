@@ -63,7 +63,7 @@ extension GraphScene {
 
     /// Zooms to a node and what it owns.
     public func zoom(to id: NodeID, animated: Bool = true) {
-        flush()
+        settle()
         let owned = (index.lines[id] ?? []).compactMap { world.edges[$0] }.filter { $0.from == id && $0.kind == .owns }.map(\.to)
         let parts = ([id] + owned).compactMap { body(of: $0) }
         guard let first = parts.first else { return }
@@ -129,16 +129,21 @@ extension GraphScene {
         if captionScale != max(Metrics.captionMinimumScale, 1 / before) {
             for sprite in sprites.values { sprite.captionScale = captionScale }
         }
-        if Self.drawsDifferently(before, rest.zoom) {
-            redrawEverything()
-            flush()
-        }
+        if Self.drawsDifferently(before, rest.zoom) { redrawForZoom() }
         applyDetail()
         syncLabels()
         reserveText()
         queueSharpening()
         boundsChanged = true
         open()
+    }
+
+    /// Every node draws again for a zoom past a caption mark. In still motion no node moves for it, so they draw
+    /// a few per frame. In lively motion the layout makes room for the new text, so they draw at once.
+    private func redrawForZoom() {
+        guard options.motion == .lively else { return redrawInTurns() }
+        redrawEverything()
+        flush()
     }
 
     /// Two zooms draw different nodes when a caption mark lies between them, or names draw at another size.
@@ -151,7 +156,7 @@ extension GraphScene {
 
     /// The node under a point of the scene. Every node has a hit area of 28 pt or more on screen, at any zoom.
     public func node(at point: CGPoint) -> NodeID? {
-        flush()
+        settle()
         var best: (id: NodeID, distance: CGFloat)?
         let least = Metrics.hitArea / 2 / rig.pose.zoom
         for (id, drawing) in drawings where !drawing.isGone {

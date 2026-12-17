@@ -161,7 +161,7 @@ import SpriteKit
         world.apply(patch)
         receivedAt = wallClock()
         accessibility.patched(self, patch, waiting: waiting)
-        open()
+        if !debt.isEmpty { open() }
     }
 
     /// Marks what a patch touches: its nodes and lines, and what a new color of a session repaints.
@@ -183,11 +183,22 @@ import SpriteKit
         for id in patch.colors.keys { debt.nodes.formUnion([id] + index.family(of: id)) }
         if options.costFor == .all, !patch.nodes.isEmpty { debt.nodes.formUnion(index.agents) }
         for id in patch.touchedNodes { activity.record(id, at: patch.at) }
-        if abs(patch.at.timeIntervalSince(clockDrawn)) >= Self.clockStep { debt.nodes.formUnion(index.agents) }
     }
 
-    /// Captions count time in seconds at their finest, so the sessions draw again when the World's time moved this far.
+    /// Captions count time in seconds at their finest, so the sessions draw again when the display time moved
+    /// this far. A frame and a read of the scene check the clock. A patch does not, so its cost is its own.
     static let clockStep = 1.0
+
+    func tickClock() {
+        guard abs(now.timeIntervalSince(clockDrawn)) >= Self.clockStep else { return }
+        debt.nodes.formUnion(index.agents)
+    }
+
+    /// Brings the sprites in line with the World and the clock, in full, before something reads them.
+    func settle() {
+        tickClock()
+        flush()
+    }
 
     /// Counts recent events into the activity bars, such as the last 70 s of history at launch.
     public func record(_ events: [Event]) {
@@ -195,7 +206,7 @@ import SpriteKit
         redraw(index.agents)
     }
 
-    /// Brings the sprites in line with every patch that waits, as the next frame would.
+    /// Brings the sprites in line with every patch that waits, as the next frame would, in full.
     public func catchUp() { flush() }
 
     /// The display time: World.at plus the wall time since it arrived.
@@ -248,17 +259,17 @@ import SpriteKit
 
     /// What a node draws now, or nil when it is not on the graph.
     public func drawing(of id: NodeID) -> NodeDrawing? {
-        flush()
+        settle()
         return drawings[id]
     }
     /// What a line draws now.
     public func line(of id: EdgeID) -> LineDrawing? {
-        flush()
+        settle()
         return lines[id]?.drawing
     }
     /// The swell of a line now: its position along the line and its gain, or nil when none runs.
     public func swell(of id: EdgeID) -> (position: Double, gain: Double)? {
-        flush()
+        settle()
         guard let swell = lines[id]?.swell, swell.gain > 0 else { return nil }
         return swell
     }
@@ -268,28 +279,28 @@ import SpriteKit
     public var pose: CameraPose { rig.pose }
     /// How many color fields draw.
     public var fieldCount: Int {
-        flush()
+        settle()
         return fields.count
     }
     /// The lines of a project's label: its name, and the branch all its sessions share.
     public func projectLabel(_ project: ProjectID) -> [CaptionLine] {
-        flush()
+        settle()
         return book.labels[project]?.lines ?? []
     }
     /// The opacity the whole node draws at now: how far it has appeared, times the project filter's share.
     public func opacity(of id: NodeID) -> Double? {
-        flush()
+        settle()
         return sprites[id].map { Double($0.alpha) }
     }
     /// The glow opacity of a node now, with its breath and a delivered message's rise.
     public func glow(of id: NodeID) -> Double? {
-        flush()
+        settle()
         return sprites[id].map(\.glowAlpha)
     }
     /// Pixels per point of a node's name as it draws now. It reaches the screen's scale times the zoom
     /// once the camera rests, so the name is sharp.
     public func nameDensity(of id: NodeID) -> CGFloat? {
-        flush()
+        settle()
         return sprites[id]?.nameDensity
     }
     /// The bytes of the textures the scene keeps beyond those its sprites show.

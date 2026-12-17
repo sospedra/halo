@@ -40,6 +40,7 @@ extension GraphScene {
 
     /// Every text the graph draws now: names, captions and project labels.
     public func texts() -> [GraphText] {
+        settle()
         let nodes = sprites.values.filter { !$0.isHidden && $0.parent != nil }.flatMap(texts(of:))
         let projects = labels.labels.values.flatMap { texts($0.label.lines.reversed(), $0.node.children) }
         return nodes + projects

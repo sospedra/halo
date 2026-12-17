@@ -51,8 +51,9 @@ extension GraphScene {
     }
 
     /// Draws some of the queued sprites again, for as long as the frame can spare. The rest wait for the next frame.
+    /// While nodes still wait to draw their new captions, those come first. While the camera moves, nothing draws.
     func sharpenSome() {
-        guard !blurred.isEmpty else { return }
+        guard !blurred.isEmpty, debt.isEmpty, !rest.isMoving else { return }
         let deadline = ContinuousClock.now + .seconds(Motion.sharpenBudget)
         repeat {
             guard let id = blurred.popLast() else { break }

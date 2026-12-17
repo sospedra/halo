@@ -14,9 +14,10 @@ struct PassResult {
 extension GraphScene {
     /// One pass: draws again the nodes and lines that wait, and tells the layout what differs.
     /// Every patch since the last pass counts in it, so patches within one frame cost one pass.
+    /// A frame gives the pass a time: nodes that may draw in turns and do not fit it wait for the next frame.
     /// True when a drawing changed.
     @discardableResult
-    func flush() -> Bool {
+    func flush(within budget: Duration? = nil) -> Bool {
         guard !debt.isEmpty else { return false }
         let due = debt
         debt = SceneDebt()
@@ -25,10 +26,11 @@ extension GraphScene {
         work.passes += 1
         var context = context()
         var ids = due.everything ? Set(world.nodes.keys).union(drawings.keys) : due.nodes
-        if due.everything || ids.isSuperset(of: index.agents) { clockDrawn = world.at }
+        if due.everything || ids.isSuperset(of: index.agents) { clockDrawn = context.now }
         let relabelled = relabel(&ids)
         context.labelledBranches = book.branched
-        let result = draw(ids, &context)
+        let deadline = due.inTurns && !due.everything ? budget.map { ContinuousClock.now + $0 } : nil
+        let result = draw(inOrder(ids, turns: deadline != nil), &context, until: deadline)
         var edges = due.everything ? Set(world.edges.keys).union(lines.keys) : due.edges
         for id in result.relinked { edges.formUnion(index.lines[id] ?? []) }
         for id in edges { syncLine(id, context, before: due.before[id]) }
@@ -71,16 +73,40 @@ extension GraphScene {
 
     // MARK: - Nodes
 
+    /// The nodes of a pass, last first. A pass in turns ends with the nodes nearest the middle of the window,
+    /// so those draw first.
+    private func inOrder(_ ids: Set<NodeID>, turns: Bool) -> [NodeID] {
+        guard turns else { return Array(ids) }
+        let center = rig.pose.center
+        let distance = { [positions] (id: NodeID) -> CGFloat in
+            positions[id].map { hypot($0.x - center.x, $0.y - center.y) } ?? .infinity
+        }
+        return ids.sorted { distance($0) > distance($1) }
+    }
+
     /// Makes the drawing of each node again. A session that comes or goes takes all it owns with it.
-    private func draw(_ ids: Set<NodeID>, _ context: inout DrawingContext) -> PassResult {
+    /// Past the deadline, the nodes left wait for the next pass.
+    private func draw(_ ids: [NodeID], _ context: inout DrawingContext, until deadline: ContinuousClock.Instant?) -> PassResult {
         var result = PassResult()
-        var seen = ids
-        var queue = Array(ids)
+        var seen = Set(ids)
+        var queue = ids
         while let id = queue.popLast() {
-            guard draw(id, &context, &result) else { continue }
-            for owned in index.family(of: id) where seen.insert(owned).inserted { queue.append(owned) }
+            if draw(id, &context, &result) {
+                for owned in index.family(of: id) where seen.insert(owned).inserted { queue.append(owned) }
+            }
+            guard let deadline, ContinuousClock.now >= deadline else { continue }
+            debt.nodes.formUnion(queue)
+            debt.inTurns = true
+            break
         }
         return result
+    }
+
+    /// Marks every node to draw again, a few per frame, as after a zoom past a caption mark.
+    func redrawInTurns() {
+        debt.nodes.formUnion(drawings.keys)
+        debt.inTurns = true
+        open()
     }
 
     /// Draws one node. True when it came to the graph or left it.

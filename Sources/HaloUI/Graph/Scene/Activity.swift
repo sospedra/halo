@@ -30,10 +30,14 @@ struct ActivityMeter {
     }
 
     /// Seven values in 0...1, oldest first, newest on the right, scaled to the busiest bucket.
+    /// The buckets end on whole bar periods of the clock, so the bars of a quiet session change once per
+    /// period, not with every second that passes.
     func bars(_ id: NodeID, now: Date) -> [Double] {
         var counts = [Double](repeating: 0, count: SessionGeometry.barCount)
+        let period = SessionGeometry.barSeconds
+        let end = (now.timeIntervalSinceReferenceDate / period).rounded(.up) * period
         for time in times[id] ?? [] {
-            let age = now.timeIntervalSince(time)
+            let age = end - time.timeIntervalSinceReferenceDate
             guard age >= 0, age < Self.window else { continue }
             counts[SessionGeometry.barCount - 1 - Int(age / SessionGeometry.barSeconds)] += 1
         }

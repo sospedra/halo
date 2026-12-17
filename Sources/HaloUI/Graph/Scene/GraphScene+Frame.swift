@@ -6,7 +6,8 @@ extension GraphScene {
     /// the motion of the nodes, the camera's rest, then the gate.
     override public func update(_ currentTime: TimeInterval) {
         frameCount += 1
-        flush()
+        tickClock()
+        flush(within: .seconds(Motion.passBudget))
         timeline.step(to: currentTime)
         let frame = layout.current()
         if frame.version != layoutVersion {
@@ -74,7 +75,7 @@ extension GraphScene {
     /// A thing that orbits also counts with the ring its link holds it on, so a fit holds as it turns.
     /// In still motion each node counts with the whole slot it keeps, so a caption that changes moves no fit.
     public func contentBounds() -> CGRect? {
-        flush()
+        settle()
         let points = latestPoints()
         let rings = orbits.isEmpty ? [:] : Dictionary(layoutLinks.values.map { ($0.to, $0.length) }, uniquingKeysWith: { first, _ in first })
         var bodies: [NodeID: CGRect] = [:]
@@ -120,7 +121,7 @@ extension GraphScene {
 
     /// Every shape and every piece of text on the graph, as it draws now, in the scene's space.
     public func marks() -> [GraphMark] {
-        flush()
+        settle()
         var marks: [GraphMark] = []
         for (id, sprite) in sprites {
             guard let drawing = drawings[id], !drawing.isGone else { continue }
@@ -134,7 +135,7 @@ extension GraphScene {
     /// for the overlays that must not cover the graph, such as the node cards.
     public func marksInView() -> [CGRect] {
         guard let view else { return [] }
-        flush()
+        settle()
         let stamp = MarksStamp(passes: work.passes, layout: layoutVersion, text: work.textPasses, sharp: work.sharpened, pose: rig.pose, size: size)
         if let kept = marksKept, kept.stamp == stamp, !timeline.isActive { return kept.frames }
         let frames = viewFrames(of: marks(), in: view)
