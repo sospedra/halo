@@ -66,6 +66,8 @@ public final class GraphSKView: SKView {
         guard let window, let scene = scene as? GraphScene else { return }
         scene.textureScale = window.backingScaleFactor
         preferredFramesPerSecond = window.screen?.maximumFramesPerSecond ?? 60
+        // Each drawable is the window's size, 20 MB on a Retina screen. A frame takes a few ms, so a third buys nothing.
+        (layer as? CAMetalLayer)?.maximumDrawableCount = 2
         scene.accessibility.hosted(scene)
     }
 
