@@ -94,7 +94,23 @@ public final class GraphSKView: SKView {
     }
 
     private func sightChanged() {
-        (scene as? GraphScene)?.isVisible = WindowSight.shows(window)
+        let shows = WindowSight.shows(window)
+        sizeDrawables(shows: shows)
+        (scene as? GraphScene)?.isVisible = shows
+    }
+
+    /// The Metal layer SpriteKit draws into.
+    private var metalLayer: CAMetalLayer? {
+        (layer as? CAMetalLayer) ?? layer?.sublayers?.compactMap { $0 as? CAMetalLayer }.first
+    }
+
+    /// A window nobody sees needs no pixels: its drawables shrink to one pixel, and take their size back
+    /// before the first frame when it shows again. Three drawables of a 14-inch window hold 66 MB.
+    private func sizeDrawables(shows: Bool) {
+        guard let metalLayer else { return }
+        let scale = window?.backingScaleFactor ?? 1
+        let full = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        metalLayer.drawableSize = shows ? full : CGSize(width: 1, height: 1)
     }
 
     public override func updateTrackingAreas() {
