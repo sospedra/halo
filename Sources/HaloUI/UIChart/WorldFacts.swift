@@ -3,6 +3,7 @@ import HaloKit
 
 /// What the shell shows about the World: the provider link (chart 9), whether Core is live (chart 10),
 /// the session counts of the status capsule, and the nodes that need you. The window never reads a StatePath.
+/// Hidden nodes count for none of them.
 public struct WorldFacts: Sendable, Equatable {
     public enum Link: Sendable, Equatable { case unknown, absent, hookless, hooked }
 
@@ -24,17 +25,23 @@ public struct WorldFacts: Sendable, Equatable {
     static let live: Set<NodeLook> = [.thinking, .tool, .needsYou, .idle, .sleeping]
 
     public init(_ world: World, looks: some LookSource, recent: TimeInterval = 24 * 3600) {
-        let sessions = world.nodes.values.filter { $0.kind == .session || $0.kind == .teammate }
+        let shown = Self.shown(world)
+        let sessions = shown.filter { $0.kind == .session || $0.kind == .teammate }
         let sessionLooks = sessions.map { ($0, looks.look(of: $0)) }
         link = Self.link(world.providers.values)
         isLive = world.core == "live"
         working = sessionLooks.filter { Self.working.contains($0.1) }.count
         idle = sessionLooks.filter { Self.resting.contains($0.1) }.count
         needsYou = sessionLooks.filter { $0.1 == .needsYou }.count
-        waiting = world.nodes.values.filter { looks.look(of: $0) == .needsYou }.count
+        waiting = shown.filter { looks.look(of: $0) == .needsYou }.count
         let live = sessionLooks.filter { Self.live.contains($0.1) }.map(\.0)
         liveSessions = live.sorted { Self.before($0, $1, looks) }.map(\.id)
         hasRecentSession = !live.isEmpty || sessionLooks.contains { $0.1 == .dormant && world.at.timeIntervalSince($0.0.since) < recent }
+    }
+
+    /// The nodes that count. A hidden node, and a node of a hidden session or project, counts on no surface (chart 14).
+    static func shown(_ world: World) -> [Node] {
+        world.hidden.isEmpty ? Array(world.nodes.values) : world.nodes.values.filter { !world.isHidden($0.id) }
     }
 
     /// Chart 8: an agent posts its own notices, so Halo posts none for it. Settings shows the callout.
